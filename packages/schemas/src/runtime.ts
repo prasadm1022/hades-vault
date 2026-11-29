@@ -81,8 +81,11 @@ export const ToolCall = z.object({
   id: z.string(),
   tool: z.string(),
   args: z.record(z.string(), z.unknown()),
-  /** Present when the call is an external write or reserved action. */
-  receiptId: z.string().optional(),
+  /**
+   * Set when retrying a call after a human approved its card. The gateway redeems the card into a
+   * single-use receipt itself; the runtime never holds or forges a receipt.
+   */
+  approvalCardId: z.string().optional(),
 });
 export type ToolCall = z.infer<typeof ToolCall>;
 

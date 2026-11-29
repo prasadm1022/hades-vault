@@ -49,7 +49,7 @@ export interface ApprovalPort {
   list(filter?: { status?: ApprovalCard["status"] }): Promise<ApprovalCard[]>;
   /** Resolves when the card is decided or expires (expired resolves as status "expired"). */
   wait(id: string, opts?: { signal?: AbortSignal }): Promise<ApprovalCard>;
-  /** Mints a single-use receipt for an approved card, bound to the exact tool and args. */
+  /** Gateway-side: mints a single-use receipt for an approved card, bound to the exact tool and args. */
   redeem(cardId: string, tool: string, args: unknown): Promise<Receipt>;
 }
 
@@ -75,9 +75,33 @@ export interface TokenIssuerPort {
   killAll(reason: string): Promise<void>;
 }
 
-/** Policy decision point and executor for vault-side tools. Implemented by vaultd. */
+/** Result of a policy check for a tool the runtime executes itself (fs, git, exec). */
+export type AuthDecision =
+  | {
+      status: "allow";
+      /** Effective constraints (roots, hosts, caps) the runtime must enforce while executing. */
+      constraints: Grant["constraints"];
+      /** Set when a receipt was consumed for an external write; recorded in the audit log. */
+      receiptId?: string;
+    }
+  | { status: "deny"; reason: string }
+  | { status: "needs-approval"; cardId: string; reason: string };
+
+/**
+ * Policy decision point and executor for vault-side tools. Implemented by vaultd.
+ * Receipts are minted, checked and consumed inside the gateway; callers only ever name an approved card.
+ */
 export interface GatewayPort {
+  /** Execute a vault-side tool (for example `net.fetch`) after policy checks. */
   invoke(call: ToolCall, token: string): Promise<ToolOutcome>;
+  /** Policy check for a tool the runtime executes itself. Audited. Consumes the receipt for external writes. */
+  authorize(call: ToolCall, token: string): Promise<AuthDecision>;
+  /** Report how a locally executed tool went, for audit and taint tracking. */
+  report(
+    call: ToolCall,
+    token: string,
+    result: { ok: boolean; summary: string; taint?: Taint },
+  ): Promise<void>;
 }
 
 /** Outbound HTTP through the vault, with credentials injected at the last hop. */
