@@ -1,3 +1,0 @@
-# Backlog (shop)
-
-- [ ] Checkout page.

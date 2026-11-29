@@ -1,6 +1,0 @@
-{
-  "name": "acme-app",
-  "scripts": {
-    "build": "webpack"
-  }
-}

@@ -1,5 +1,0 @@
-# {{PROJECT}}
-
-| Field | Value |
-|---|---|
-| path | |

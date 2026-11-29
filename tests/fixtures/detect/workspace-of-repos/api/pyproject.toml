@@ -1,3 +1,0 @@
-[project]
-name = "api"
-dependencies = ["fastapi>=0.115", "uvicorn"]

@@ -1,4 +1,0 @@
-# Glossary - {{TEAM}}
-
-| Term | Meaning |
-|---|---|

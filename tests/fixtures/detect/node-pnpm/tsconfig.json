@@ -1,4 +1,0 @@
-{
-  // comments are allowed in tsconfig
-  "compilerOptions": { "strict": true, },
-}
