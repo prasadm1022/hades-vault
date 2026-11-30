@@ -104,7 +104,8 @@ export interface EvalBoardDeps {
 }
 
 export class EvalBoard {
-  private readonly minLabelled: number;
+  /** Labelled cases a task type needs before a graduation decision counts. */
+  readonly minLabelled: number;
   private readonly dropBp: number;
 
   constructor(private readonly d: EvalBoardDeps) {
