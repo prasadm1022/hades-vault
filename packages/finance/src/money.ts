@@ -118,7 +118,9 @@ export function toMinor(m: Money): bigint {
 /** Minor units to the schema `Money` shape. */
 export function fromMinor(minor: bigint, currency: string, scale: number): Money {
   assertScale(scale);
-  return Money.parse({ amountMinor: minor.toString(), currency, scale });
+  const parsed = Money.safeParse({ amountMinor: minor.toString(), currency, scale });
+  if (!parsed.success) throw new LedgerError("INVALID_INPUT", `not a valid currency: ${currency}`);
+  return parsed.data;
 }
 
 /** Human-readable, e.g. "-1,234.50 USD". */
