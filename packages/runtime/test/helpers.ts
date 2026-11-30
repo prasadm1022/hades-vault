@@ -294,3 +294,28 @@ export { CLEAN_TAINT };
 export function requestText(req: unknown): string {
   return JSON.stringify(req);
 }
+
+/**
+ * Provider-shaped credentials for scrubber tests. Each is assembled from parts at call time, so no
+ * complete realistic token appears as a literal anywhere in the repository (GitHub push protection
+ * blocks those). None is a real credential: the bodies are the word FAKE repeated.
+ */
+export function fakeTokens() {
+  const fake = (n: number): string => "FAKE".repeat(Math.ceil(n / 4)).slice(0, n);
+  return {
+    /** AWS access key id shape: four letters then sixteen characters. */
+    aws: ["AK", "IA", fake(16)].join(""),
+    github: ["gh", "p", "_", fake(36)].join(""),
+    githubFineGrained: ["github", "pat", fake(40)].join("_"),
+    slack: ["xox", "b-", "123456789012-", fake(24)].join(""),
+    stripe: ["sk", "live", fake(24)].join("_"),
+    anthropic: ["sk", "ant", "api03", fake(40)].join("-"),
+    openai: ["sk", fake(40)].join("-"),
+    google: ["AI", "za", fake(35)].join(""),
+    jwt: ["eyJ" + fake(12), "eyJ" + fake(12), fake(20)].join("."),
+    pem: ["-----BEGIN ", "PRIVATE KEY-----\n", fake(64), "\n-----END ", "PRIVATE KEY-----"].join(
+      "",
+    ),
+    bearerValue: fake(32),
+  };
+}

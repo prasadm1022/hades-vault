@@ -378,6 +378,12 @@ class RunSession {
   private async preflight(): Promise<Ending | undefined> {
     const names = new Set<string>();
     for (const t of this.input.tools) {
+      if (t.name === SEARCH_ARCHIVE)
+        return {
+          outcome: "failure",
+          reason: "bad-tools",
+          error: `${SEARCH_ARCHIVE} is added by the runner; do not offer it`,
+        };
       if (names.has(t.name))
         return { outcome: "failure", reason: "bad-tools", error: `tool offered twice: ${t.name}` };
       names.add(t.name);
@@ -388,12 +394,6 @@ class RunSession {
           error: `tool ${t.name} is offered to the run but has no implementation`,
         };
     }
-    if (this.input.tools.some((t) => t.name === SEARCH_ARCHIVE))
-      return {
-        outcome: "failure",
-        reason: "bad-tools",
-        error: `${SEARCH_ARCHIVE} is added by the runner; do not offer it`,
-      };
     let routes;
     try {
       routes = this.o.models.possibleRoutes(this.input.tier, this.input.taskType);

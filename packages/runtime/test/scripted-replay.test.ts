@@ -10,6 +10,7 @@ import {
   ScriptMismatchError,
   ScriptedProvider,
   requestKey,
+  type ScriptExpectation,
 } from "../src/index";
 
 const req = (text = "hello", extra: Partial<ProviderRequest> = {}): ProviderRequest => ({
@@ -131,12 +132,13 @@ describe("ScriptedProvider", () => {
     ]);
     await expect(ok.complete(req("a needle here", { tools }), opts)).resolves.toBeDefined();
 
-    for (const [expect_, why] of [
+    const cases: [ScriptExpectation, RegExp][] = [
       [{ model: "other" }, /expected model other/],
       [{ toolsInclude: ["fs.read"] }, /expected tool fs.read/],
       [{ lastUserIncludes: "absent" }, /does not include/],
       [{ check: () => "custom failure" }, /custom failure/],
-    ] as const) {
+    ];
+    for (const [expect_, why] of cases) {
       const p = new ScriptedProvider([{ text: "x", expect: expect_ }]);
       await expect(p.complete(req("a needle here", { tools }), opts)).rejects.toThrow(why);
     }
