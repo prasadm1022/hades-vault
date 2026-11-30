@@ -1,0 +1,10 @@
+{
+  "id": "maintenance",
+  "department": "software-development",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Maintenance pipelines for software teams: backlog triage, security fixes from a scan report and dependency-alert resolution. Any pull request they open is a draft.",
+  "roles": [],
+  "sops": ["backlog-triage", "security-fix", "dependency-alert-resolution"],
+  "skills": ["backlog-triage", "security-fix", "dependency-alert-resolution"]
+}

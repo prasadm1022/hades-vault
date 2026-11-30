@@ -1,0 +1,37 @@
+{
+  "id": "dependency-alert-resolution",
+  "title": "Dependency alert resolution",
+  "version": "0.1.0",
+  "department": "software-development",
+  "taskTypes": ["software-development.dependency-update"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the alerts file and the ecosystems. Record the test result before any change."
+    },
+    "plan": {
+      "instructions": "Use change-planning: group the alerts, choose the smallest fixing version for each and list the major upgrades with their breaking changes.",
+      "roles": ["architect"]
+    },
+    "build": {
+      "instructions": "Use the dependency-alert-resolution skill: change only the manifest and lockfile lines the alerts need, install in the sandbox, one branch per group. Never touch the default branch.",
+      "roles": ["implementer"],
+      "requires": [["diff"]]
+    },
+    "verify": {
+      "instructions": "Run the tests, lint and type check again and compare with the result before the change. Report both.",
+      "roles": ["tester"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Review the lockfile diff: nothing unnamed was upgraded, nothing came from an odd source, and any major upgrade has its breaking changes listed.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Open each pull request as a draft with the draft pull request tool. Never mark one ready, merge or deploy.",
+      "roles": ["implementer"],
+      "requires": [["diff"], ["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

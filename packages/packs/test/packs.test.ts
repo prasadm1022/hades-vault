@@ -90,11 +90,16 @@ describe("shipped packs: skills", () => {
     }
   });
 
-  it("every skill is some role's default skill, and every default skill exists", () => {
+  it("every skill can be reached, and every default skill exists", () => {
     for (const p of packs) {
       const used = new Set(p.roles.flatMap((r) => r.defaultSkills));
-      for (const s of p.skills)
-        expect(used.has(s.skill.manifest.name), s.skill.manifest.name).toBe(true);
+      // A skill with no role is still routed by the task types its pack's SOPs claim.
+      const claimed = new Set(p.sops.flatMap((s) => s.taskTypes));
+      for (const s of p.skills) {
+        const reached =
+          used.has(s.skill.manifest.name) || s.skill.manifest.taskTypes.some((t) => claimed.has(t));
+        expect(reached, s.skill.manifest.name).toBe(true);
+      }
       for (const u of used) expect(p.manifest.skills).toContain(u);
     }
   });
@@ -499,5 +504,52 @@ describe("security guardrails", () => {
       expect(sop.stages.verify?.requires, id).toEqual([["scan"]]);
     }
     expect(DEPARTMENTS.security.hasVeto).toBe(true);
+  });
+});
+
+describe("maintenance pipelines", () => {
+  const m = () => pack("maintenance")!;
+
+  it("are SOP data for the software-development department, with their own task types", () => {
+    expect(m().manifest.department).toBe("software-development");
+    expect(m().roles).toEqual([]);
+    expect(
+      m()
+        .sops.map((s) => s.taskTypes[0])
+        .sort(),
+    ).toEqual([
+      "software-development.backlog-triage",
+      "software-development.dependency-update",
+      "software-development.security-fix",
+    ]);
+  });
+
+  it("produce draft pull requests only, and the triage opens none", () => {
+    for (const sop of m().sops) {
+      const deliver = sop.stages.deliver?.instructions ?? "";
+      const skill = m().skills.find((s) => s.skill.manifest.name === sop.id)!;
+      const opensPr = skill.skill.manifest.requires.tools.includes("github.pr.draft");
+      if (opensPr) {
+        expect(deliver, sop.id).toMatch(/draft pull request tool/i);
+        expect(deliver, sop.id).toMatch(/never mark one ready, merge or deploy/i);
+        expect(skill.skill.body, sop.id).toMatch(/draft/i);
+        expect(sop.stages.build?.instructions, sop.id).toMatch(/never touch the default branch/i);
+      } else {
+        expect(deliver, sop.id).toMatch(/opens no pull request/i);
+        expect(skill.skill.manifest.requires.classes).not.toContain("write-external");
+      }
+      for (const t of skill.skill.manifest.requires.tools) {
+        expect(t).not.toMatch(/merge|push|publish|release|deploy|comment|label/);
+      }
+    }
+  });
+
+  it("the security fix never hides a finding or copies a secret", () => {
+    const skill = m().skills.find((s) => s.skill.manifest.name === "security-fix")!;
+    expect(skill.skill.body).toMatch(/do not silence the finding/i);
+    expect(skill.skill.body).toMatch(/never copy it into a fix/i);
+    expect(m().sops.find((s) => s.id === "security-fix")?.stages.review?.instructions).toMatch(
+      /ignore entries, disabled rules or secrets/i,
+    );
   });
 });
