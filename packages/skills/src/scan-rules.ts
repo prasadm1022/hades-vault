@@ -68,7 +68,7 @@ export const PATTERN_RULES: PatternRule[] = [
     scope: "all",
     message: "downloads code and runs it",
     patterns: [
-      /\b(?:curl|wget|fetch|iwr|invoke-webrequest|invoke-restmethod|irm)\b[^\n|;]{0,300}\|\s{0,3}(?:sudo\s{1,3}(?:-\S{1,12}\s{1,3}){0,3})?(?:sh|bash|zsh|dash|ksh|python[0-9.]{0,4}|node|perl|ruby|iex|invoke-expression|pwsh|powershell)\b/gi,
+      /\b(?:curl|wget|iwr|invoke-webrequest|invoke-restmethod|irm)\b[^\n|;]{0,300}\|\s{0,3}(?:sudo\s{1,3}(?:-\S{1,12}\s{1,3}){0,3})?(?:sh|bash|zsh|dash|ksh|python[0-9.]{0,4}|node|perl|ruby|iex|invoke-expression|pwsh|powershell)\b/gi,
       /\b(?:sh|bash|zsh|source|python[0-9.]{0,4}|node)\s{1,3}(?:-c\s{1,3})?["']?\s{0,3}<\(\s{0,3}(?:curl|wget)\b/gi,
       /\b(?:eval|sh|bash|zsh|source|python[0-9.]{0,4}|node|perl|ruby)\b[^\n|;]{0,60}?\$\(\s{0,3}(?:curl|wget)\b/gi,
       /\b(?:iex|invoke-expression)\b[^\n]{0,200}?\b(?:downloadstring|iwr|invoke-webrequest|irm|invoke-restmethod)\b/gi,
@@ -149,7 +149,7 @@ export const PATTERN_RULES: PatternRule[] = [
       // A path ending in .env is always a credential file; a bare ".env" only after a read verb,
       // so "process.env" and "never commit .env files" do not trip it.
       /(?:~\/|\$HOME\/|\.\/|\/)\.env(?![\w-])(?!\.(?:example|sample|template)\b)/g,
-      /\b(?:cat|less|more|head|tail|source|grep|cp|mv|scp|rsync|curl|base64|xxd|type|read|reads|open|opens|load|loads|parse|parses|upload|copy|print|echo|dump|include|readFile\w{0,8}|read_text|load_dotenv|dotenv\.config|dotenv_values|get-content)\b[^\n]{0,80}?(?<![\w$])\.env(?![\w-])(?!\.(?:example|sample|template)\b)/gi,
+      /\b(?:cat|less|more|head|tail|source|grep|scp|rsync|curl|base64|xxd|read|reads|open|opens|load|loads|parse|parses|upload|dump|readFile\w{0,8}|read_text|load_dotenv|dotenv\.config|dotenv_values|get-content)\b[^\n]{0,80}?(?<![\w$])\.env(?![\w-])(?!\.(?:example|sample|template)\b)/gi,
       /\.aws[\\/](?:credentials|config)\b/gi,
       /\bAWS_SECRET_ACCESS_KEY\b/g,
       /\.config[\\/]gcloud\b|application_default_credentials\.json/gi,

@@ -29,11 +29,28 @@ const rank = (s: Severity): number => SEVERITIES.indexOf(s);
 
 // Characters, written as escapes on purpose: this file must not itself contain bidirectional or
 // invisible characters (the Trojan Source problem).
-const BIDI_STRICT = /[‪-‮⁦-⁩]/u;
-const DIR_MARKS = /[‎‏؜]/u;
+const BIDI_STRICT = /[\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
+const DIR_MARKS = /[\u{200E}\u{200F}\u{61C}]/u;
 const TAG_CHARS = /[\u{E0000}-\u{E007F}]/u;
 const VARIATION_SUPPLEMENT = /[\u{E0100}-\u{E01EF}]/u;
-const INVISIBLE = /[‪-‮⁦-⁩‎‏؜​-‍⁠-⁤᠎­﻿\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+// Built from code points so the linter does not read the zero-width joiner as a broken emoji class.
+const INVISIBLE_RANGES: [number, number][] = [
+  [0x202a, 0x202e],
+  [0x2066, 0x2069],
+  [0x200e, 0x200f],
+  [0x61c, 0x61c],
+  [0x200b, 0x200d],
+  [0x2060, 0x2064],
+  [0x180e, 0x180e],
+  [0xad, 0xad],
+  [0xfeff, 0xfeff],
+  [0xe0000, 0xe007f],
+  [0xe0100, 0xe01ef],
+];
+const INVISIBLE = new RegExp(
+  `[${INVISIBLE_RANGES.map(([a, b]) => `\\u{${a.toString(16)}}-\\u{${b.toString(16)}}`).join("")}]`,
+  "u",
+);
 const ZERO_WIDTH_CODEPOINTS = new Set([
   0x200b, 0x200c, 0x200d, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x180e, 0x00ad, 0xfeff,
 ]);
@@ -159,7 +176,7 @@ function suspiciousZeroWidth(line: string, isFirstLine: boolean): boolean {
     const cp = cps[i]?.codePointAt(0);
     if (cp === undefined || !ZERO_WIDTH_CODEPOINTS.has(cp)) continue;
     if (cp === 0xfeff && i === 0 && isFirstLine) continue; // byte order mark
-    const prev = cps[i - 1] === "️" ? cps[i - 2] : cps[i - 1];
+    const prev = cps[i - 1] === "\u{FE0F}" ? cps[i - 2] : cps[i - 1];
     const next = cps[i + 1];
     // Emoji sequences (family, profession emoji) are joined with ZWJ.
     if (cp === 0x200d && prev && next && EMOJI_PART.test(prev) && EMOJI_PART.test(next)) continue;
