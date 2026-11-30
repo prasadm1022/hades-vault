@@ -451,9 +451,13 @@ export const budgetCommand: CommandSpec = {
   },
   async run(inv): Promise<Outcome> {
     const { ctx, paths } = inv;
+    // Arguments are checked before anything is read, so a usage error is a usage error everywhere.
+    const args =
+      inv.sub === "list"
+        ? argc(inv, 0, 0, "no arguments")
+        : argc(inv, 2, 2, "<department> <dollars>");
     readConfig(paths);
     if (inv.sub === "list") {
-      argc(inv, 0, 0, "no arguments");
       const store = storeOrEmpty(inv);
       try {
         const period = periodOf(ctx.now());
@@ -469,7 +473,7 @@ export const budgetCommand: CommandSpec = {
         store?.close();
       }
     }
-    const [scopeText, amountText] = argc(inv, 2, 2, "<department> <dollars>");
+    const [scopeText, amountText] = args;
     const scope = DepartmentId.safeParse(scopeText);
     if (!scope.success && scopeText !== "company") {
       throw new CliError(

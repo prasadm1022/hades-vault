@@ -194,14 +194,15 @@ export async function runCli(argv: string[], ctx: CliContext): Promise<number> {
     const home = resolveHome(ctx.env, (values.home as string | undefined) ?? homeFlag(argv));
     const inv: Invocation = { ctx, json, home, paths: pathsFor(home), sub, positionals, values };
     const outcome: Outcome = await spec.run(inv);
+    const code = outcome.exit ?? ExitCode.ok;
     ctx.io.out(
       json
-        ? `${JSON.stringify({ ok: true, command: label, result: outcome.data })}\n`
+        ? `${JSON.stringify({ ok: code === ExitCode.ok, exit: code, command: label, result: outcome.data })}\n`
         : outcome.text === "" || outcome.text.endsWith("\n")
           ? outcome.text
           : `${outcome.text}\n`,
     );
-    return outcome.exit ?? ExitCode.ok;
+    return code;
   } catch (e) {
     return report(e, json, label, ctx);
   }
