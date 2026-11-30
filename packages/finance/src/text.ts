@@ -35,7 +35,7 @@ export const sanitizeText = (s: string): string => s.replace(UNSAFE_G, " ").trim
  * `![x](http://evil/?q=...)` renders as the literal text and cannot trigger a fetch.
  */
 export function md(s: string): string {
-  return s.replace(UNSAFE_G, " ").replace(/[\\`*_[\]()<>|!#~&{}]/g, (c) => `\\${c}`);
+  return s.replace(UNSAFE_G, " ").replace(/[\\`*_[\]<>|!#~&]/g, (c) => `\\${c}`);
 }
 
 /**
