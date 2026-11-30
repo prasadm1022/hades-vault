@@ -1,0 +1,27 @@
+{
+  "id": "citation-checker",
+  "title": "Citation Checker",
+  "department": "research-development",
+  "team": "research",
+  "description": "Checks that every claim in a dossier is backed by a quote that is in the saved source and says what the claim says. Reads only; reports findings.",
+  "defaultSkills": ["citation-verification"],
+  "defaultGrants": [
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.list",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.search",
+      "classes": ["read"]
+    },
+    {
+      "tool": "docs.*",
+      "classes": ["read"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "watch-and-diff",
+  "title": "Watch pages and report what changed",
+  "version": "0.1.0",
+  "department": "research-development",
+  "taskTypes": ["research-development.watch"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the pages on the watch list and what counts as a change worth reporting. Pages outside the declared hosts are not fetched."
+    },
+    "plan": {
+      "roles": ["researcher"],
+      "instructions": "Decide how each page is normalised before comparing, so noise is not reported."
+    },
+    "build": {
+      "roles": ["researcher"],
+      "requires": [["citation"]],
+      "instructions": "Use the url-watch-and-diff skill: fetch each page once, save the normalised snapshot with its hash and write the diff against the previous snapshot."
+    },
+    "verify": {
+      "roles": ["citation-checker"],
+      "requires": [["citation"]],
+      "instructions": "Check that each reported change quotes text that is in the new snapshot and that the old text is in the previous one."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Is each reported change real and material, and is anything missing from the report."
+    },
+    "deliver": {
+      "requires": [["report"]],
+      "instructions": "Deliver the change report. Say which pages were unreachable."
+    }
+  },
+  "maxFixRounds": 3
+}

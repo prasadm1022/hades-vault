@@ -1,0 +1,16 @@
+{
+  "id": "research-development",
+  "department": "research-development",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Research cell and citation checker: cited dossiers, watch-and-diff on pages, document ingest and experiment protocols. Reads the web through the vault, runs no code.",
+  "roles": ["researcher", "citation-checker"],
+  "sops": ["company-dossier", "watch-and-diff", "document-ingest", "experiment-protocol"],
+  "skills": [
+    "company-dossier",
+    "citation-verification",
+    "url-watch-and-diff",
+    "document-ingest",
+    "experiment-protocol"
+  ]
+}

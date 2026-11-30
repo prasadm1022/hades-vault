@@ -1,0 +1,31 @@
+{
+  "id": "experiment-protocol",
+  "title": "Experiment protocol, run elsewhere in the sandbox",
+  "version": "0.1.0",
+  "department": "research-development",
+  "taskTypes": ["research-development.prototype"],
+  "stages": {
+    "brief": {
+      "instructions": "State the hypothesis, what result would confirm or refute it, and the stop condition. This team runs no code."
+    },
+    "plan": {
+      "roles": ["researcher"],
+      "instructions": "Write the experiment protocol with the experiment-protocol skill. Every run happens in the sandbox, requested as a software-development ticket under a contract, never here."
+    },
+    "build": {
+      "roles": ["researcher"],
+      "requires": [["report"]],
+      "instructions": "Write the protocol and the runnable script into the workspace. Do not run anything. Name the sandbox request that will run it."
+    },
+    "verify": {
+      "roles": ["citation-checker"],
+      "requires": [["log"]],
+      "instructions": "The evidence is the sandbox run log delivered by the software-development ticket, read from the workspace. A protocol with no sandbox log cannot pass."
+    },
+    "deliver": {
+      "requires": [["report"]],
+      "instructions": "Deliver the protocol, the log and a plain statement of what the result does and does not show."
+    }
+  },
+  "maxFixRounds": 3
+}

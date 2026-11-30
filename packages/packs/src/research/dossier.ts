@@ -150,10 +150,12 @@ export function verifyDossier(
       add({ code: "duplicate-id", claim: c.id, message: `claim ${c.id} is listed twice` });
     seen.add(c.id);
     const quotes: string[] = [];
+    let allFound = true;
     for (const cite of c.citations) {
       citations++;
       const src = sources.get(cite.source);
       if (!src) {
+        allFound = false;
         add({
           code: "unknown-source",
           claim: c.id,
@@ -163,8 +165,12 @@ export function verifyDossier(
         continue;
       }
       const text = snapshots[cite.source];
-      if (text === undefined) continue; // already reported once for the source
+      if (text === undefined) {
+        allFound = false; // already reported once for the source
+        continue;
+      }
       if (!normaliseText(text).includes(normaliseText(cite.quote))) {
+        allFound = false;
         add({
           code: "quote-not-found",
           claim: c.id,
@@ -176,9 +182,10 @@ export function verifyDossier(
       }
     }
     // A figure in a claim must come from words that really are in a source. Numbers in the
-    // claim text but in none of its found quotes are the usual shape of an invented statistic.
+    // claim text but in none of its quotes are the usual shape of an invented statistic. A claim
+    // that already failed above is not checked again, so one fault is reported once.
     const quoted = new Set(quotes.flatMap(numbersIn));
-    for (const n of numbersIn(c.text)) {
+    for (const n of allFound ? numbersIn(c.text) : []) {
       if (!quoted.has(n)) {
         add({
           code: "number-unsupported",

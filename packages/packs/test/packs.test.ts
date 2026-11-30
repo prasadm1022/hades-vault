@@ -290,3 +290,57 @@ describe("software development guardrails", () => {
     ).toMatch(/do not post/i);
   });
 });
+
+describe("research and development guardrails", () => {
+  const rd = () => pack("research-development")!;
+
+  it("no role or skill can run code, touch git or reach anything but the vault's fetch tool", () => {
+    for (const r of rd().roles) {
+      for (const g of r.defaultGrants) {
+        expect(g.tool, r.id).toMatch(/^(net\.fetch|fs\.|docs\.)/);
+        if (g.tool === "net.fetch") expect(g.classes).toEqual(["read"]);
+        expect(g.classes.filter(isReserved)).toEqual([]);
+      }
+    }
+    for (const s of rd().skills) {
+      for (const t of s.skill.manifest.requires.tools) {
+        expect(t, s.skill.manifest.name).toMatch(/^(net\.fetch|fs\.|docs\.)/);
+      }
+    }
+  });
+
+  it("the citation checker only reads", () => {
+    const checker = rd().roles.find((r) => r.id === "citation-checker")!;
+    expect(checker.defaultGrants.flatMap((g) => g.classes)).toEqual(
+      checker.defaultGrants.map(() => "read"),
+    );
+    const skill = rd().skills.find((s) => s.skill.manifest.name === "citation-verification")!;
+    expect(skill.skill.manifest.requires.classes).toEqual(["read"]);
+    expect(skill.skill.manifest.requires.hosts).toEqual([]);
+  });
+
+  it("experiments are written here and run only in the sandbox", () => {
+    const sop = rd().sops.find((s) => s.id === "experiment-protocol")!;
+    expect(sop.taskTypes).toEqual(["research-development.prototype"]);
+    expect(sop.stages.build?.instructions).toMatch(/do not run anything/i);
+    expect(sop.stages.plan?.instructions).toMatch(/sandbox/i);
+    // A protocol without a sandbox run log cannot pass verify.
+    expect(sop.stages.verify?.requires).toEqual([["log"]]);
+    const skill = rd().skills.find((s) => s.skill.manifest.name === "experiment-protocol")!;
+    expect(skill.skill.body).toMatch(/every execution happens in the sandbox/i);
+    expect(skill.skill.body).toMatch(/never run it/i);
+  });
+
+  it("every dossier is checked by someone who did not write it, on citations", () => {
+    const sop = rd().sops.find((s) => s.id === "company-dossier")!;
+    expect(sop.stages.build?.roles).toEqual(["researcher"]);
+    expect(sop.stages.verify?.roles).toEqual(["citation-checker"]);
+    expect(sop.stages.verify?.requires).toEqual([["citation"]]);
+    expect(sop.stages.deliver?.instructions).toMatch(/untrusted/i);
+    for (const s of rd().skills.filter((x) =>
+      x.skill.manifest.requires.tools.includes("net.fetch"),
+    )) {
+      expect(s.skill.body, s.skill.manifest.name).toMatch(/untrusted/i);
+    }
+  });
+});

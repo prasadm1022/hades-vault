@@ -1,0 +1,44 @@
+{
+  "id": "researcher",
+  "title": "Researcher",
+  "department": "research-development",
+  "team": "research",
+  "description": "Investigates a question through sources fetched by the vault, saves each source as a snapshot and writes a dossier in which every claim is cited. Runs no code.",
+  "defaultSkills": [
+    "company-dossier",
+    "url-watch-and-diff",
+    "document-ingest",
+    "experiment-protocol"
+  ],
+  "defaultGrants": [
+    {
+      "tool": "net.fetch",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.list",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.search",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.write",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "fs.edit",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "docs.*",
+      "classes": ["read", "write-local"]
+    }
+  ],
+  "defaultTier": "teacher"
+}
