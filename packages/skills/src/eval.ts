@@ -1,5 +1,7 @@
 import {
   ProviderResponse,
+  type ModelPort,
+  type ModelTier,
   type ProviderRequest,
   type SkillManifest,
   type ToolSpec,
@@ -60,6 +62,16 @@ export type EvalCase = z.infer<typeof EvalCase>;
 export const EvalSuite = z.array(EvalCase);
 
 export type CompleteFn = (req: ProviderRequest) => Promise<ProviderResponse>;
+
+/**
+ * Adapt a `ModelPort` (the routed model call the rest of the system uses) to a `CompleteFn`, so
+ * an eval runs through the same provider, budget and audit path as real work. Tests and the
+ * offline demo pass a scripted function instead; the harness cannot tell the difference.
+ */
+export const completeWith =
+  (model: ModelPort, tier?: ModelTier): CompleteFn =>
+  (req) =>
+    model.complete(req, { purpose: "skill-eval", ...(tier ? { tier } : {}) });
 /** Price of one response in USD micro-dollars (integer). Injected so tests need no tables. */
 export type PriceFn = (usage: Usage, model: string) => number;
 

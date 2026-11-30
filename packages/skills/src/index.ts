@@ -79,6 +79,7 @@ export {
   type SkippedSkill,
 } from "./library";
 export {
+  completeWith,
   EvalCase,
   EvalCheck,
   EvalSuite,

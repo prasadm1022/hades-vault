@@ -1,6 +1,7 @@
-import type { ProviderRequest, ProviderResponse, ToolSpec } from "@hades/schemas";
+import type { ModelPort, ProviderRequest, ProviderResponse, ToolSpec } from "@hades/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  completeWith,
   EvalCase,
   EvalSuite,
   loadSkillFromFiles,
@@ -392,6 +393,25 @@ describe("checks", () => {
     );
     expect(report.cases[0]?.passed).toBe(false);
     expect(report.failures.map((f) => f.check)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("wiring to a model port", () => {
+  it("runs through a ModelPort, tagging each call as a skill evaluation", async () => {
+    const calls: { req: ProviderRequest; ctx: Parameters<ModelPort["complete"]>[1] }[] = [];
+    const port: ModelPort = {
+      complete: async (req, ctx) => {
+        calls.push({ req, ctx });
+        return reply("ok");
+      },
+    };
+    const cases = [{ id: "a", input: "go", checks: [{ type: "contains", value: "ok" }] }];
+    const report = await runSkillEval({ skill, cases, complete: completeWith(port, "specialist") });
+    expect(report.passed).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.ctx).toEqual({ purpose: "skill-eval", tier: "specialist" });
+    await runSkillEval({ skill, cases, complete: completeWith(port) });
+    expect(calls[1]?.ctx).toEqual({ purpose: "skill-eval" });
   });
 });
 
