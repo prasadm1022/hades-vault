@@ -84,7 +84,9 @@ export class BlobStore {
       file.subarray(4),
       `hades-vault/v1/blob/${address}`,
     );
-    if (!constantTimeEqual(Buffer.from(address, "hex"), Buffer.from(this.#address(plain)))) {
+    if (
+      !constantTimeEqual(Buffer.from(address, "utf8"), Buffer.from(this.#address(plain), "utf8"))
+    ) {
       // Unreachable without the key, but checked anyway: the address is the content's identity.
       throw new VaultError("INTEGRITY", "blob content does not match its address");
     }

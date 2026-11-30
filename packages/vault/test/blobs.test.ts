@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -48,7 +49,7 @@ describe("blob store", () => {
     const other = new BlobStore(join(dir, "b2"), new KeyRing(Buffer.alloc(32, 4), "c".repeat(32)));
     expect(other.put("hello world")).not.toBe(store.put("hello world"));
     // And the address is not a plain SHA-256 of the content.
-    const { createHash } = require("node:crypto") as typeof import("node:crypto");
+
     expect(store.put("x")).not.toBe(createHash("sha256").update("x").digest("hex"));
   });
 
