@@ -121,7 +121,7 @@ export class BacklogGenerator {
     // Scan each repository, then take findings round-robin so one noisy repository cannot use the whole cap.
     const perRepo: BacklogDraft[][] = [];
     for (const repo of this.repos) {
-      let found: RepoFinding[] = [];
+      let found: RepoFinding[];
       try {
         found = await this.d.scanner.scan(repo, this.kinds);
       } catch {

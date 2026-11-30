@@ -99,3 +99,23 @@ export {
   type RunInput as GraduationRunInput,
 } from "./graduation";
 export { StrategyNotes, type Proposal, type ProposalResult, type StrategyDeps } from "./strategy";
+export {
+  BACKLOG_CLASSES,
+  BACKLOG_KINDS,
+  BacklogGenerator,
+  type BacklogDeps,
+  type BacklogDraft,
+  type BacklogKind,
+  type BacklogResult,
+  type RepoFinding,
+  type RepoScanner,
+} from "./backlog";
+export {
+  buildDependenceReport,
+  generateReport,
+  renderJson,
+  renderMarkdown,
+  type DependenceReport,
+  type TaskTypeRow,
+  type Tier,
+} from "./report";
