@@ -4,7 +4,7 @@ title: Paper trading engine
 phase: P4
 epic: trading
 area: packages/trading
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-003
@@ -26,3 +26,7 @@ Simulated orders, fills with fees and slippage, positions, P&L, and a risk gate 
 - [ ] Risk gate rejects orders over limits
 - [ ] No code path talks to a broker
 - [ ] Position sizing logic carries MIT notices
+
+## Progress
+
+- 2026-11-30 in-progress
