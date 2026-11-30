@@ -1,15 +1,11 @@
-import {
-  BudgetEnvelope,
-  Charter,
-  Employee,
-  Goal,
-  Team,
-} from "@hades/schemas";
+import { BudgetEnvelope, Charter, Employee, Goal, Team } from "@hades/schemas";
 import type { z } from "zod";
 import { CardLink, Decision, LevelRecord, OrgTicket, SopRunState, Veto } from "../model";
 
 /** Equality filter on top-level fields. Only defined values are compared. */
-export type Where<T> = Partial<{ [K in keyof T]: T[K] extends string | number | boolean ? T[K] : never }>;
+export type Where<T> = Partial<{
+  [K in keyof T]: T[K] extends string | number | boolean ? T[K] : never;
+}>;
 
 export interface Collection<T extends { id: string }> {
   get(id: string): T | undefined;

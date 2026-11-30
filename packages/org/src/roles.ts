@@ -23,7 +23,15 @@ const builtin = (
   description: string,
   defaultGrants: Grant[],
 ): RoleTemplate =>
-  RoleTemplate.parse({ id, title, department, team, description, defaultGrants, defaultSkills: [] });
+  RoleTemplate.parse({
+    id,
+    title,
+    department,
+    team,
+    description,
+    defaultGrants,
+    defaultSkills: [],
+  });
 
 export const BUILTIN_ROLES: readonly RoleEntry[] = [
   {
@@ -78,7 +86,12 @@ export const BUILTIN_ROLES: readonly RoleEntry[] = [
       "software-development",
       "delivery",
       "Makes the change on a branch and opens a draft PR. Never merges or deploys.",
-      [g("fs.*", ...RW), g("git.*", ...RW), g("exec.*", ...RW), g("github.pr.draft", "read", "write-external")],
+      [
+        g("fs.*", ...RW),
+        g("git.*", ...RW),
+        g("exec.*", ...RW),
+        g("github.pr.draft", "read", "write-external"),
+      ],
     ),
   },
   {
@@ -159,7 +172,10 @@ export class RoleRegistry {
   /** Validates the template (it may come from a pack file) and replaces any earlier one. */
   register(template: unknown, opts: { generic?: boolean } = {}): RoleTemplate {
     const t = RoleTemplate.parse(template);
-    this.roles.set(t.id, { template: t, generic: opts.generic ?? this.roles.get(t.id)?.generic ?? false });
+    this.roles.set(t.id, {
+      template: t,
+      generic: opts.generic ?? this.roles.get(t.id)?.generic ?? false,
+    });
     return t;
   }
 
@@ -168,7 +184,9 @@ export class RoleRegistry {
   }
 
   require(id: string): RoleTemplate {
-    return this.get(id) ?? fail("unknown-role", `no role template "${id}"; register one from a pack`);
+    return (
+      this.get(id) ?? fail("unknown-role", `no role template "${id}"; register one from a pack`)
+    );
   }
 
   /** May this role be hired into `dept`? Its own department, or any department if generic. */

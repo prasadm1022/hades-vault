@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BudgetEnvelope, Charter, Employee, Goal, Team } from "@hades/schemas";
@@ -128,7 +129,9 @@ describe.each(factories)("OrgStore contract: %s", (_name, make) => {
     s.tickets.put(ticket("tk_2", { charterId: "ch_2" }));
     expect(s.tickets.list().map((t) => t.id)).toEqual(["tk_1", "tk_2", "tk_3"]);
     expect(s.tickets.list({ charterId: "ch_2" }).map((t) => t.id)).toEqual(["tk_2"]);
-    expect(s.tickets.list({ status: "done", charterId: "ch_1" }).map((t) => t.id)).toEqual(["tk_3"]);
+    expect(s.tickets.list({ status: "done", charterId: "ch_1" }).map((t) => t.id)).toEqual([
+      "tk_3",
+    ]);
     expect(s.tickets.list({ status: "cancelled" })).toEqual([]);
   });
 
@@ -190,7 +193,11 @@ describe.each(factories)("OrgStore contract: %s", (_name, make) => {
     const s = make();
     s.tickets.put(
       ticket("tk_1", {
-        contract: { provider: "research-development", consumer: "software-development", deliverable: "report" },
+        contract: {
+          provider: "research-development",
+          consumer: "software-development",
+          deliverable: "report",
+        },
       }),
     );
     expect(s.tickets.get("tk_1")?.contract?.deliverable).toBe("report");
@@ -267,8 +274,6 @@ describe("SqliteOrgStore", () => {
     a.goals.put(goal("goal_1"));
     a.close();
     // Hand-edit the row to violate the schema (status not in the enum).
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
     const raw = new DatabaseSync(file);
     raw.exec(`UPDATE org_goals SET data = json_set(data, '$.status', 'hacked')`);
     raw.close();

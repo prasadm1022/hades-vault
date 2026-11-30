@@ -84,7 +84,9 @@ export function intersectGrants(a: readonly Grant[], b: readonly Grant[]): Grant
       if (g) out.set(JSON.stringify(g), g);
     }
   }
-  return [...out.entries()].sort(([k1], [k2]) => (k1 < k2 ? -1 : k1 > k2 ? 1 : 0)).map(([, g]) => g);
+  return [...out.entries()]
+    .sort(([k1], [k2]) => (k1 < k2 ? -1 : k1 > k2 ? 1 : 0))
+    .map(([, g]) => g);
 }
 
 export const intersectLayers = (layers: readonly (readonly Grant[])[]): Grant[] => {

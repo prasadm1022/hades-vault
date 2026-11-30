@@ -187,7 +187,8 @@ export async function routeGoal(text: string, opts: RouteOptions = {}): Promise<
   }
   // Stable order: higher score first, then the fixed department order (earlier waves first).
   const order = (a: DepartmentScore, b: DepartmentScore): number =>
-    b.score - a.score || DEPARTMENT_IDS.indexOf(a.department) - DEPARTMENT_IDS.indexOf(b.department);
+    b.score - a.score ||
+    DEPARTMENT_IDS.indexOf(a.department) - DEPARTMENT_IDS.indexOf(b.department);
   const scores = all.filter((s) => available.has(s.department)).sort(order);
   let method: RoutingDecision["method"] = "rules";
 

@@ -52,8 +52,7 @@ export const nowIso = (deps: Pick<OrgDeps, "clock">): string => deps.clock.now()
 export const logDecision = (
   deps: Pick<OrgDeps, "store" | "clock" | "ids">,
   d: Omit<Decision, "id" | "at">,
-): Decision =>
-  deps.store.decisions.put({ ...d, id: deps.ids.next("dec"), at: nowIso(deps) });
+): Decision => deps.store.decisions.put({ ...d, id: deps.ids.next("dec"), at: nowIso(deps) });
 
 export const audit = (
   deps: Pick<OrgDeps, "audit">,

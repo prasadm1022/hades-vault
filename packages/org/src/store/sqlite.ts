@@ -14,13 +14,15 @@ import {
  * Migrations are append-only. Each runs once inside a transaction and is recorded in
  * org_migrations, so opening the same file again (or twice at once) is a no-op.
  */
-const tableName = (n: CollectionName): string => `org_${n.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
+const tableName = (n: CollectionName): string =>
+  `org_${n.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 
 export const ORG_MIGRATIONS: readonly { version: number; sql: string }[] = [
   {
     version: 1,
     sql: COLLECTION_NAMES.map(
-      (n) => `CREATE TABLE IF NOT EXISTS ${tableName(n)} (id TEXT PRIMARY KEY, data TEXT NOT NULL);`,
+      (n) =>
+        `CREATE TABLE IF NOT EXISTS ${tableName(n)} (id TEXT PRIMARY KEY, data TEXT NOT NULL);`,
     ).join("\n"),
   },
   {
@@ -55,7 +57,9 @@ export class SqliteOrgStore implements OrgStore {
   /** `path` is a file path or ":memory:". */
   constructor(path: string) {
     this.db = new DatabaseSync(path);
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+    this.db.exec(
+      "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;",
+    );
     this.migrate();
     this.goals = this.collection("goals");
     this.charters = this.collection("charters");
@@ -85,7 +89,9 @@ export class SqliteOrgStore implements OrgStore {
     );
     for (const m of ORG_MIGRATIONS) {
       this.transaction(() => {
-        const done = this.db.prepare("SELECT 1 FROM org_migrations WHERE version = ?").get(m.version);
+        const done = this.db
+          .prepare("SELECT 1 FROM org_migrations WHERE version = ?")
+          .get(m.version);
         if (done) return;
         this.db.exec(m.sql);
         this.db
@@ -130,7 +136,9 @@ export class SqliteOrgStore implements OrgStore {
           params.push(typeof v === "boolean" ? (v ? 1 : 0) : (v as string | number));
         }
         const sql = `SELECT data FROM ${table}${clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""} ORDER BY id`;
-        return (this.db.prepare(sql).all(...params) as { data: string }[]).map((r) => parse(r.data));
+        return (this.db.prepare(sql).all(...params) as { data: string }[]).map((r) =>
+          parse(r.data),
+        );
       },
     };
     return self;

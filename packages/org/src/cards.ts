@@ -76,8 +76,7 @@ export class OrgCards {
     }
     const expired = Date.parse(card.expiresAt) <= this.deps.clock.now().getTime();
     switch (card.status) {
-      case "approved":
-      // Only a human decision counts, and only one made before expiry.
+      case "approved": // Only a human decision counts, and only one made before expiry.
       {
         const decidedInTime = card.decidedAt
           ? Date.parse(card.decidedAt) <= Date.parse(card.expiresAt)

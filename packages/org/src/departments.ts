@@ -31,7 +31,10 @@ const defs: DepartmentDefinition[] = [
     wave: 1,
     arrivesWeek: 14,
     teams: [
-      { name: "office", roles: ["project-manager", "chief-of-staff", "intake-analyst", "reviewer"] },
+      {
+        name: "office",
+        roles: ["project-manager", "chief-of-staff", "intake-analyst", "reviewer"],
+      },
     ],
     guardrails: [
       "Proposes charters and routing; only you confirm a charter.",
@@ -77,7 +80,10 @@ const defs: DepartmentDefinition[] = [
       { id: "refactor", keywords: ["refactor", "clean up", "cleanup", "simplify"] },
       { id: "docs", keywords: ["readme", "docs", "documentation"] },
       { id: "dependency-update", keywords: ["dependency", "upgrade", "bump"] },
-      { id: "feature", keywords: ["add", "feature", "implement", "build", "support", "cli", "api"] },
+      {
+        id: "feature",
+        keywords: ["add", "feature", "implement", "build", "support", "cli", "api"],
+      },
     ],
   },
   {
@@ -86,7 +92,10 @@ const defs: DepartmentDefinition[] = [
     wave: 1,
     arrivesWeek: 14,
     teams: [
-      { name: "research", roles: ["project-manager", "researcher", "citation-checker", "reviewer"] },
+      {
+        name: "research",
+        roles: ["project-manager", "researcher", "citation-checker", "reviewer"],
+      },
     ],
     guardrails: [
       "Research only: reads the web through the vault and cites every claim.",
