@@ -4,7 +4,7 @@ title: Run token builder
 phase: P2
 epic: org
 area: packages/org
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-052
@@ -21,3 +21,7 @@ For each run, build grant layers (employee hands, skill request, team, ticket, d
 - [ ] A skill can never add a permission its employee lacks
 - [ ] Learning never widens hands (test)
 - [ ] Taint from the goal source is passed through
+
+## Progress
+
+- 2026-11-29 in-progress

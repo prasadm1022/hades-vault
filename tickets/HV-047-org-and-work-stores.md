@@ -4,7 +4,7 @@ title: Org and work stores
 phase: P2
 epic: org
 area: packages/org
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-003
@@ -21,3 +21,7 @@ Repositories for goals, charters, tickets, employees, teams and budgets, as an i
 - [ ] Both implementations pass one shared contract test suite
 - [ ] Migrations are idempotent
 - [ ] Writes are transactional
+
+## Progress
+
+- 2026-11-29 in-progress

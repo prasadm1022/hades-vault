@@ -4,7 +4,7 @@ title: Ticket decomposition
 phase: P2
 epic: org
 area: packages/org
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-049
@@ -20,3 +20,7 @@ Break a confirmed charter into tickets with dependencies, acceptance criteria an
 - [ ] Dependency graph is acyclic by construction
 - [ ] Each ticket has at least one acceptance criterion
 - [ ] Task types follow `<department>.<task>`
+
+## Progress
+
+- 2026-11-29 in-progress

@@ -4,7 +4,7 @@ title: SOP engine
 phase: P2
 epic: org
 area: packages/org
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-052
@@ -22,3 +22,7 @@ Every team runs brief, plan, build, verify, review, deliver, retro with evidence
 - [ ] The fourth failed fix round escalates instead of retrying
 - [ ] State is persisted so a crash resumes at the same stage
 - [ ] Stages call `AgentRunnerPort`; tests use scripted runners
+
+## Progress
+
+- 2026-11-29 in-progress

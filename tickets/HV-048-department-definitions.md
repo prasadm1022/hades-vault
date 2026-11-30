@@ -4,7 +4,7 @@ title: Department definitions
 phase: P2
 epic: org
 area: packages/org
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-003
@@ -25,3 +25,7 @@ The 13 departments as typed data: wave, arrival week, teams, roles, guardrails, 
 ## Notes
 
 Executive Office, Software Development, R&D and HR first; Ops, Security, Finance, QA & Audit, Data second; Legal, Marketing, Trading third.
+
+## Progress
+
+- 2026-11-29 in-progress

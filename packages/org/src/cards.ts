@@ -1,0 +1,109 @@
+import { hashArgs, type ActionClass, type ApprovalCard, type ApprovalKind } from "@hades/schemas";
+import { DEFAULT_CARD_TTL_SECONDS, nowIso, type OrgDeps } from "./context";
+import { fail } from "./errors";
+import type { CardLink, CardPurpose } from "./model";
+
+export interface NewOrgCard {
+  purpose: CardPurpose;
+  kind: ApprovalKind;
+  subjectId: string;
+  /** Pseudo-tool naming the decision, e.g. "org.charter.confirm". The card is bound to it and args. */
+  tool: string;
+  /** The stored state the decision is about. Its hash is checked again when the decision is applied. */
+  args: unknown;
+  title: string;
+  summary: string;
+  facts: Record<string, string>;
+  ticketId?: string;
+  actionClass?: ActionClass;
+  stepUp?: boolean;
+  secondApprover?: boolean;
+  payload?: Record<string, unknown>;
+}
+
+export type CardResolution =
+  | { outcome: "pending"; link: CardLink; card: ApprovalCard }
+  | { outcome: "approved" | "denied" | "expired"; link: CardLink; card: ApprovalCard };
+
+/**
+ * Org-side approval cards. Every card is created from stored data by the caller; this helper binds
+ * it to `hashArgs(tool, args)`, records what it decides, and on resolution re-checks kind, tool and
+ * hash and applies a decision at most once. Pending cards past their expiry resolve as expired.
+ */
+export class OrgCards {
+  constructor(private readonly deps: OrgDeps) {}
+
+  async create(c: NewOrgCard): Promise<ApprovalCard> {
+    const now = this.deps.clock.now();
+    const ttl = this.deps.cardTtlSeconds ?? DEFAULT_CARD_TTL_SECONDS;
+    const argsHash = hashArgs(c.tool, c.args);
+    const card = await this.deps.approvals.request({
+      kind: c.kind,
+      actionClass: c.actionClass,
+      title: c.title,
+      summary: c.summary,
+      facts: c.facts,
+      tool: c.tool,
+      argsHash,
+      requestedBy: "org",
+      ticketId: c.ticketId,
+      requires: { stepUp: c.stepUp ?? true, secondApprover: c.secondApprover ?? false },
+      expiresAt: new Date(now.getTime() + ttl * 1000).toISOString(),
+    });
+    this.deps.store.cardLinks.put({
+      id: card.id,
+      kind: c.kind,
+      purpose: c.purpose,
+      subjectId: c.subjectId,
+      tool: c.tool,
+      argsHash,
+      payload: c.payload ?? {},
+      createdAt: nowIso(this.deps),
+    });
+    return card;
+  }
+
+  /** Read the card's state. Throws on a card org did not create, a kind/tool/hash mismatch or reuse. */
+  async resolve(cardId: string, purpose: CardPurpose): Promise<CardResolution> {
+    const link = this.deps.store.cardLinks.get(cardId);
+    if (!link) return fail("not-found", `card ${cardId} was not created by org`);
+    if (link.purpose !== purpose) fail("card-mismatch", `card ${cardId} is not a ${purpose} card`);
+    if (link.appliedAt) fail("card-already-applied", `card ${cardId} was already applied`);
+    const card = await this.deps.approvals.get(cardId);
+    if (!card) return fail("not-found", `card ${cardId} not found in approvals`);
+    if (card.kind !== link.kind || card.tool !== link.tool || card.argsHash !== link.argsHash) {
+      fail("card-mismatch", `card ${cardId} does not match what org asked for`);
+    }
+    const expired = Date.parse(card.expiresAt) <= this.deps.clock.now().getTime();
+    switch (card.status) {
+      case "approved":
+      // Only a human decision counts, and only one made before expiry.
+      {
+        const decidedInTime = card.decidedAt
+          ? Date.parse(card.decidedAt) <= Date.parse(card.expiresAt)
+          : !expired;
+        if (!card.decidedBy || !decidedInTime) return { outcome: "expired", link, card };
+        return { outcome: "approved", link, card };
+      }
+      case "pending":
+        return expired ? { outcome: "expired", link, card } : { outcome: "pending", link, card };
+      case "denied":
+        return { outcome: "denied", link, card };
+      case "expired":
+        return { outcome: "expired", link, card };
+      case "consumed":
+        return fail("card-already-applied", `card ${cardId} was already consumed`);
+    }
+  }
+
+  /** The stored state still hashes to what the card showed the human. */
+  assertArgs(link: CardLink, args: unknown): void {
+    if (hashArgs(link.tool, args) !== link.argsHash) {
+      fail("card-mismatch", `state changed since card ${link.id} was shown; request a new card`);
+    }
+  }
+
+  markApplied(link: CardLink, outcome: "approved" | "denied" | "expired"): void {
+    this.deps.store.cardLinks.put({ ...link, appliedAt: nowIso(this.deps), outcome });
+  }
+}

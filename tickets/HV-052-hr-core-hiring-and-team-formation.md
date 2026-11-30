@@ -4,7 +4,7 @@ title: "HR core: hiring and team formation"
 phase: P2
 epic: org
 area: packages/org
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-048
@@ -22,3 +22,7 @@ A department head reuses a team or asks HR to staff a new one with a project man
 - [ ] New employees start at tier `teacher`, level G0 for every task type
 - [ ] Retire after 2 failed reviews or any guardrail breach (tests)
 - [ ] Hands are role grants intersected with the department ceiling
+
+## Progress
+
+- 2026-11-29 in-progress
