@@ -67,38 +67,36 @@ const NAV: { id: NonNullable<Page["nav"]>; href: string; label: string }[] = [
 /** The page shell: skip link, landmarks, one stylesheet and one deferred script, both same-origin. */
 export function layout(p: Page): string {
   return html`<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="referrer" content="no-referrer" />
-    <title>${p.title} - Hades console</title>
-    <link rel="stylesheet" href="/static/console.css" />
-    <script src="/static/console.js" defer></script>
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-    <header>
-      <p class="brand">Hades console</p>
-      <nav aria-label="Console">
-        ${NAV.map(
-          (n) =>
-            html`<a href="${n.href}"${n.id === p.nav ? new Raw(' aria-current="page"') : ""}>${n.label}</a>`,
-        )}
-      </nav>
-    </header>
-    ${p.banner ?? ""}
-    <main id="main" tabindex="-1">
-      <h1>${p.title}</h1>
-      ${p.body}
-    </main>
-    <footer>
-      <p>
-        Local console. Presence is checked by the vault on every approval; this page never sees a
-        secret it keeps.
-      </p>
-    </footer>
-  </body>
-</html>
-`.html;
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="referrer" content="no-referrer" />
+        <title>${p.title} - Hades console</title>
+        <link rel="stylesheet" href="/static/console.css" />
+        <script src="/static/console.js" defer></script>
+      </head>
+      <body>
+        <a class="skip" href="#main">Skip to content</a>
+        <header>
+          <p class="brand">Hades console</p>
+          <nav aria-label="Console">
+            ${NAV.map(
+              (n) =>
+                html`<a href="${n.href}" ${n.id === p.nav ? new Raw(' aria-current="page"') : ""}
+                  >${n.label}</a
+                >`,
+            )}
+          </nav>
+        </header>
+        ${p.banner ?? ""}
+        <main id="main" tabindex="-1">
+          <h1>${p.title}</h1>
+          ${p.body}
+        </main>
+        <footer>
+          <p>Local console. The vault checks that you are present on every approval.</p>
+        </footer>
+      </body>
+    </html> `.html;
 }
