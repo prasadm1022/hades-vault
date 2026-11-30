@@ -83,7 +83,7 @@ describe("SOP engine: the loop", () => {
     it.each(SOP_STAGES)("%s cannot advance on a pass without its evidence", async (stage) => {
       const w = makeWorld({
         script: perStage({
-          [stage]: (n) =>
+          [stage]: (n: number) =>
             n === 1 ? { finalText: passText(stage, SW, { evidence: [] }) } : undefined,
         }),
       });

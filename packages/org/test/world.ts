@@ -1,4 +1,4 @@
-import type { DepartmentId, GoalSource, RunInput, SopStage, Charter, Goal } from "@hades/schemas";
+import type { DepartmentId, RunInput, SopStage, Charter, Goal } from "@hades/schemas";
 import type { LessonCandidate, OrgDeps } from "../src/context";
 import { decomposeCharter } from "../src/decompose";
 import { defaultNeeds } from "../src/hr";
@@ -82,7 +82,7 @@ export const DEFAULT_GOAL = "Fix the failing lint errors in the repo";
 export async function activeCharter(
   w: World,
   text = DEFAULT_GOAL,
-  opts: { source?: GoalSource; overrides?: CharterOverrides } = {},
+  opts: { source?: Goal["source"]; overrides?: CharterOverrides } = {},
 ): Promise<{ goal: Goal; charter: Charter; tickets: OrgTicket[] }> {
   const goal = await w.org.intake.submitGoal({ text, source: opts.source ?? "console" });
   const draft = await w.org.intake.proposeCharter(goal.id, opts.overrides);
@@ -104,7 +104,7 @@ export async function startedTicket(
   w: World,
   opts: {
     text?: string;
-    source?: GoalSource;
+    source?: Goal["source"];
     /** Department budget in dollars; null leaves it without an envelope. */
     dollars?: number | null;
     needs?: string[];
