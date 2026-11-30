@@ -11,7 +11,7 @@ import {
 } from "@hades/schemas";
 import semver from "semver";
 import { z } from "zod";
-import { parseSkillMd, type CodecMode } from "./codec";
+import type { CodecMode } from "./codec";
 import { SkillError } from "./errors";
 import {
   DEFAULT_LIMITS,
@@ -19,7 +19,6 @@ import {
   loadSkillFromFiles,
   readSkillFiles,
   SIGNATURE_FILE,
-  SKILL_FILE,
   type LoadedSkill,
   type SkillFile,
   type SkillLimits,
@@ -88,6 +87,12 @@ export interface SkillSummary {
   requires: SkillManifest["requires"];
 }
 
+export interface RegistryInspection {
+  summaries: SkillSummary[];
+  /** Active skills that failed verification and were left out, with the reason. */
+  skipped: { name: string; level: SkillLevel; version: string; code: string }[];
+}
+
 export interface RegistryOptions {
   root: string;
   keyring: Keyring;
@@ -100,7 +105,7 @@ export interface RegistryOptions {
 }
 
 /**
- * Directory-based skill registry: `<root>/<level>/<name>/<version>/…` plus a `state.json` per
+ * Directory-based skill registry: `<root>/<level>/<name>/<version>/...` plus a `state.json` per
  * name and level. Every install validates, scans and (team and above) verifies the signature
  * before anything lands; files are written from the bytes already read and checked, never
  * re-copied from the source, so a source that changes mid-install cannot slip content past the
@@ -326,10 +331,29 @@ export class SkillRegistry {
     const signature = sigFile
       ? parseSignatureFile(decodeUtf8(sigFile.bytes, SIGNATURE_FILE))
       : undefined;
-    if (rec.signedBy && signature && this.revocations.isKeyRevoked(signature.keyId)) {
-      throw new SkillError("revoked", `signing key of ${name}@${v} is revoked`, {
-        reason: "key-revoked",
+    // Signed levels are verified again on every open, not just at install: editing both the
+    // files and state.json to agree still fails without the signing key, and a key revoked
+    // after install stops its skills from loading.
+    if (SIGNATURE_REQUIRED_LEVELS.includes(level)) {
+      const res = verifySkill({
+        manifest: skill.manifest,
+        contentHash: skill.contentHash,
+        signature,
+        keyring: this.opts.keyring,
+        level,
+        revocations: this.revocations,
       });
+      if (!res.ok) {
+        throw new SkillError(
+          res.reason === "revoked" || res.reason === "key-revoked"
+            ? "revoked"
+            : res.reason === "missing-signature"
+              ? "signature-required"
+              : "signature-invalid",
+          `${name}@${v} at ${level}: ${res.message}`,
+          { reason: res.reason },
+        );
+      }
     }
     return { ...skill, level, signature };
   }
@@ -464,30 +488,38 @@ export class SkillRegistry {
   }
 
   /**
-   * Summaries of every active skill, from SKILL.md front matter only (progressive disclosure).
-   * The hash is the recorded one; `open` re-verifies it when the body is actually loaded.
+   * Every active skill, opened and verified (hash, revocation, signature for signed levels).
+   * A skill that fails verification is left out of `summaries` and reported in `skipped`, so
+   * a tampered or revoked skill is never offered to an agent, and one bad skill does not hide
+   * the rest.
    */
-  async summaries(levels: readonly SkillLevel[] = LEVEL_ORDER): Promise<SkillSummary[]> {
-    const out: SkillSummary[] = [];
+  async inspect(levels: readonly SkillLevel[] = LEVEL_ORDER): Promise<RegistryInspection> {
+    const summaries: SkillSummary[] = [];
+    const skipped: RegistryInspection["skipped"] = [];
     for (const e of await this.list()) {
       if (!levels.includes(e.level)) continue;
-      const st = await this.readState(e.level, e.name);
-      const rec = st?.versions[e.active];
-      if (!rec) continue;
-      const md = await readFile(join(this.nameDir(e.level, e.name), e.active, SKILL_FILE));
-      const mode: CodecMode =
-        e.level === "quarantine" || e.level === "personal" ? "lenient" : "strict";
-      const { manifest } = parseSkillMd(decodeUtf8(new Uint8Array(md), SKILL_FILE), { mode });
-      out.push({
-        name: manifest.name,
-        description: manifest.description,
-        level: e.level,
-        version: manifest.version,
-        contentHash: rec.contentHash,
-        taskTypes: manifest.taskTypes,
-        requires: manifest.requires,
-      });
+      try {
+        const skill = await this.open(e.name, e.level, e.active);
+        const { manifest } = skill;
+        summaries.push({
+          name: manifest.name,
+          description: manifest.description,
+          level: e.level,
+          version: manifest.version,
+          contentHash: skill.contentHash,
+          taskTypes: manifest.taskTypes,
+          requires: manifest.requires,
+        });
+      } catch (err) {
+        if (!(err instanceof SkillError)) throw err;
+        skipped.push({ name: e.name, level: e.level, version: e.active, code: err.code });
+      }
     }
-    return out;
+    return { summaries, skipped };
+  }
+
+  /** Summaries of the active skills that verify (progressive disclosure: no bodies). */
+  async summaries(levels: readonly SkillLevel[] = LEVEL_ORDER): Promise<SkillSummary[]> {
+    return (await this.inspect(levels)).summaries;
   }
 }

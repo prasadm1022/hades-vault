@@ -65,17 +65,18 @@ export function parseSkillMd(text: string, opts: { mode?: CodecMode } = {}): Par
   const mode = opts.mode ?? "strict";
   const warnings: string[] = [];
   // A leading BOM is tolerated (editors add it) but nothing else may precede the fence.
-  const src = text.startsWith("﻿") ? text.slice(1) : text;
+  const src = text.startsWith("\uFEFF") ? text.slice(1) : text;
   const open = FENCE_OPEN.exec(src);
   if (!open) throw new SkillError("bad-front-matter", "SKILL.md must start with a --- fence");
   const rest = src.slice(open[0].length);
   const close = FENCE_CLOSE.exec("\n" + rest);
   if (!close) throw new SkillError("bad-front-matter", "front matter has no closing --- fence");
-  const yamlText = rest.slice(0, Math.max(0, close.index));
+  // `close.index` is relative to "\n" + rest, so the fence's newline sits at rest[close.index - 1].
+  const yamlText = rest.slice(0, Math.max(0, close.index - 1));
   if (Buffer.byteLength(yamlText) > MAX_FRONT_MATTER_BYTES) {
     throw new SkillError("bad-front-matter", "front matter is too large");
   }
-  const body = rest.slice(Math.max(0, close.index - 1) + close[0].length);
+  const body = rest.slice(close.index - 1 + close[0].length);
   const bodyStartLine = src.slice(0, src.length - body.length).split("\n").length;
 
   // Aliases are disabled outright: no legitimate manifest needs them, and they are the

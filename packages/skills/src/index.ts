@@ -63,6 +63,7 @@ export {
   type InstalledSkill,
   type InstallResult,
   type RegistryEntry,
+  type RegistryInspection,
   type RegistryOptions,
   type SkillSummary,
 } from "./registry";
@@ -75,6 +76,7 @@ export {
   type SkillDescription,
   type SkillResource,
   type SkillSource,
+  type SkippedSkill,
 } from "./library";
 export {
   EvalCase,

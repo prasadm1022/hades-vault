@@ -142,8 +142,10 @@ function runCheck(
       const hay = check.caseSensitive ? output : output.toLowerCase();
       const needle = check.caseSensitive ? check.value : check.value.toLowerCase();
       const has = hay.includes(needle);
-      if (check.type === "contains" && !has) return `output does not contain ${JSON.stringify(check.value)}`;
-      if (check.type === "not-contains" && has) return `output contains ${JSON.stringify(check.value)}`;
+      if (check.type === "contains" && !has)
+        return `output does not contain ${JSON.stringify(check.value)}`;
+      if (check.type === "not-contains" && has)
+        return `output contains ${JSON.stringify(check.value)}`;
       return undefined;
     }
     case "regex": {
@@ -178,7 +180,9 @@ function runCheck(
       if (calls.length === 0) return `tool ${check.name} was not called`;
       if (!check.args) return undefined;
       const want = check.args;
-      const ok = calls.some((c) => Object.entries(want).every(([k, v]) => deepEqual(c.input[k], v)));
+      const ok = calls.some((c) =>
+        Object.entries(want).every(([k, v]) => deepEqual(c.input[k], v)),
+      );
       return ok ? undefined : `tool ${check.name} was not called with the expected arguments`;
     }
   }
@@ -212,7 +216,8 @@ export async function runSkillEval(opts: RunSkillEvalOptions): Promise<EvalRepor
       // Model output is external input: validate it before grading.
       res = ProviderResponse.parse(await opts.complete(req));
     } catch (e) {
-      const message = e instanceof z.ZodError ? "invalid provider response" : String((e as Error).message ?? e);
+      const message =
+        e instanceof z.ZodError ? "invalid provider response" : String((e as Error).message ?? e);
       results.push({
         caseId: c.id,
         passed: false,
@@ -223,9 +228,7 @@ export async function runSkillEval(opts: RunSkillEvalOptions): Promise<EvalRepor
       });
       continue;
     }
-    const output = res.message.content
-      .flatMap((b) => (b.type === "text" ? [b.text] : []))
-      .join("");
+    const output = res.message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     const toolCalls = res.message.content.flatMap((b) =>
       b.type === "tool_use" ? [{ name: b.name, input: b.input }] : [],
     );

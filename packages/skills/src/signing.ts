@@ -63,7 +63,11 @@ function asEd25519Public(key: KeyObject | string): KeyObject {
 }
 
 function asEd25519Private(key: KeyObject): KeyObject {
-  if (!(key instanceof KeyObject) || key.type !== "private" || key.asymmetricKeyType !== "ed25519") {
+  if (
+    !(key instanceof KeyObject) ||
+    key.type !== "private" ||
+    key.asymmetricKeyType !== "ed25519"
+  ) {
     throw new SkillError("bad-key", "expected an ed25519 private KeyObject");
   }
   return key;

@@ -6,7 +6,16 @@ import { levelRank, type SkillRegistry, type SkillSummary } from "./registry";
 /** Where a library gets skills from. The registry implements this; tests use fakes. */
 export interface SkillSource {
   summaries(): Promise<SkillSummary[]>;
+  /** Active skills that failed verification and were left out of `summaries`. */
+  skipped?(): Promise<SkippedSkill[]>;
   open(name: string, level: SkillLevel, version?: string): Promise<LoadedSkill>;
+}
+
+export interface SkippedSkill {
+  name: string;
+  level: SkillLevel;
+  version: string;
+  code: string;
 }
 
 export interface SkillDescription {
@@ -69,6 +78,8 @@ export class SkillLibrary {
   private constructor(
     private readonly source: SkillSource,
     summaries: SkillSummary[],
+    /** Skills the source refused to offer (tampered, revoked, unsigned); never loadable. */
+    readonly skipped: SkippedSkill[],
   ) {
     for (const s of summaries) {
       const prev = this.byName.get(s.name);
@@ -77,17 +88,23 @@ export class SkillLibrary {
   }
 
   static async create(source: SkillSource): Promise<SkillLibrary> {
-    return new SkillLibrary(source, await source.summaries());
+    return new SkillLibrary(source, await source.summaries(), (await source.skipped?.()) ?? []);
   }
 
   static async fromRegistry(
     registry: SkillRegistry,
     levels?: readonly SkillLevel[],
   ): Promise<SkillLibrary> {
-    return SkillLibrary.create({
-      summaries: () => registry.summaries(levels),
-      open: (name, level, version) => registry.open(name, level, version),
-    });
+    const inspection = await registry.inspect(levels);
+    const skipped: SkippedSkill[] = inspection.skipped;
+    return new SkillLibrary(
+      {
+        summaries: async () => inspection.summaries,
+        open: (name, level, version) => registry.open(name, level, version),
+      },
+      inspection.summaries,
+      skipped,
+    );
   }
 
   /** Names and descriptions only, sorted by name. */
@@ -124,6 +141,20 @@ export class SkillLibrary {
         return new Uint8Array(f.bytes);
       },
     };
+  }
+
+  /**
+   * The grant layer for the named skills, from their declared `requires` (see `grantLayer`).
+   * Unknown names are an error: a run must not silently lose or gain a layer.
+   */
+  grantLayerFor(names: readonly string[]): Grant[] {
+    return grantLayer(
+      names.map((n) => {
+        const s = this.byName.get(n);
+        if (!s) throw new SkillError("not-found", `no skill named ${JSON.stringify(n)}`);
+        return { level: s.level, manifest: { requires: s.requires } };
+      }),
+    );
   }
 
   /**
