@@ -101,18 +101,41 @@ export function grantViolation(grant: Grant, department: DepartmentId): Violatio
 }
 
 /**
- * Why a skill's `requires` is not allowed for a department. Tools and classes must fit the ceiling,
- * hosts must be exact names or `*.suffix`, and a skill that asks for the network must name hosts:
- * the egress broker allows nothing from a grant without a host list, so such a skill could not work.
+ * Why a skill's `requires` is not allowed for a department. The grant layer gives every listed tool
+ * every declared class and the ceiling then narrows each tool, so what matters is that each tool
+ * keeps at least one declared class, every declared class is usable by some tool, and no reserved
+ * class is declared where the department has none. Hosts must be exact names or `*.suffix`, and a
+ * skill that asks for the network must name hosts: the egress broker allows nothing from a grant
+ * without a host list, so such a skill could not work.
  */
 export function requiresViolation(
   requires: SkillRequires,
   department: DepartmentId,
 ): Violation | undefined {
-  const classes = requires.classes.length ? requires.classes : (["read"] as const);
+  const dept = DEPARTMENTS[department];
+  const declared = requires.classes.length ? requires.classes : (["read"] as const);
+  for (const cls of declared) {
+    if (isReserved(cls) && !dept.approvalRequired.includes(cls)) {
+      return above(`reserved class ${cls} is not allowed in ${dept.title}`);
+    }
+  }
+  const usable = new Set<string>();
   for (const tool of requires.tools) {
-    const v = grantViolation({ tool, classes: [...classes], constraints: {} }, department);
-    if (v) return v;
+    if (!isToolPattern(tool)) return forbidden(`tool pattern "${tool}" is not valid`);
+    const word = forbiddenToolWord(tool);
+    if (word)
+      return forbidden(`tool "${tool}" decides something the user or vaultd owns ("${word}")`);
+    const allowed = new Set(
+      dept.ceiling.filter((cg) => toolCovers(cg.tool, tool)).flatMap((cg) => cg.classes),
+    );
+    const kept = declared.filter((c) => allowed.has(c));
+    if (kept.length === 0) return above(`${tool} is above the ${dept.title} ceiling`);
+    for (const c of kept) usable.add(c);
+  }
+  if (requires.tools.length > 0) {
+    const unused = declared.find((c) => !usable.has(c));
+    if (unused)
+      return above(`class ${unused} is above the ${dept.title} ceiling for every tool listed`);
   }
   for (const h of requires.hosts) {
     if (!/^(?:\*\.)?[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(h) || h === "*") {

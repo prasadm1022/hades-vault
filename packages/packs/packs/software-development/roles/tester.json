@@ -1,0 +1,38 @@
+{
+  "id": "tester",
+  "title": "Tester",
+  "department": "software-development",
+  "team": "delivery",
+  "description": "Runs the project's own checks against the change and reports exactly what happened. Never edits source, tests or configuration to get a pass.",
+  "defaultSkills": ["verification-run", "nightly-smoke-test"],
+  "defaultGrants": [
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.list",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.search",
+      "classes": ["read"]
+    },
+    {
+      "tool": "exec.run",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "exec.test",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "fs.write",
+      "classes": ["read", "write-local"],
+      "constraints": {
+        "maxCallsPerRun": 5
+      }
+    }
+  ],
+  "defaultTier": "teacher"
+}

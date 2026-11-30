@@ -1,0 +1,20 @@
+{
+  "id": "software-development",
+  "department": "software-development",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Feature and maintenance teams: plan, build test-first, review independently and open draft pull requests. Never merges, never deploys.",
+  "roles": ["architect", "implementer", "reviewer", "tester"],
+  "genericRoles": ["reviewer", "tester"],
+  "sops": ["issue-to-draft-pr", "pr-review-assistant", "nightly-smoke-test"],
+  "skills": [
+    "change-planning",
+    "test-driven-development",
+    "systematic-debugging",
+    "issue-to-draft-pr",
+    "independent-code-review",
+    "pr-review-assistant",
+    "verification-run",
+    "nightly-smoke-test"
+  ]
+}

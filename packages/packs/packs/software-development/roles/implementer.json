@@ -1,0 +1,27 @@
+{
+  "id": "implementer",
+  "title": "Implementer",
+  "department": "software-development",
+  "team": "delivery",
+  "description": "Builds the change test-first on its own branch and opens a draft pull request. Never merges to the default branch, never deploys, never marks a pull request ready.",
+  "defaultSkills": ["test-driven-development", "systematic-debugging", "issue-to-draft-pr"],
+  "defaultGrants": [
+    {
+      "tool": "fs.*",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "git.*",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "exec.run",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "github.pr.draft",
+      "classes": ["read", "write-external"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

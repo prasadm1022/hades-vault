@@ -1,0 +1,34 @@
+{
+  "id": "reviewer",
+  "title": "Reviewer",
+  "department": "software-development",
+  "team": "delivery",
+  "description": "Reviews someone else's change against the acceptance criteria and writes a pass or fail report. Writes review notes only; never edits the code under review.",
+  "defaultSkills": ["independent-code-review", "pr-review-assistant"],
+  "defaultGrants": [
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.list",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.search",
+      "classes": ["read"]
+    },
+    {
+      "tool": "git.*",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.write",
+      "classes": ["read", "write-local"],
+      "constraints": {
+        "maxCallsPerRun": 3
+      }
+    }
+  ],
+  "defaultTier": "teacher"
+}

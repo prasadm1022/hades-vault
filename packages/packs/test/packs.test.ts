@@ -1,0 +1,292 @@
+import { canonicalJson, isReserved, type Grant } from "@hades/schemas";
+import {
+  BUILTIN_ROLES,
+  DEPARTMENTS,
+  RoleRegistry,
+  SOP_STAGES,
+  SopRegistry,
+  canAdvance,
+  intersectGrants,
+  rosterOf,
+  stageGates,
+} from "@hades/org";
+import { ScanPolicy } from "@hades/skills";
+import fc from "fast-check";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  forbiddenToolWord,
+  grantViolation,
+  loadAllPacks,
+  producibleKinds,
+  sopProblems,
+  type LoadedPack,
+} from "../src/index";
+
+/**
+ * Reserved classes may appear in a role template only for these tools. Every use still needs a
+ * human-approved card and a receipt; the list says where a template may ask for the ability at all.
+ */
+const RESERVED_ALLOWED: Record<string, readonly string[]> = {
+  ops: ["infra.apply", "infra.deploy"],
+};
+
+let packs: LoadedPack[];
+beforeAll(async () => {
+  packs = await loadAllPacks();
+});
+
+const allRoles = () => packs.flatMap((p) => p.roles.map((role) => ({ pack: p, role })));
+const allSkills = () => packs.flatMap((p) => p.skills.map((s) => ({ pack: p, ...s })));
+const allSops = () => packs.flatMap((p) => p.sops.map((sop) => ({ pack: p, sop })));
+const toolsOf = (grants: readonly Grant[]) => grants.map((g) => g.tool);
+const pack = (id: string) => packs.find((p) => p.manifest.id === id);
+
+describe("shipped packs: loading", () => {
+  it("loads, and each manifest names exactly what is on disk", () => {
+    expect(packs.length).toBeGreaterThan(0);
+    for (const p of packs) {
+      expect(p.manifest.license).toBe("MIT");
+      expect(p.roles.map((r) => r.id)).toEqual(p.manifest.roles);
+      expect(p.sops.map((s) => s.id)).toEqual(p.manifest.sops);
+      expect(p.skills.map((s) => s.skill.manifest.name)).toEqual(p.manifest.skills);
+    }
+  });
+});
+
+describe("shipped packs: skills", () => {
+  it("pass the validator and the scanner with no finding at all", () => {
+    const policy = new ScanPolicy();
+    for (const s of allSkills()) {
+      const name = s.skill.manifest.name;
+      expect(s.findings, `${name} findings`).toEqual([]);
+      for (const level of ["quarantine", "personal", "team", "department", "company"] as const) {
+        expect(policy.decide(s.findings, level).decision, `${name} at ${level}`).toBe("allow");
+      }
+    }
+  });
+
+  it("each declares a permissive license, a narrow request and a description that says when to use it", () => {
+    for (const { skill, pack: p } of allSkills()) {
+      const m = skill.manifest;
+      expect(m.license, m.name).toBe("MIT");
+      expect(m.description, m.name).toMatch(/\bUse (when|for)\b/);
+      expect(m.taskTypes.length, m.name).toBeGreaterThan(0);
+      expect(skill.body.length, m.name).toBeGreaterThan(400);
+      // No scripts or binaries: a skill here is instructions, so there is nothing to execute.
+      expect(
+        skill.files.map((f) => f.path).filter((f) => f !== "SKILL.md" && !f.endsWith(".md")),
+        m.name,
+      ).toEqual([]);
+      // Hosts are only for skills that reach the network.
+      const network = m.requires.tools.some((t) => t === "net.fetch" || t.startsWith("github."));
+      expect(m.requires.hosts.length > 0, `${m.name} hosts`).toBe(network);
+      for (const t of m.requires.tools)
+        expect(forbiddenToolWord(t), `${m.name} ${t}`).toBeUndefined();
+      expect(m.requires.classes.filter(isReserved), m.name).toEqual(
+        RESERVED_ALLOWED[p.manifest.department] ? m.requires.classes.filter(isReserved) : [],
+      );
+    }
+  });
+
+  it("every skill is some role's default skill, and every default skill exists", () => {
+    for (const p of packs) {
+      const used = new Set(p.roles.flatMap((r) => r.defaultSkills));
+      for (const s of p.skills)
+        expect(used.has(s.skill.manifest.name), s.skill.manifest.name).toBe(true);
+      for (const u of used) expect(p.manifest.skills).toContain(u);
+    }
+  });
+
+  it("skill names, role ids and SOP ids are unique across all packs", () => {
+    const names = allSkills().map((s) => s.skill.manifest.name);
+    const roles = allRoles().map((r) => r.role.id);
+    const sops = allSops().map((s) => s.sop.id);
+    for (const list of [names, roles, sops]) expect(new Set(list).size).toBe(list.length);
+  });
+});
+
+describe("shipped packs: roles stay inside the department ceiling", () => {
+  it("every grant of every role is allowed by its department", () => {
+    for (const { role } of allRoles()) {
+      for (const g of role.defaultGrants) {
+        expect(grantViolation(g, role.department), `${role.id} ${g.tool}`).toBeUndefined();
+      }
+    }
+  });
+
+  it("HR's intersection with the ceiling changes none of a role's grants", () => {
+    const canon = (g: Grant) => canonicalJson(intersectGrants([g], [g])[0] ?? null);
+    for (const { role } of allRoles()) {
+      const effective = new Set(
+        intersectGrants(role.defaultGrants, DEPARTMENTS[role.department].ceiling).map((g) =>
+          canonicalJson(g),
+        ),
+      );
+      for (const g of role.defaultGrants) {
+        expect(effective.has(canon(g)), `${role.id} ${g.tool} is cut at hire`).toBe(true);
+      }
+    }
+  });
+
+  it("widening any grant by one class the ceiling lacks is always caught", () => {
+    const grants = allRoles().flatMap(({ role }) =>
+      role.defaultGrants.map((grant) => ({ role, grant })),
+    );
+    const classes = [
+      "write-external",
+      "money",
+      "trading",
+      "credential",
+      "cloud-resource",
+      "publish",
+      "irreversible",
+      "write-local",
+    ] as const;
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...grants),
+        fc.constantFrom(...classes),
+        ({ role, grant }, cls) => {
+          const ceiling = DEPARTMENTS[role.department].ceiling;
+          const allowed = ceiling.some(
+            (c) =>
+              c.classes.includes(cls) &&
+              (c.tool === grant.tool ||
+                (c.tool.endsWith(".*") && grant.tool.startsWith(c.tool.slice(0, -1)))),
+          );
+          const widened = { ...grant, classes: [...new Set([...grant.classes, cls])] };
+          const v = grantViolation(widened, role.department);
+          // A class the ceiling gives this tool is not a widening; any other one must be refused.
+          return allowed ? true : v !== undefined;
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  it("a role grant is never the catch-all, and never a tool that decides for the user", () => {
+    for (const { role } of allRoles()) {
+      for (const t of toolsOf(role.defaultGrants)) {
+        expect(t).not.toBe("*");
+        expect(forbiddenToolWord(t), `${role.id} ${t}`).toBeUndefined();
+      }
+    }
+  });
+
+  it("reserved classes appear only on the tools the guardrails name", () => {
+    for (const { role } of allRoles()) {
+      for (const g of role.defaultGrants.filter((x) => x.classes.some(isReserved))) {
+        expect(RESERVED_ALLOWED[role.department] ?? [], `${role.id} ${g.tool}`).toContain(g.tool);
+        for (const c of g.classes.filter(isReserved)) {
+          expect(DEPARTMENTS[role.department].approvalRequired).toContain(c);
+        }
+      }
+    }
+  });
+
+  it("every role can be hired where its pack says, and the packs cover each roster", () => {
+    const registry = new RoleRegistry();
+    for (const { role, pack: p } of allRoles()) {
+      registry.register(role, p.manifest.genericRoles.includes(role.id) ? { generic: true } : {});
+      expect(rosterOf(role.department), `${role.id} is in the roster`).toContain(role.id);
+      expect(registry.hireableInto(role.id, role.department), role.id).toBe(true);
+    }
+    const defined = new Set([
+      ...BUILTIN_ROLES.map((b) => b.template.id),
+      ...allRoles().map((r) => r.role.id),
+    ]);
+    for (const p of packs) {
+      for (const r of rosterOf(p.manifest.department)) expect(defined.has(r), r).toBe(true);
+    }
+  });
+});
+
+describe("shipped packs: SOPs are data the engine can run", () => {
+  it("register without a task-type clash and keep to three fix rounds", () => {
+    const registry = new SopRegistry(allSops().map((s) => s.sop));
+    expect(registry.list().length).toBe(allSops().length);
+    for (const { sop } of allSops()) expect(sop.maxFixRounds).toBeLessThanOrEqual(3);
+  });
+
+  it("each stage's required evidence can be produced, and an empty stage cannot advance", () => {
+    for (const { sop } of allSops()) {
+      expect(sopProblems(sop), sop.id).toEqual([]);
+      const ceiling = DEPARTMENTS[sop.department].ceiling;
+      const kinds = producibleKinds(
+        ceiling,
+        DEPARTMENTS[sop.department].approvalRequired.length > 0,
+      );
+      for (const stage of SOP_STAGES) {
+        const extra = sop.stages[stage]?.requires ?? [];
+        const gates = stageGates(stage, sop.department, extra);
+        const evidence = gates.map((anyOf) => ({
+          kind: anyOf.find((k) => kinds.has(k)) ?? anyOf[0]!,
+        }));
+        expect(canAdvance(stage, sop.department, evidence, extra), `${sop.id} ${stage}`).toBe(true);
+        expect(canAdvance(stage, sop.department, [], extra), `${sop.id} ${stage} empty`).toBe(
+          false,
+        );
+      }
+    }
+  });
+
+  it("never prefers the same role to build and to review", () => {
+    for (const { sop } of allSops()) {
+      const build = sop.stages.build?.roles ?? [];
+      const review = sop.stages.review?.roles ?? [];
+      expect(
+        build.filter((r) => review.includes(r)),
+        sop.id,
+      ).toEqual([]);
+    }
+  });
+
+  it("resolves for the task types it claims", () => {
+    const registry = new SopRegistry(allSops().map((s) => s.sop));
+    for (const { sop } of allSops()) {
+      for (const t of sop.taskTypes.filter((x) => x !== "*")) {
+        expect(registry.resolve(sop.department, t)?.id, t).toBe(sop.id);
+      }
+    }
+  });
+});
+
+describe("software development guardrails", () => {
+  const sw = () => pack("software-development")!;
+
+  it("only the implementer can open a draft pull request, and nobody can merge, push or deploy", () => {
+    const holders = sw()
+      .roles.filter((r) => r.defaultGrants.some((g) => g.tool === "github.pr.draft"))
+      .map((r) => r.id);
+    expect(holders).toEqual(["implementer"]);
+    for (const r of sw().roles) {
+      for (const g of r.defaultGrants) {
+        expect(g.tool).not.toMatch(/merge|push|publish|release|deploy/);
+        if (g.tool !== "github.pr.draft") expect(g.classes).not.toContain("write-external");
+        expect(g.classes.filter(isReserved)).toEqual([]);
+      }
+    }
+    for (const s of sw().skills) {
+      expect(s.skill.manifest.requires.tools.join(" ")).not.toMatch(
+        /merge|push|publish|release|deploy/,
+      );
+    }
+  });
+
+  it("the pipelines say draft only, and every code change is reviewed by someone else", () => {
+    const sop = sw().sops.find((s) => s.id === "issue-to-draft-pr")!;
+    expect(sop.taskTypes).toEqual(["*"]);
+    expect(sop.stages.deliver?.instructions).toMatch(/draft/i);
+    expect(sop.stages.deliver?.instructions).toMatch(/never mark it ready, never merge/i);
+    expect(sop.stages.review?.roles).toEqual(["reviewer"]);
+    expect(
+      sw()
+        .sops.map((s) => s.id)
+        .sort(),
+    ).toEqual(["issue-to-draft-pr", "nightly-smoke-test", "pr-review-assistant"]);
+    // The review assistant drafts for a person; it has no way to post.
+    expect(
+      sw().sops.find((s) => s.id === "pr-review-assistant")?.stages.deliver?.instructions,
+    ).toMatch(/do not post/i);
+  });
+});

@@ -1,0 +1,37 @@
+{
+  "id": "nightly-smoke-test",
+  "title": "Nightly end-to-end smoke test",
+  "version": "0.1.0",
+  "department": "software-development",
+  "taskTypes": ["software-development.smoke-test"],
+  "stages": {
+    "brief": {
+      "instructions": "State what the smoke plan covers and which commit of the default branch is under test."
+    },
+    "plan": {
+      "roles": ["tester"],
+      "instructions": "Read the smoke plan. If the repository has none, draft one with three to five user journeys and mark it as a draft for the CEO to confirm."
+    },
+    "build": {
+      "roles": ["tester"],
+      "requires": [["log"]],
+      "instructions": "Build from a clean checkout with a fresh install from the lockfile. The build log is the evidence. Do not edit source."
+    },
+    "verify": {
+      "roles": ["tester"],
+      "requires": [["test-run"]],
+      "instructions": "Run every journey in a fresh workspace and record command, exit code, wall time and key output. A run that could not run is a failure."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "requires": [["report"]],
+      "instructions": "Check each failure's class (regression, flaky, environment, test bug) against the evidence. A failure is a regression until shown otherwise."
+    },
+    "deliver": {
+      "roles": ["tester"],
+      "requires": [["report"]],
+      "instructions": "Write smoke/<date>.md with the table, the class of each failure and the next step. Do not open pull requests from this pipeline."
+    }
+  },
+  "maxFixRounds": 3
+}

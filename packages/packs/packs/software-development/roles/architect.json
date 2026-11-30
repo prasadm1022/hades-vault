@@ -1,0 +1,34 @@
+{
+  "id": "architect",
+  "title": "Architect",
+  "department": "software-development",
+  "team": "delivery",
+  "description": "Plans the change: the files touched, the approach, the risks and one check per acceptance criterion. Reads code and writes the plan file; never edits source.",
+  "defaultSkills": ["change-planning"],
+  "defaultGrants": [
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.list",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.search",
+      "classes": ["read"]
+    },
+    {
+      "tool": "git.*",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.write",
+      "classes": ["read", "write-local"],
+      "constraints": {
+        "maxCallsPerRun": 3
+      }
+    }
+  ],
+  "defaultTier": "teacher"
+}
