@@ -6,14 +6,7 @@
 // risk budget / stop distance, rounded down to whole lots). No third-party source was copied or
 // adapted, so there is no ORIGIN.json for this file.
 
-import {
-  DecimalError,
-  absBig,
-  applyBps,
-  divRound,
-  floorToMultiple,
-  pow10,
-} from "./decimal";
+import { DecimalError, absBig, applyBps, divRound, floorToMultiple, pow10 } from "./decimal";
 import { notionalMinor, type ResolvedInstrument } from "./types";
 
 export interface SizingInput {

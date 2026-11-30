@@ -10,3 +10,7 @@ export * from "./portfolio";
 export * from "./sizing";
 export * from "./risk";
 export * from "./broker";
+export * from "./stats";
+export * from "./scorecard";
+export * from "./marketdata";
+export * from "./replay";

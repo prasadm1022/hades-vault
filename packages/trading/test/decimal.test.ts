@@ -22,10 +22,22 @@ describe("decimal strings", () => {
     expect(parseDecimal("100")).toEqual({ units: 100n, scale: 0 });
   });
 
-  it.each(["", "1e3", "+1", " 1", "1 ", ".5", "5.", "01", "1,5", "NaN", "Infinity", "0x10", "1.2.3", "--1"])(
-    "rejects %j",
-    (bad) => expect(() => parseDecimal(bad)).toThrow(),
-  );
+  it.each([
+    "",
+    "1e3",
+    "+1",
+    " 1",
+    "1 ",
+    ".5",
+    "5.",
+    "01",
+    "1,5",
+    "NaN",
+    "Infinity",
+    "0x10",
+    "1.2.3",
+    "--1",
+  ])("rejects %j", (bad) => expect(() => parseDecimal(bad)).toThrow());
 
   it("refuses non-strings and absurd lengths", () => {
     expect(() => parseDecimal(12 as unknown as string)).toThrow();
@@ -45,9 +57,13 @@ describe("decimal strings", () => {
     expect(formatUnits(-5n, 3)).toBe("-0.005");
     expect(formatUnits(7n, 0)).toBe("7");
     fc.assert(
-      fc.property(fc.bigInt({ min: -(10n ** 30n), max: 10n ** 30n }), fc.integer({ min: 0, max: 18 }), (u, scale) => {
-        expect(toUnits(formatUnits(u, scale), scale)).toBe(u);
-      }),
+      fc.property(
+        fc.bigInt({ min: -(10n ** 30n), max: 10n ** 30n }),
+        fc.integer({ min: 0, max: 18 }),
+        (u, scale) => {
+          expect(toUnits(formatUnits(u, scale), scale)).toBe(u);
+        },
+      ),
     );
   });
 
@@ -81,12 +97,16 @@ describe("rounding", () => {
 
   it("floor <= half-away <= ceil for any inputs (property)", () => {
     fc.assert(
-      fc.property(fc.bigInt({ min: -(10n ** 20n), max: 10n ** 20n }), fc.bigInt({ min: 1n, max: 10n ** 10n }), (n, d) => {
-        const f = divRound(n, d, "floor");
-        const h = divRound(n, d, "half-away");
-        const c = divRound(n, d, "ceil");
-        expect(f <= h && h <= c && c - f <= 1n).toBe(true);
-      }),
+      fc.property(
+        fc.bigInt({ min: -(10n ** 20n), max: 10n ** 20n }),
+        fc.bigInt({ min: 1n, max: 10n ** 10n }),
+        (n, d) => {
+          const f = divRound(n, d, "floor");
+          const h = divRound(n, d, "half-away");
+          const c = divRound(n, d, "ceil");
+          expect(f <= h && h <= c && c - f <= 1n).toBe(true);
+        },
+      ),
     );
   });
 });
@@ -111,7 +131,13 @@ describe("instruments", () => {
   it("normalizes tick and lot and rejects nonsense", () => {
     const i = resolveInstrument({ symbol: "ES", tickSize: "0.25", lotSize: "1", currency: "USD" });
     expect(i).toMatchObject({ priceScale: 2, tickUnits: 25n, qtyScale: 0, lotUnits: 1n });
-    const wide = resolveInstrument({ symbol: "X", tickSize: "0.01", lotSize: "100", currency: "USD", priceDecimals: 4 });
+    const wide = resolveInstrument({
+      symbol: "X",
+      tickSize: "0.01",
+      lotSize: "100",
+      currency: "USD",
+      priceDecimals: 4,
+    });
     expect(wide).toMatchObject({ priceScale: 4, tickUnits: 100n, lotUnits: 100n });
     for (const bad of [
       { symbol: "x", tickSize: "0.01", lotSize: "1", currency: "USD" },
@@ -134,8 +160,13 @@ describe("timestamps", () => {
     expect(canonicalTimestamp("2024-01-02T09:30:00.5+0100")).toBe("2024-01-02T08:30:00.500Z");
   });
 
-  it.each(["2024-02-30", "2024-13-01", "yesterday", "2024-01-02T09:30:00", "2024-01-02T25:00:00Z", "", "1704187800"])(
-    "rejects %j",
-    (bad) => expect(() => canonicalTimestamp(bad)).toThrow(),
-  );
+  it.each([
+    "2024-02-30",
+    "2024-13-01",
+    "yesterday",
+    "2024-01-02T09:30:00",
+    "2024-01-02T25:00:00Z",
+    "",
+    "1704187800",
+  ])("rejects %j", (bad) => expect(() => canonicalTimestamp(bad)).toThrow());
 });

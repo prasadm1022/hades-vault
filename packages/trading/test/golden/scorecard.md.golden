@@ -1,0 +1,93 @@
+# Paper trading scorecard
+
+> Paper results from a simulated broker. Fills, fees and slippage are modelled, not observed. Gate suites run on scripted data, so they test the machinery and not the quality of any strategy or model. Past paper results do not predict live results.
+
+- As of: 2024-03-10
+- Equity basis: closed trades only
+- Starting equity: 1,000.00 USD
+- Final equity: 1,008.00 USD
+
+## Trades
+
+| Metric | Value |
+| --- | ---: |
+| Closed trades | 10 |
+| Wins / losses / breakeven | 5 / 4 / 1 |
+| Hit rate | 0.500000 |
+| Expected value per trade | 0.80 USD |
+| Average win | 3.60 USD |
+| Average loss | 2.50 USD |
+| Payoff ratio | 1.4400 |
+| Gross profit | 18.00 USD |
+| Gross loss | 10.00 USD |
+| Profit factor | 1.8000 |
+
+## Return after costs
+
+| Metric | Value |
+| --- | ---: |
+| Frictionless P&L | 9.50 USD |
+| Fees | 1.00 USD |
+| Slippage | 0.50 USD |
+| Net P&L | 8.00 USD |
+| Frictionless return | 0.009500 |
+| Cost drag | 0.001500 |
+| Net return | 0.008000 |
+
+## Risk
+
+| Metric | Value |
+| --- | ---: |
+| Max drawdown | 5.00 USD |
+| Max drawdown, fraction of peak | 0.004941 |
+| Daily returns used | 10 |
+| Mean daily return | 0.000803 |
+| Stdev of daily returns | 0.003501 |
+| Sharpe, daily | 0.2292 |
+| Sharpe, annualised (x sqrt 252) | 3.6391 |
+
+## Calibration
+
+| Metric | Value |
+| --- | ---: |
+| Signals | 2 |
+| Happened | 1 |
+| Base rate | 0.500000 |
+| Brier score | 0.085000 |
+| Brier of the base rate | 0.250000 |
+| Brier skill score | 0.660000 |
+| Expected calibration error | 0.250000 |
+
+| Bin | Count | Mean predicted | Observed | Gap |
+| --- | ---: | ---: | ---: | ---: |
+| 0.000000 to 0.100000 | 0 | n/a | n/a | n/a |
+| 0.100000 to 0.200000 | 0 | n/a | n/a | n/a |
+| 0.200000 to 0.300000 | 0 | n/a | n/a | n/a |
+| 0.300000 to 0.400000 | 0 | n/a | n/a | n/a |
+| 0.400000 to 0.500000 | 1 | 0.400000 | 0.000000 | -0.400000 |
+| 0.500000 to 0.600000 | 0 | n/a | n/a | n/a |
+| 0.600000 to 0.700000 | 0 | n/a | n/a | n/a |
+| 0.700000 to 0.800000 | 0 | n/a | n/a | n/a |
+| 0.800000 to 0.900000 | 0 | n/a | n/a | n/a |
+| 0.900000 to 1.000000 | 1 | 0.900000 | 1.000000 | 0.100000 |
+
+## Daily (last 10 of 10 days)
+
+| Day | Close equity | P&L | Return | Trades closed | Net P&L closed | Drawdown |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2024-03-01 | 1,005.00 USD | 5.00 USD | 0.005000 | 1 | 5.00 USD | 0.000000 |
+| 2024-03-02 | 1,003.00 USD | -2.00 USD | -0.001990 | 1 | -2.00 USD | 0.001990 |
+| 2024-03-03 | 1,006.00 USD | 3.00 USD | 0.002991 | 1 | 3.00 USD | 0.000000 |
+| 2024-03-04 | 1,005.00 USD | -1.00 USD | -0.000994 | 1 | -1.00 USD | 0.000994 |
+| 2024-03-05 | 1,005.00 USD | 0.00 USD | 0.000000 | 1 | 0.00 USD | 0.000994 |
+| 2024-03-06 | 1,012.00 USD | 7.00 USD | 0.006965 | 1 | 7.00 USD | 0.000000 |
+| 2024-03-07 | 1,008.00 USD | -4.00 USD | -0.003953 | 1 | -4.00 USD | 0.003953 |
+| 2024-03-08 | 1,010.00 USD | 2.00 USD | 0.001984 | 1 | 2.00 USD | 0.001976 |
+| 2024-03-09 | 1,007.00 USD | -3.00 USD | -0.002970 | 1 | -3.00 USD | 0.004941 |
+| 2024-03-10 | 1,008.00 USD | 1.00 USD | 0.000993 | 1 | 1.00 USD | 0.003953 |
+
+## Warnings
+
+- Only 10 closed trades (fewer than 30): hit rate, expected value and profit factor are anecdotes, not evidence.
+- Drawdown and Sharpe are built from closed trades only: open positions are not marked to market.
+- Only 2 signals (fewer than 100): the calibration bins are too thin to read.

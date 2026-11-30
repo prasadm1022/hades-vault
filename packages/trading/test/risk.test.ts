@@ -41,7 +41,9 @@ describe("risk gate rejections carry a reason", () => {
     const { broker } = makeBroker({ risk: { ...LOOSE_RISK, maxPositionNotional: "500000" } });
     expect(broker.submit(entry("a", "buy", "30", "90.00")).status).toBe("accepted");
     // 30 pending + 30 more = 60 x 100.00 = 6,000.00 > 5,000.00 even though nothing has filled yet.
-    expect(codes(broker.submit(entry("b", "buy", "30", "90.00")))).toContain("MAX_POSITION_NOTIONAL");
+    expect(codes(broker.submit(entry("b", "buy", "30", "90.00")))).toContain(
+      "MAX_POSITION_NOTIONAL",
+    );
   });
 
   it("rejects an order over the gross exposure limit, counting other symbols' open orders", () => {
@@ -58,8 +60,11 @@ describe("risk gate rejections carry a reason", () => {
     expect(broker.submit(entry("a", "buy", "100", "90.00")).status).toBe("accepted"); // 10,000.00 pending
     const over = broker.submit({ ...entry("m", "buy", "60", "90.00"), symbol: "MSFT" }); // + 6,000.00
     expect(codes(over)).toEqual(["MAX_GROSS_EXPOSURE"]);
-    if (over.status === "rejected") expect(over.reasons[0]).toMatchObject({ limit: "1500000", observed: "1600000" });
-    expect(broker.submit({ ...entry("m2", "buy", "40", "90.00"), symbol: "MSFT" }).status).toBe("accepted");
+    if (over.status === "rejected")
+      expect(over.reasons[0]).toMatchObject({ limit: "1500000", observed: "1600000" });
+    expect(broker.submit({ ...entry("m2", "buy", "40", "90.00"), symbol: "MSFT" }).status).toBe(
+      "accepted",
+    );
   });
 
   it("an order for a symbol with no known price is rejected, because exposure cannot be checked", () => {
@@ -69,7 +74,9 @@ describe("risk gate rejections carry a reason", () => {
         { symbol: "MSFT", tickSize: "0.01", lotSize: "1", currency: "USD" },
       ],
     });
-    expect(codes(broker.submit({ ...entry("m", "buy", "1", "90.00"), symbol: "MSFT" }))).toEqual(["NO_REFERENCE_PRICE"]);
+    expect(codes(broker.submit({ ...entry("m", "buy", "1", "90.00"), symbol: "MSFT" }))).toEqual([
+      "NO_REFERENCE_PRICE",
+    ]);
   });
 
   it("rejects an order over the per-trade risk limit, measured at the declared stop", () => {
@@ -77,17 +84,28 @@ describe("risk gate rejections carry a reason", () => {
     const { broker } = makeBroker({ risk: { ...LOOSE_RISK, maxRiskPerTradeBps: 50 } });
     const r = broker.submit(entry("k", "buy", "100", "94.00"));
     expect(codes(r)).toEqual(["MAX_RISK_PER_TRADE"]);
-    if (r.status === "rejected") expect(r.reasons[0]).toMatchObject({ limit: "50000", observed: "60000" });
+    if (r.status === "rejected")
+      expect(r.reasons[0]).toMatchObject({ limit: "50000", observed: "60000" });
     expect(broker.submit(entry("ok", "buy", "100", "95.00")).status).toBe("accepted"); // exactly 500.00
   });
 
   it("rejects an entry without a declared stop, and a stop on the wrong side", () => {
     const { broker } = makeBroker();
     expect(
-      codes(broker.submit({ idempotencyKey: "n", symbol: "AAPL", side: "buy", type: "market", qty: "1" })),
+      codes(
+        broker.submit({
+          idempotencyKey: "n",
+          symbol: "AAPL",
+          side: "buy",
+          type: "market",
+          qty: "1",
+        }),
+      ),
     ).toEqual(["MISSING_RISK_STOP"]);
     expect(codes(broker.submit(entry("w", "buy", "1", "105.00")))).toEqual(["INVALID_RISK_STOP"]);
-    expect(codes(broker.submit(entry("w2", "sell", "1", "95.00", {})))).toContain("SHORT_NOT_ALLOWED");
+    expect(codes(broker.submit(entry("w2", "sell", "1", "95.00", {})))).toContain(
+      "SHORT_NOT_ALLOWED",
+    );
   });
 
   it("rejects when cash would not cover the buy, counting cash already reserved by open orders", () => {
@@ -100,8 +118,12 @@ describe("risk gate rejections carry a reason", () => {
 
   it("limits orders per session day, never blocks one that only reduces a position, and resets next day", () => {
     const { broker, clock } = makeBroker({ risk: { ...LOOSE_RISK, maxOrdersPerDay: 2 } });
-    expect(broker.submit(entry("e1", "buy", "10", "90.00", { timeInForce: "gtc" })).status).toBe("accepted");
-    broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-02", "100.00", "101.00", "99.00", "100.00") }]);
+    expect(broker.submit(entry("e1", "buy", "10", "90.00", { timeInForce: "gtc" })).status).toBe(
+      "accepted",
+    );
+    broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-02", "100.00", "101.00", "99.00", "100.00") },
+    ]);
     clock.set("2024-01-03T00:00:00.000Z"); // a new session day began: the count restarted
     expect(broker.submit(entry("e2", "buy", "1", "90.00")).status).toBe("accepted");
     expect(broker.submit(entry("e3", "buy", "1", "90.00")).status).toBe("accepted");
@@ -109,17 +131,39 @@ describe("risk gate rejections carry a reason", () => {
     expect(codes(r)).toEqual(["MAX_ORDERS_PER_DAY"]);
     if (r.status === "rejected") expect(r.reasons[0]).toMatchObject({ limit: "2", observed: "2" });
     // Selling the 10 held only reduces risk, so the order cap does not apply.
-    expect(broker.submit({ idempotencyKey: "x", symbol: "AAPL", side: "sell", type: "market", qty: "10" }).status).toBe("accepted");
+    expect(
+      broker.submit({
+        idempotencyKey: "x",
+        symbol: "AAPL",
+        side: "sell",
+        type: "market",
+        qty: "10",
+      }).status,
+    ).toBe("accepted");
   });
 
   it("an unknown symbol, a bad lot and an off-tick price are rejected before the gate", () => {
     const { broker } = makeBroker();
-    expect(codes(broker.submit({ ...entry("u", "buy", "1", "90.00"), symbol: "ZZZZ" }))).toEqual(["UNKNOWN_SYMBOL"]);
+    expect(codes(broker.submit({ ...entry("u", "buy", "1", "90.00"), symbol: "ZZZZ" }))).toEqual([
+      "UNKNOWN_SYMBOL",
+    ]);
     expect(codes(broker.submit(entry("l", "buy", "1.5", "90.00")))).toEqual(["INVALID_ORDER"]);
     expect(codes(broker.submit(entry("t", "buy", "1", "90.005")))).toEqual(["INVALID_ORDER"]);
-    expect(codes(broker.submit({ idempotencyKey: "x", symbol: "AAPL", side: "buy", type: "limit", qty: "1" }))).toEqual(["INVALID_ORDER"]);
+    expect(
+      codes(
+        broker.submit({
+          idempotencyKey: "x",
+          symbol: "AAPL",
+          side: "buy",
+          type: "limit",
+          qty: "1",
+        }),
+      ),
+    ).toEqual(["INVALID_ORDER"]);
     expect(codes(broker.submit("not an order"))).toEqual(["INVALID_ORDER"]);
-    expect(codes(broker.submit({ ...entry("e", "buy", "1", "90.00"), extra: true }))).toEqual(["INVALID_ORDER"]);
+    expect(codes(broker.submit({ ...entry("e", "buy", "1", "90.00"), extra: true }))).toEqual([
+      "INVALID_ORDER",
+    ]);
   });
 });
 
@@ -128,7 +172,9 @@ describe("daily loss halt", () => {
   const longThenCrash = (over: Parameters<typeof makeBroker>[0] = {}) => {
     const ctx = makeBroker({ risk: { ...LOOSE_RISK, maxLossPerDay: "50000" }, ...over });
     ctx.broker.submit(entry("buy", "buy", "100", "90.00", { timeInForce: "gtc" }));
-    ctx.broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-02", "100.00", "100.50", "99.00", "100.00") }]);
+    ctx.broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-02", "100.00", "100.50", "99.00", "100.00") },
+    ]);
     ctx.clock.set("2024-01-03T00:00:00.000Z");
     return ctx;
   };
@@ -136,38 +182,94 @@ describe("daily loss halt", () => {
   it("trips when equity falls by the limit, then rejects new entries for the rest of the day", () => {
     const { broker, clock } = longThenCrash();
     expect(broker.account().halted).toBe(false);
-    broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") }]);
+    broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") },
+    ]);
     expect(broker.account().halted).toBe(true);
     expect(broker.events().some((e) => e.type === "daily-loss-halt")).toBe(true);
     clock.set("2024-01-04T00:00:00.000Z");
     const r = broker.submit(entry("again", "buy", "1", "80.00"));
     expect(codes(r)).toContain("DAILY_LOSS_HALT");
-    if (r.status === "rejected") expect(r.reasons.find((x) => x.code === "DAILY_LOSS_HALT")?.message).toMatch(/halted for the day/);
+    if (r.status === "rejected")
+      expect(r.reasons.find((x) => x.code === "DAILY_LOSS_HALT")?.message).toMatch(
+        /halted for the day/,
+      );
   });
 
   it("still allows an order that only reduces the position (default), so a halt cannot trap you", () => {
     const { broker, clock } = longThenCrash();
-    broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") }]);
+    broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") },
+    ]);
     clock.set("2024-01-04T00:00:00.000Z");
-    const exit = broker.submit({ idempotencyKey: "exit", symbol: "AAPL", side: "sell", type: "market", qty: "100" });
+    const exit = broker.submit({
+      idempotencyKey: "exit",
+      symbol: "AAPL",
+      side: "sell",
+      type: "market",
+      qty: "100",
+    });
     expect(exit.status).toBe("accepted");
     // ...but not one that would flip it.
-    expect(codes(broker.submit({ idempotencyKey: "flip", symbol: "AAPL", side: "sell", type: "market", qty: "150" }))).toContain("DAILY_LOSS_HALT");
+    expect(
+      codes(
+        broker.submit({
+          idempotencyKey: "flip",
+          symbol: "AAPL",
+          side: "sell",
+          type: "market",
+          qty: "150",
+        }),
+      ),
+    ).toContain("DAILY_LOSS_HALT");
   });
 
   it("can be configured to block everything while halted", () => {
-    const { broker, clock } = longThenCrash({ risk: { ...LOOSE_RISK, maxLossPerDay: "50000", allowReduceOnlyWhenHalted: false } });
-    broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") }]);
+    const { broker, clock } = longThenCrash({
+      risk: { ...LOOSE_RISK, maxLossPerDay: "50000", allowReduceOnlyWhenHalted: false },
+    });
+    broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") },
+    ]);
     clock.set("2024-01-04T00:00:00.000Z");
-    expect(codes(broker.submit({ idempotencyKey: "exit", symbol: "AAPL", side: "sell", type: "market", qty: "100" }))).toContain("DAILY_LOSS_HALT");
+    expect(
+      codes(
+        broker.submit({
+          idempotencyKey: "exit",
+          symbol: "AAPL",
+          side: "sell",
+          type: "market",
+          qty: "100",
+        }),
+      ),
+    ).toContain("DAILY_LOSS_HALT");
   });
 
   it("cancels resting entries when it trips but keeps resting exits", () => {
     const { broker, clock } = longThenCrash();
-    broker.submit({ idempotencyKey: "stop", symbol: "AAPL", side: "sell", type: "stop", qty: "100", stopPrice: "50.00", timeInForce: "gtc" });
-    broker.submit({ idempotencyKey: "lim", symbol: "AAPL", side: "buy", type: "limit", qty: "5", limitPrice: "80.00", riskStopPrice: "70.00", timeInForce: "gtc" });
+    broker.submit({
+      idempotencyKey: "stop",
+      symbol: "AAPL",
+      side: "sell",
+      type: "stop",
+      qty: "100",
+      stopPrice: "50.00",
+      timeInForce: "gtc",
+    });
+    broker.submit({
+      idempotencyKey: "lim",
+      symbol: "AAPL",
+      side: "buy",
+      type: "limit",
+      qty: "5",
+      limitPrice: "80.00",
+      riskStopPrice: "70.00",
+      timeInForce: "gtc",
+    });
     clock.set("2024-01-03T00:00:00.000Z");
-    broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") }]);
+    broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-03", "100.00", "100.00", "93.00", "94.00") },
+    ]);
     const open = broker.openOrders().map((o) => o.idempotencyKey);
     expect(open).toEqual(["stop"]);
   });
@@ -175,12 +277,27 @@ describe("daily loss halt", () => {
   it("the halt lasts the day and the next session day starts fresh", () => {
     const { broker } = longThenCrash();
     const hour = 3_600_000;
-    broker.processBars([{ symbol: "AAPL", bar: mkBar("2024-01-03T00:00:00.000Z", hour, "100.00", "100.00", "93.00", "94.00") }]);
+    broker.processBars([
+      {
+        symbol: "AAPL",
+        bar: mkBar("2024-01-03T00:00:00.000Z", hour, "100.00", "100.00", "93.00", "94.00"),
+      },
+    ]);
     expect(broker.riskState.halted).toBe(true);
     // Equity recovering later the same session day does not lift the halt.
-    broker.processBars([{ symbol: "AAPL", bar: mkBar("2024-01-03T01:00:00.000Z", hour, "94.00", "99.00", "94.00", "99.00") }]);
+    broker.processBars([
+      {
+        symbol: "AAPL",
+        bar: mkBar("2024-01-03T01:00:00.000Z", hour, "94.00", "99.00", "94.00", "99.00"),
+      },
+    ]);
     expect(broker.riskState.halted).toBe(true);
-    broker.processBars([{ symbol: "AAPL", bar: mkBar("2024-01-04T00:00:00.000Z", hour, "99.00", "99.50", "98.50", "99.00") }]);
+    broker.processBars([
+      {
+        symbol: "AAPL",
+        bar: mkBar("2024-01-04T00:00:00.000Z", hour, "99.00", "99.50", "98.50", "99.00"),
+      },
+    ]);
     expect(broker.riskState.halted).toBe(false);
     expect(broker.riskState.ordersToday).toBe(0);
   });
@@ -188,9 +305,13 @@ describe("daily loss halt", () => {
   it("the day's loss includes an overnight gap, measured from the previous close", () => {
     const { broker } = makeBroker({ risk: { ...LOOSE_RISK, maxLossPerDay: "50000" } });
     broker.submit(entry("buy", "buy", "100", "90.00"));
-    broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-02", "100.00", "100.00", "100.00", "100.00") }]);
+    broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-02", "100.00", "100.00", "100.00", "100.00") },
+    ]);
     // Opens 6.00 lower the next morning: a 600.00 loss that all belongs to the new day.
-    broker.processBars([{ symbol: "AAPL", bar: dayBar("2024-01-03", "94.00", "94.50", "93.50", "94.00") }]);
+    broker.processBars([
+      { symbol: "AAPL", bar: dayBar("2024-01-03", "94.00", "94.50", "93.50", "94.00") },
+    ]);
     expect(broker.riskState.halted).toBe(true);
   });
 });
@@ -218,7 +339,9 @@ describe("idempotency", () => {
     expect(b.status).toBe("duplicate");
     if (a.status === "accepted" && b.status === "duplicate") expect(b.order.id).toBe(a.order.id);
     expect(broker.orders()).toHaveLength(1);
-    expect(codes(broker.submit(entry("same", "buy", "6", "90.00")))).toEqual(["IDEMPOTENCY_CONFLICT"]);
+    expect(codes(broker.submit(entry("same", "buy", "6", "90.00")))).toEqual([
+      "IDEMPOTENCY_CONFLICT",
+    ]);
   });
 });
 

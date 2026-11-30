@@ -30,7 +30,12 @@ describe("fixed-fractional sizing", () => {
 
   it("rounds down to whole lots, so risk stays under budget", () => {
     // Lot of 10 shares, stop 3.00 away: 1,000 / 3 = 333.33 shares -> 330, risking 990.00.
-    const lot10 = resolveInstrument({ symbol: "X", tickSize: "0.01", lotSize: "10", currency: "USD" });
+    const lot10 = resolveInstrument({
+      symbol: "X",
+      tickSize: "0.01",
+      lotSize: "10",
+      currency: "USD",
+    });
     const r = sizePosition({ ...base, instrument: lot10, stopPrice: 4700n });
     expect(r.qty).toBe(330n);
     expect(r.riskAtStop).toBe(99_000n);
@@ -52,7 +57,12 @@ describe("fixed-fractional sizing", () => {
   });
 
   it("works with fractional lots (half a bitcoin)", () => {
-    const btc = resolveInstrument({ symbol: "BTC-USD", tickSize: "0.01", lotSize: "0.001", currency: "USD" });
+    const btc = resolveInstrument({
+      symbol: "BTC-USD",
+      tickSize: "0.01",
+      lotSize: "0.001",
+      currency: "USD",
+    });
     const r = sizePosition({
       instrument: btc,
       currencyScale: 2,
@@ -65,7 +75,10 @@ describe("fixed-fractional sizing", () => {
   });
 
   it("returns nothing when even one lot is too risky, and refuses degenerate input", () => {
-    expect(sizePosition({ ...base, equity: 1_000n })).toMatchObject({ qty: 0n, limitedBy: "none-fits" });
+    expect(sizePosition({ ...base, equity: 1_000n })).toMatchObject({
+      qty: 0n,
+      limitedBy: "none-fits",
+    });
     expect(sizePosition({ ...base, equity: -5n })).toMatchObject({ qty: 0n });
     expect(() => sizePosition({ ...base, stopPrice: base.entryPrice })).toThrow();
     expect(() => sizePosition({ ...base, stopPrice: 0n })).toThrow();
@@ -80,18 +93,39 @@ describe("fixed-fractional sizing", () => {
         fc.integer({ min: 1, max: 99 }),
         fc.constantFrom(1n, 5n, 100n),
         (equity, riskBps, entry, stopPct, lotUnits) => {
-          const inst = resolveInstrument({ symbol: "P", tickSize: "0.01", lotSize: lotUnits.toString(), currency: "USD" });
+          const inst = resolveInstrument({
+            symbol: "P",
+            tickSize: "0.01",
+            lotSize: lotUnits.toString(),
+            currency: "USD",
+          });
           const entryPrice = BigInt(entry);
           const stopPrice = (entryPrice * BigInt(100 - stopPct)) / 100n || 1n;
           if (stopPrice === entryPrice) return;
-          const r = sizePosition({ instrument: inst, currencyScale: 2, equity, riskBps: parseBps(riskBps), entryPrice, stopPrice });
+          const r = sizePosition({
+            instrument: inst,
+            currencyScale: 2,
+            equity,
+            riskBps: parseBps(riskBps),
+            entryPrice,
+            stopPrice,
+          });
           expect(r.qty % inst.lotUnits).toBe(0n);
           expect(r.riskAtStop).toBeLessThanOrEqual(r.riskBudget);
           if (r.qty > 0n) {
             // One more lot would break the budget: sizing is maximal.
-            const more = sizePosition({ instrument: inst, currencyScale: 2, equity, riskBps: parseBps(riskBps), entryPrice, stopPrice });
+            const more = sizePosition({
+              instrument: inst,
+              currencyScale: 2,
+              equity,
+              riskBps: parseBps(riskBps),
+              entryPrice,
+              stopPrice,
+            });
             expect(more.qty).toBe(r.qty);
-            const next = ((r.qty + inst.lotUnits) * r.stopDistance * 100n) / 10n ** BigInt(inst.qtyScale + inst.priceScale);
+            const next =
+              ((r.qty + inst.lotUnits) * r.stopDistance * 100n) /
+              10n ** BigInt(inst.qtyScale + inst.priceScale);
             expect(next).toBeGreaterThan(r.riskBudget - 1n);
           }
         },
@@ -103,7 +137,10 @@ describe("fixed-fractional sizing", () => {
 
 describe("provenance", () => {
   it("the sizing source carries the MIT notice and states that it was written from scratch", () => {
-    const head = readFileSync(new URL("../src/sizing.ts", import.meta.url), "utf8").split("\n").slice(0, 8).join("\n");
+    const head = readFileSync(new URL("../src/sizing.ts", import.meta.url), "utf8")
+      .split("\n")
+      .slice(0, 8)
+      .join("\n");
     expect(head).toContain("SPDX-License-Identifier: MIT");
     expect(head).toMatch(/Copyright \(c\) hades-vault contributors/);
     expect(head).toMatch(/written from scratch/);
