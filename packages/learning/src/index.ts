@@ -69,3 +69,10 @@ export {
   type ModelRole,
   type QuarantineDeps,
 } from "./quarantine";
+export {
+  PROMOTION_CARD_KIND,
+  PromotionLadder,
+  type PromotionApplier,
+  type PromotionDeps,
+  type Signer,
+} from "./promotion";

@@ -7,7 +7,9 @@ export type LearningErrorCode =
   /** The caller may not do this (an agent tried to sign, a judge from the same family). */
   | "forbidden"
   /** Content failed screening (scrubber, scanner, taint). */
-  | "unsafe";
+  | "unsafe"
+  /** A dependency (the registry, a card service) failed; nothing was recorded. */
+  | "unavailable";
 
 export class LearningError extends Error {
   constructor(
