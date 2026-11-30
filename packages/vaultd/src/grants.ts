@@ -152,8 +152,17 @@ export type HostPattern = { kind: "exact"; host: string } | { kind: "suffix"; su
 export function normaliseHost(h: string): string {
   let s = h.trim().toLowerCase();
   if (s.endsWith(".")) s = s.slice(0, -1);
-  // Bracketed IPv6 literals are allowed as exact hosts.
-  if (/^\[[0-9a-f:.]+\]$/.test(s)) return s;
+  // Bracketed IPv6 literals are allowed as exact hosts. They are rewritten to the form the URL
+  // parser produces (`[::ffff:127.0.0.1]` becomes `[::ffff:7f00:1]`), because that is the
+  // spelling the broker compares against; without it a grant and a request for the same
+  // address could silently never match.
+  if (/^\[[0-9a-f:.]+\]$/.test(s)) {
+    try {
+      return new URL(`http://${s}/`).hostname;
+    } catch {
+      throw new GrantError("invalid host");
+    }
+  }
   if (s.length === 0 || s.length > 253 || !HOST_RE.test(s)) {
     throw new GrantError("invalid host");
   }

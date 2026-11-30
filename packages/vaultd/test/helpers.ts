@@ -152,6 +152,9 @@ export interface IssueOpts {
 }
 
 export function makeEnv(over: Partial<VaultdCoreOptions> = {}): Env {
+  // `egress` is merged, not replaced: a test that tunes one limit must keep the fake transport
+  // and DNS, or it would fall back to the real resolver (and the network).
+  const { egress: egressOver, ...rest } = over;
   const clock = new FakeClock();
   const audit = new MemoryAudit();
   const store = new MemoryStore();
@@ -172,8 +175,8 @@ export function makeEnv(over: Partial<VaultdCoreOptions> = {}): Env {
     stepUp: {
       verifyPassphrase: async (_who, p) => p === PASS,
     },
-    egress: { transport, dns },
-    ...over,
+    egress: { transport, dns, ...egressOver },
+    ...rest,
   });
   const issue: Env["issue"] = (grants, o = {}) =>
     core.tokens.issue({

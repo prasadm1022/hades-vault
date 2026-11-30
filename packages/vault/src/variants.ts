@@ -71,7 +71,9 @@ export function secretVariants(value: string): string[] {
     add(strict);
     add(uri.replace(/%20/g, "+"));
   }
-  const everyByte = [...bytes].map((b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`).join("");
+  const everyByte = [...bytes]
+    .map((b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`)
+    .join("");
   add(everyByte);
   add(everyByte.toLowerCase());
 
