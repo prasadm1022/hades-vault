@@ -1,0 +1,14 @@
+row_type,code,account,type,currency,debit,credit
+account,1000,Bank,asset,USD,28420.00,0.00
+account,1100,Accounts receivable,asset,USD,4800.00,0.00
+account,2100,VAT payable,liability,USD,0.00,2870.00
+account,2200,Payroll taxes payable,liability,USD,0.00,1400.00
+account,3000,Owner's capital,equity,USD,0.00,20000.00
+account,4100,Consulting revenue,income,USD,0.00,14000.00
+account,4200,Product sales,income,USD,0.00,3000.00
+account,5100,Rent,expense,USD,2000.00,0.00
+account,5200,Software,expense,USD,500.00,0.00
+account,5300,Office supplies,expense,USD,150.00,0.00
+account,6000,Salaries,expense,USD,5000.00,0.00
+account,6100,Employer payroll taxes,expense,USD,400.00,0.00
+total,,,,USD,41270.00,41270.00

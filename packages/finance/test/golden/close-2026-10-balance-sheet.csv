@@ -1,0 +1,11 @@
+row_type,section,code,account,level,currency,amount
+account,assets,1000,Bank,0,USD,28420.00
+account,assets,1100,Accounts receivable,0,USD,4800.00
+total,assets,,Total assets,,USD,33220.00
+account,liabilities,2100,VAT payable,0,USD,2870.00
+account,liabilities,2200,Payroll taxes payable,0,USD,1400.00
+total,liabilities,,Total liabilities,,USD,4270.00
+account,equity,3000,Owner's capital,0,USD,20000.00
+computed,equity,,Current earnings,,USD,8950.00
+total,equity,,Total equity,,USD,28950.00
+total,check,,Assets less liabilities and equity,,USD,0.00

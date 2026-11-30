@@ -1,0 +1,135 @@
+# Close pack 2026-10
+
+- Period: 2026-10-01 to 2026-10-31
+- State: locked (closed)
+- Result: all checks passed
+- Entries in period: 10
+- Currencies: USD
+- Basis: close record `72d2dbc3c0cb9a8adc62b95a48b5c9fa35a682b2d0e86af4bcfeeda04435d21c`
+
+## Checks
+
+| Check | Result | Detail |
+| --- | --- | --- |
+| Trial balance sums to zero in every currency | PASS | USD: debits 41270.00 = credits 41270.00 |
+| Balance sheet equation holds (assets = liabilities + equity) | PASS | USD: assets 33220.00 = liabilities 4270.00 + equity 28950.00 |
+| No unbalanced entries | PASS | 10 entries through 2026-10-31 checked, each balanced in every currency |
+| Ledger log is intact (hash chain verifies) | PASS | every record links to the one before it and matches its hash |
+| Opening balance plus movement equals closing balance for every account | PASS | 13 accounts checked |
+| Period is locked | PASS | closed; sealed by the close record shown as the basis |
+
+## Trial balance as of 2026-10-31
+
+### USD
+
+| Code | Account | Debit | Credit |
+| --- | --- | ---: | ---: |
+| 1000 | Bank | 28,420.00 |  |
+| 1100 | Accounts receivable | 4,800.00 |  |
+| 2100 | VAT payable |  | 2,870.00 |
+| 2200 | Payroll taxes payable |  | 1,400.00 |
+| 3000 | Owner's capital |  | 20,000.00 |
+| 4100 | Consulting revenue |  | 14,000.00 |
+| 4200 | Product sales |  | 3,000.00 |
+| 5100 | Rent | 2,000.00 |  |
+| 5200 | Software | 500.00 |  |
+| 5300 | Office supplies | 150.00 |  |
+| 6000 | Salaries | 5,000.00 |  |
+| 6100 | Employer payroll taxes | 400.00 |  |
+|  | **Total** | **41,270.00** | **41,270.00** |
+
+## Income statement 2026-10-01 to 2026-10-31
+
+### USD
+
+| Code | Account | Amount |
+| --- | --- | ---: |
+|  | **Income** |  |
+| 4000 | Revenue | 17,000.00 |
+| 4100 |   Consulting revenue | 14,000.00 |
+| 4200 |   Product sales | 3,000.00 |
+|  | **Total income** | **17,000.00** |
+|  | **Expenses** |  |
+| 5000 | Operating expenses | 2,650.00 |
+| 5100 |   Rent | 2,000.00 |
+| 5200 |   Software | 500.00 |
+| 5300 |   Office supplies | 150.00 |
+| 6000 | Salaries | 5,000.00 |
+| 6100 | Employer payroll taxes | 400.00 |
+|  | **Total expenses** | **8,050.00** |
+|  | **Net income** | **8,950.00** |
+
+## Balance sheet as of 2026-10-31
+
+### USD
+
+| Code | Account | Amount |
+| --- | --- | ---: |
+|  | **Assets** |  |
+| 1000 | Bank | 28,420.00 |
+| 1100 | Accounts receivable | 4,800.00 |
+|  | **Total assets** | **33,220.00** |
+|  | **Liabilities** |  |
+| 2100 | VAT payable | 2,870.00 |
+| 2200 | Payroll taxes payable | 1,400.00 |
+|  | **Total liabilities** | **4,270.00** |
+|  | **Equity** |  |
+| 3000 | Owner's capital | 20,000.00 |
+|  | Current earnings (not yet closed to equity) | 8,950.00 |
+|  | **Total equity** | **28,950.00** |
+|  | **Assets less liabilities and equity** | **0.00** |
+
+## Account activity
+
+| Code | Account | Currency | Opening | Debits | Credits | Closing |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 1000 | Bank | USD | 0.00 | 35,600.00 | 7,180.00 | 28,420.00 |
+| 1100 | Accounts receivable | USD | 0.00 | 16,800.00 | 12,000.00 | 4,800.00 |
+| 2000 | Accounts payable | USD | 0.00 | 600.00 | 600.00 | 0.00 |
+| 2100 | VAT payable | USD | 0.00 | 530.00 | 3,400.00 | 2,870.00 |
+| 2200 | Payroll taxes payable | USD | 0.00 | 0.00 | 1,400.00 | 1,400.00 |
+| 3000 | Owner's capital | USD | 0.00 | 0.00 | 20,000.00 | 20,000.00 |
+| 4100 | Consulting revenue | USD | 0.00 | 0.00 | 14,000.00 | 14,000.00 |
+| 4200 | Product sales | USD | 0.00 | 0.00 | 3,000.00 | 3,000.00 |
+| 5100 | Rent | USD | 0.00 | 2,000.00 | 0.00 | 2,000.00 |
+| 5200 | Software | USD | 0.00 | 500.00 | 0.00 | 500.00 |
+| 5300 | Office supplies | USD | 0.00 | 150.00 | 0.00 | 150.00 |
+| 6000 | Salaries | USD | 0.00 | 5,000.00 | 0.00 | 5,000.00 |
+| 6100 | Employer payroll taxes | USD | 0.00 | 400.00 | 0.00 | 400.00 |
+
+## Journal
+
+| Date | Entry | Memo | Account | Currency | Debit | Credit |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| 2026-10-01 | je-001 | Owner contribution | 1000 Bank | USD | 20,000.00 |  |
+|  |  |  | 3000 Owner's capital | USD |  | 20,000.00 |
+| 2026-10-03 | je-002 | Invoice INV-001 consulting, client A (net 10000.00 plus VAT 2000.00) | 1100 Accounts receivable | USD | 12,000.00 |  |
+|  |  |  | 4100 Consulting revenue | USD |  | 10,000.00 |
+|  |  |  | 2100 VAT payable | USD |  | 2,000.00 |
+| 2026-10-05 | je-003 | Office rent October (net 2000.00 plus VAT 400.00) | 5100 Rent | USD | 2,000.00 |  |
+|  |  |  | 2100 VAT payable | USD | 400.00 |  |
+|  |  |  | 1000 Bank | USD |  | 2,400.00 |
+| 2026-10-08 | je-004 | Software subscription on account (net 500.00 plus VAT 100.00) | 5200 Software | USD | 500.00 |  |
+|  |  |  | 2100 VAT payable | USD | 100.00 |  |
+|  |  |  | 2000 Accounts payable | USD |  | 600.00 |
+| 2026-10-12 | je-005 | Product sales, cash (net 3000.00 plus VAT 600.00) | 1000 Bank | USD | 3,600.00 |  |
+|  |  |  | 4200 Product sales | USD |  | 3,000.00 |
+|  |  |  | 2100 VAT payable | USD |  | 600.00 |
+| 2026-10-15 | je-006 | Client A pays INV-001 | 1000 Bank | USD | 12,000.00 |  |
+|  |  |  | 1100 Accounts receivable | USD |  | 12,000.00 |
+| 2026-10-20 | je-007 | Pay software vendor | 2000 Accounts payable | USD | 600.00 |  |
+|  |  |  | 1000 Bank | USD |  | 600.00 |
+| 2026-10-28 | je-008 | October payroll: gross 5000.00, withholding 1000.00, employer tax 400.00 | 6000 Salaries | USD | 5,000.00 |  |
+|  |  |  | 6100 Employer payroll taxes | USD | 400.00 |  |
+|  |  |  | 1000 Bank | USD |  | 4,000.00 |
+|  |  |  | 2200 Payroll taxes payable | USD |  | 1,400.00 |
+| 2026-10-29 | je-009 | Office supplies (net 150.00 plus VAT 30.00) | 5300 Office supplies | USD | 150.00 |  |
+|  |  |  | 2100 VAT payable | USD | 30.00 |  |
+|  |  |  | 1000 Bank | USD |  | 180.00 |
+| 2026-10-31 | je-010 | Invoice INV-002 consulting, client B (net 4000.00 plus VAT 800.00) | 1100 Accounts receivable | USD | 4,800.00 |  |
+|  |  |  | 4100 Consulting revenue | USD |  | 4,000.00 |
+|  |  |  | 2100 VAT payable | USD |  | 800.00 |
+
+---
+
+Generated from the ledger log by @hades/finance. The output has no timestamps and depends only on the ledger state and the period. Finance drafts and records; it never moves money.

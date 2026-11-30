@@ -1,0 +1,13 @@
+row_type,section,code,account,level,currency,amount
+account,income,4000,Revenue,0,USD,17000.00
+account,income,4100,Consulting revenue,1,USD,14000.00
+account,income,4200,Product sales,1,USD,3000.00
+total,income,,Total income,,USD,17000.00
+account,expense,5000,Operating expenses,0,USD,2650.00
+account,expense,5100,Rent,1,USD,2000.00
+account,expense,5200,Software,1,USD,500.00
+account,expense,5300,Office supplies,1,USD,150.00
+account,expense,6000,Salaries,0,USD,5000.00
+account,expense,6100,Employer payroll taxes,0,USD,400.00
+total,expense,,Total expenses,,USD,8050.00
+total,net,,Net income,,USD,8950.00

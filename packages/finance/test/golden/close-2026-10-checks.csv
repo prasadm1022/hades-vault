@@ -1,0 +1,7 @@
+check_id,result,title,detail
+TRIAL_BALANCE_ZERO,PASS,Trial balance sums to zero in every currency,USD: debits 41270.00 = credits 41270.00
+BALANCE_SHEET_EQUATION,PASS,Balance sheet equation holds (assets = liabilities + equity),USD: assets 33220.00 = liabilities 4270.00 + equity 28950.00
+NO_UNBALANCED_ENTRIES,PASS,No unbalanced entries,"10 entries through 2026-10-31 checked, each balanced in every currency"
+LEDGER_INTEGRITY,PASS,Ledger log is intact (hash chain verifies),every record links to the one before it and matches its hash
+ROLL_FORWARD,PASS,Opening balance plus movement equals closing balance for every account,13 accounts checked
+PERIOD_LOCKED,PASS,Period is locked,closed; sealed by the close record shown as the basis

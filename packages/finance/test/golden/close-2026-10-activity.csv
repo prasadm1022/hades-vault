@@ -1,0 +1,14 @@
+code,account,type,currency,opening,debits,credits,closing
+1000,Bank,asset,USD,0.00,35600.00,7180.00,28420.00
+1100,Accounts receivable,asset,USD,0.00,16800.00,12000.00,4800.00
+2000,Accounts payable,liability,USD,0.00,600.00,600.00,0.00
+2100,VAT payable,liability,USD,0.00,530.00,3400.00,2870.00
+2200,Payroll taxes payable,liability,USD,0.00,0.00,1400.00,1400.00
+3000,Owner's capital,equity,USD,0.00,0.00,20000.00,20000.00
+4100,Consulting revenue,income,USD,0.00,0.00,14000.00,14000.00
+4200,Product sales,income,USD,0.00,0.00,3000.00,3000.00
+5100,Rent,expense,USD,0.00,2000.00,0.00,2000.00
+5200,Software,expense,USD,0.00,500.00,0.00,500.00
+5300,Office supplies,expense,USD,0.00,150.00,0.00,150.00
+6000,Salaries,expense,USD,0.00,5000.00,0.00,5000.00
+6100,Employer payroll taxes,expense,USD,0.00,400.00,0.00,400.00
