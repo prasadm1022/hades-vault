@@ -63,3 +63,18 @@ export {
   type Severity,
   type SidecarPins,
 } from "./scanners";
+export {
+  AUDIT_CHECK_IDS,
+  auditExitCode,
+  formatAuditReport,
+  runAuditChecks,
+  type AuditCheckId,
+  type AuditReport,
+  type AuditSources,
+  type ChainResult,
+  type CheckResult,
+  type EnvelopeRecord,
+  type ExternalWrite,
+  type ReceiptRecord,
+  type TrialBalanceRow,
+} from "./audit";
