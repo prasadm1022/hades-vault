@@ -53,7 +53,9 @@ export interface VaultdCoreOptions {
 
 export function createVaultdCore(o: VaultdCoreOptions) {
   const catalog = o.catalog ?? defaultCatalog();
-  const presence = o.presence ?? new StepUpVerifier({ clock: o.clock, ...(o.stepUp ?? {}) });
+  // Lockouts and failure counts persist with the rest of vaultd's state.
+  const presence =
+    o.presence ?? new StepUpVerifier({ clock: o.clock, store: o.store, ...(o.stepUp ?? {}) });
   const killSwitch = new KillSwitch({ store: o.store, audit: o.audit, clock: o.clock, presence });
   const tokens = new TokenService({
     signingKey: o.signingKey ?? generateSigningKey("k1"),

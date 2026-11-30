@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { constantTimeEqual, hotp, StepUpVerifier, totp, verifyTotp } from "../src/index";
+import {
+  constantTimeEqual,
+  hotp,
+  MemoryStore,
+  StepUpVerifier,
+  totp,
+  verifyTotp,
+} from "../src/index";
 import { FakeClock, PASS } from "./helpers";
 
 const ascii = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -186,5 +193,102 @@ describe("StepUpVerifier", () => {
     await v.verify("alice", bad);
     expect(v.isLocked("alice")).toBe(true);
     expect(v.isLocked("bob")).toBe(false);
+  });
+});
+
+describe("StepUpVerifier with a store: a restart resets nothing", () => {
+  const bad = { method: "passphrase", passphrase: "wrong" } as const;
+  const good = { method: "passphrase", passphrase: PASS } as const;
+
+  // A new verifier over the same store and clock is a restart of vaultd.
+  const restart = (store: MemoryStore, clock: FakeClock, o = {}) =>
+    new StepUpVerifier({
+      clock,
+      verifyPassphrase: async (who, p) => who === "alice" && p === PASS,
+      totpSecret: async (who) => (who === "alice" ? S1 : undefined),
+      store,
+      ...o,
+    });
+
+  it("a lockout survives a restart, and ends on time", async () => {
+    const store = new MemoryStore();
+    const clock = new FakeClock(59_000);
+    const opts = { maxFailures: 2, lockoutMs: 60_000 };
+    const a = restart(store, clock, opts);
+    await a.verify("alice", bad);
+    expect(await a.verify("alice", bad)).toEqual({ ok: false, reason: "locked" });
+    const b = restart(store, clock, opts);
+    expect(await b.verify("alice", good)).toEqual({ ok: false, reason: "locked" });
+    clock.advance(60_000);
+    expect(await restart(store, clock, opts).verify("alice", good)).toEqual({ ok: true });
+  });
+
+  it("a failure streak carries over, so a crash is not a free guess", async () => {
+    const store = new MemoryStore();
+    const clock = new FakeClock(59_000);
+    const opts = { maxFailures: 3 };
+    await restart(store, clock, opts).verify("alice", bad);
+    await restart(store, clock, opts).verify("alice", bad);
+    expect(await restart(store, clock, opts).verify("alice", bad)).toEqual({
+      ok: false,
+      reason: "locked",
+    });
+  });
+
+  it("the rate window carries over", async () => {
+    const store = new MemoryStore();
+    const clock = new FakeClock(59_000);
+    const opts = { maxAttemptsPerWindow: 2, rateWindowMs: 10_000, maxFailures: 100 };
+    await restart(store, clock, opts).verify("alice", good);
+    await restart(store, clock, opts).verify("alice", good);
+    expect(await restart(store, clock, opts).verify("alice", good)).toEqual({
+      ok: false,
+      reason: "rate-limited",
+    });
+  });
+
+  it("a TOTP code used before a restart cannot be replayed after it", async () => {
+    const store = new MemoryStore();
+    const clock = new FakeClock(59_000);
+    const code = totp(S1, 59);
+    expect(await restart(store, clock).verify("alice", { method: "totp", code })).toEqual({
+      ok: true,
+    });
+    expect(await restart(store, clock).verify("alice", { method: "totp", code })).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+  });
+
+  it("a corrupt record is a lockout, not a clean slate; odd subject names are fine", async () => {
+    const store = new MemoryStore();
+    const clock = new FakeClock(59_000);
+    const first = restart(store, clock);
+    await first.verify("alice", good);
+    const rows = await store.list("stepup/");
+    expect(rows).toHaveLength(1);
+    await store.put(rows[0]!.key, { failures: "many", lockedUntil: null });
+    expect(await restart(store, clock).verify("alice", good)).toEqual({
+      ok: false,
+      reason: "locked",
+    });
+    const weird = new StepUpVerifier({
+      clock,
+      verifyPassphrase: async () => true,
+      store,
+    });
+    expect(await weird.verify("../../a b\n/c", good)).toEqual({ ok: true });
+    expect((await store.list("stepup/")).every((r) => /^stepup\/[0-9a-f]{64}$/.test(r.key))).toBe(
+      true,
+    );
+  });
+
+  it("parallel guesses are judged one at a time, so they cannot beat the failure count", async () => {
+    const store = new MemoryStore();
+    const clock = new FakeClock(59_000);
+    const v = restart(store, clock, { maxFailures: 3, maxAttemptsPerWindow: 100 });
+    const results = await Promise.all(Array.from({ length: 10 }, () => v.verify("alice", bad)));
+    expect(results.filter((r) => !r.ok && r.reason === "invalid")).toHaveLength(2);
+    expect(results.filter((r) => !r.ok && r.reason === "locked")).toHaveLength(8);
   });
 });

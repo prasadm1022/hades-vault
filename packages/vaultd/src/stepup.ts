@@ -6,9 +6,10 @@
  * Failures are rate limited per subject and lock the subject out after repeated failures; while
  * locked out even a correct proof is refused, so guessing cannot continue in the background.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { ClockPort } from "@hades/schemas";
 import { z } from "zod";
+import { Mutex, type Store } from "./store";
 
 export const StepUpProof = z.discriminatedUnion("method", [
   z.object({ method: z.literal("passphrase"), passphrase: z.string().min(1).max(1024) }),
@@ -112,6 +113,12 @@ export interface StepUpOptions {
   /** Attempts allowed per rate window. Default 10 per minute. */
   maxAttemptsPerWindow?: number;
   rateWindowMs?: number;
+  /**
+   * Keeps failure counts, lockouts, recent attempts and the last accepted TOTP step across a
+   * restart, so crashing vaultd is not a way to reset a lockout or replay a code. Without it
+   * the state lives in memory only.
+   */
+  store?: Store;
 }
 
 interface SubjectState {
@@ -121,12 +128,25 @@ interface SubjectState {
   lastTotpCounter: bigint;
 }
 
+/** What is persisted per subject. The TOTP step is a decimal string (JSON has no bigint). */
+interface PersistedState {
+  failures: number;
+  lockedUntil: number;
+  attempts: number[];
+  lastTotpCounter: string;
+}
+
+const stateKey = (subject: string): string =>
+  `stepup/${createHash("sha256").update(subject, "utf8").digest("hex")}`;
+
 /**
- * Presence verifier with rate limiting and lockout. State is in memory: a vaultd restart resets
- * counters (documented gap; the persistent store arrives with HV-026).
+ * Presence verifier with rate limiting and lockout. Checks run one at a time, so a burst of
+ * parallel guesses cannot all be judged against the same failure count. With a `store`, the
+ * state survives a restart (a corrupt record fails closed as locked).
  */
 export class StepUpVerifier implements PresenceVerifier {
   private readonly state = new Map<string, SubjectState>();
+  private readonly lock = new Mutex();
   private readonly maxFailures: number;
   private readonly lockoutMs: number;
   private readonly maxAttempts: number;
@@ -139,22 +159,73 @@ export class StepUpVerifier implements PresenceVerifier {
     this.windowMs = opts.rateWindowMs ?? 60_000;
   }
 
-  private get(subject: string): SubjectState {
+  private async load(subject: string): Promise<SubjectState> {
     let s = this.state.get(subject);
-    if (!s) {
-      s = { failures: 0, lockedUntil: 0, attempts: [], lastTotpCounter: -1n };
-      this.state.set(subject, s);
+    if (s) return s;
+    s = { failures: 0, lockedUntil: 0, attempts: [], lastTotpCounter: -1n };
+    const rec = await this.opts.store?.get<PersistedState>(stateKey(subject));
+    if (rec !== undefined) {
+      const ok =
+        typeof rec === "object" &&
+        rec !== null &&
+        Number.isInteger(rec.failures) &&
+        Number.isFinite(rec.lockedUntil) &&
+        Array.isArray(rec.attempts) &&
+        rec.attempts.every((t) => Number.isFinite(t)) &&
+        typeof rec.lastTotpCounter === "string" &&
+        /^-?\d{1,30}$/.test(rec.lastTotpCounter);
+      if (ok) {
+        s = {
+          failures: rec.failures,
+          lockedUntil: rec.lockedUntil,
+          attempts: rec.attempts,
+          lastTotpCounter: BigInt(rec.lastTotpCounter),
+        };
+      } else {
+        // An unreadable record is not a clean slate: lock the subject out for one lockout.
+        s.lockedUntil = this.opts.clock.now().getTime() + this.lockoutMs;
+      }
     }
+    this.state.set(subject, s);
     return s;
   }
 
+  private async save(subject: string, s: SubjectState): Promise<void> {
+    await this.opts.store?.put(stateKey(subject), {
+      failures: s.failures,
+      lockedUntil: s.lockedUntil,
+      attempts: s.attempts,
+      lastTotpCounter: s.lastTotpCounter.toString(),
+    } satisfies PersistedState);
+  }
+
+  /** Whether the subject is locked out, as of the last check (state loaded in this process). */
   isLocked(subject: string): boolean {
-    return this.get(subject).lockedUntil > this.opts.clock.now().getTime();
+    return (this.state.get(subject)?.lockedUntil ?? 0) > this.opts.clock.now().getTime();
   }
 
   async verify(subject: string, proof: unknown): Promise<StepUpResult> {
+    return this.lock.run(async () => {
+      const s = await this.load(subject);
+      const before = JSON.stringify([
+        s.failures,
+        s.lockedUntil,
+        s.attempts,
+        String(s.lastTotpCounter),
+      ]);
+      const result = await this.check1(subject, proof, s);
+      // Save before answering, so a crash cannot turn a failed guess into a free one.
+      if (
+        JSON.stringify([s.failures, s.lockedUntil, s.attempts, String(s.lastTotpCounter)]) !==
+        before
+      )
+        await this.save(subject, s);
+      return result;
+    });
+  }
+
+  private async check1(subject: string, proof: unknown, s: SubjectState): Promise<StepUpResult> {
     const now = this.opts.clock.now().getTime();
-    const s = this.get(subject);
     if (s.lockedUntil > now) return { ok: false, reason: "locked" };
     s.attempts = s.attempts.filter((t) => now - t < this.windowMs);
     if (s.attempts.length >= this.maxAttempts) return { ok: false, reason: "rate-limited" };
