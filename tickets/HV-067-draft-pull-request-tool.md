@@ -4,7 +4,7 @@ title: Draft pull request tool
 phase: P2
 epic: packs
 area: packages/runtime
-status: in-progress
+status: done
 priority: p1
 depends_on:
   - HV-036
@@ -32,3 +32,4 @@ Open draft pull requests through the egress port with a receipt; production depl
 ## Progress
 
 - 2026-11-30 in-progress
+- 2026-11-30 done: git.draft_pr: draft-only via egress port with receipt; merge/deploy not offered and reserved; 49 tests
