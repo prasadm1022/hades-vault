@@ -210,6 +210,9 @@ describe.each(factories)("OrgStore contract: %s", (_name, make) => {
       status: "ready",
       fixRounds: 1,
       history: [],
+      findings: [],
+      approvedCardIds: [],
+      taint: { tainted: false, sources: [] },
       updatedAt: T,
     });
     expect(s.sopRuns.require("tk_1").stage).toBe("build");

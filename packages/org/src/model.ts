@@ -1,11 +1,13 @@
 import {
   ApprovalKind,
+  CLEAN_TAINT,
   DepartmentId,
   Evidence,
   GraduationLevel,
   Id,
   IsoTimestamp,
   SopStage,
+  Taint,
   WorkTicket,
 } from "@hades/schemas";
 import { z } from "zod";
@@ -45,6 +47,11 @@ export const SopHistoryEntry = z.object({
   runId: Id.optional(),
   summary: z.string(),
   evidenceKinds: z.array(Evidence.shape.kind).default([]),
+  /** Refs of the evidence this attempt recorded on the ticket. */
+  evidenceRefs: z.array(z.string()).default([]),
+  /** Run cost in USD micro-dollars. */
+  costMicros: z.number().int().nonnegative().default(0),
+  lessons: z.array(z.string()).default([]),
   at: IsoTimestamp,
 });
 export type SopHistoryEntry = z.infer<typeof SopHistoryEntry>;
@@ -58,9 +65,18 @@ export const SopRunState = z.object({
   stage: SopStage,
   status: SopStatus,
   fixRounds: z.int().nonnegative(),
+  /** A gateway card the run stopped on; the stage resumes when a human decides it. */
   pendingCardId: z.string().optional(),
+  /** The org card asking the user what to do after the fix rounds ran out. */
+  escalationCardId: z.string().optional(),
   /** Builder of the current round, so the reviewer can be someone else. */
   builderId: Id.optional(),
+  /** Findings from the last failed attempt, passed to the next one. */
+  findings: z.array(z.string()).default([]),
+  /** Gateway cards a human approved for this ticket; the agent may retry its call with them. */
+  approvedCardIds: z.array(z.string()).default([]),
+  /** Taint accumulates over the run: the goal's, plus anything a run read. Only a human clears it. */
+  taint: Taint.default(CLEAN_TAINT),
   history: z.array(SopHistoryEntry).default([]),
   updatedAt: IsoTimestamp,
 });
