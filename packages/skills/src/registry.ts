@@ -6,6 +6,7 @@ import {
   SemVer,
   Sha256Hex,
   SkillLevel,
+  SkillName,
   type ScanFinding,
   type SkillManifest,
 } from "@hades/schemas";
@@ -44,11 +45,14 @@ const VersionRecord = z.strictObject({
   /** Key id that signed it, when a signature verified. */
   signedBy: z.string().optional(),
 });
-const NameState = z.strictObject({
-  active: SemVer,
-  pinned: z.boolean(),
-  versions: z.record(z.string(), VersionRecord),
-});
+const NameState = z
+  .strictObject({
+    active: SemVer,
+    pinned: z.boolean(),
+    // Keys become directory names, so they must be real versions, never path text.
+    versions: z.record(SemVer, VersionRecord),
+  })
+  .refine((s) => s.active in s.versions, "active version is not installed");
 type NameState = z.infer<typeof NameState>;
 
 export interface InstalledSkill extends LoadedSkill {
@@ -137,8 +141,18 @@ export class SkillRegistry {
     });
   }
 
+  /** Directory of one skill at one level. Names and levels become path parts, so check them. */
   private nameDir(level: SkillLevel, name: string): string {
-    return join(this.opts.root, level, name);
+    const lvl = SkillLevel.safeParse(level);
+    if (!lvl.success) throw new SkillError("bad-level-change", "unknown skill level");
+    const nm = SkillName.safeParse(name);
+    if (!nm.success) {
+      throw new SkillError(
+        "bad-path",
+        `bad skill name ${JSON.stringify(String(name).slice(0, 80))}`,
+      );
+    }
+    return join(this.opts.root, lvl.data, nm.data);
   }
 
   private async readState(level: SkillLevel, name: string): Promise<NameState | undefined> {
@@ -157,8 +171,13 @@ export class SkillRegistry {
     const dir = this.nameDir(level, name);
     await mkdir(dir, { recursive: true });
     const tmp = join(dir, `.state.${randomBytes(6).toString("hex")}.tmp`);
-    await writeFile(tmp, JSON.stringify(NameState.parse(state), null, 2) + "\n", { flag: "wx" });
-    await rename(tmp, join(dir, "state.json"));
+    try {
+      await writeFile(tmp, JSON.stringify(NameState.parse(state), null, 2) + "\n", { flag: "wx" });
+      await rename(tmp, join(dir, "state.json"));
+    } catch (e) {
+      await rm(tmp, { force: true });
+      throw e;
+    }
   }
 
   /** Install a skill directory at a level. Refuses on any failed check. */
@@ -244,7 +263,7 @@ export class SkillRegistry {
       });
       if (!res.ok) {
         const code =
-          res.reason === "revoked"
+          res.reason === "revoked" || res.reason === "key-revoked"
             ? "revoked"
             : res.reason === "downgrade"
               ? "downgrade"
@@ -471,39 +490,68 @@ export class SkillRegistry {
     return target;
   }
 
-  async list(level?: SkillLevel): Promise<RegistryEntry[]> {
-    const levels = level ? [level] : LEVEL_ORDER;
-    const out: RegistryEntry[] = [];
-    for (const l of levels) {
-      const names = await readdir(join(this.opts.root, l)).catch(() => [] as string[]);
-      for (const n of names.sort()) {
-        const st = await this.readState(l, n);
-        if (!st) continue;
-        out.push({
-          name: n,
-          level: l,
-          active: st.active,
-          pinned: st.pinned,
-          versions: semver.sort(Object.keys(st.versions)),
-        });
+  /** Every installed name at the given levels, with its state or the code of what is wrong. */
+  private async entries(
+    levels: readonly SkillLevel[],
+  ): Promise<{ name: string; level: SkillLevel; state?: NameState; error?: SkillError }[]> {
+    const out: { name: string; level: SkillLevel; state?: NameState; error?: SkillError }[] = [];
+    for (const level of levels) {
+      const names = await readdir(join(this.opts.root, level)).catch(() => [] as string[]);
+      for (const name of names.sort()) {
+        // Anything that is not a valid skill name cannot be an installed skill; ignore it.
+        if (!SkillName.safeParse(name).success) continue;
+        try {
+          const state = await this.readState(level, name);
+          if (state) out.push({ name, level, state });
+        } catch (e) {
+          if (!(e instanceof SkillError)) throw e;
+          out.push({ name, level, error: e });
+        }
       }
+    }
+    return out;
+  }
+
+  /** Installed skills, one entry per name and level. Throws if any state record is corrupt. */
+  async list(level?: SkillLevel): Promise<RegistryEntry[]> {
+    const out: RegistryEntry[] = [];
+    for (const { name, level: l, state, error } of await this.entries(
+      level ? [level] : LEVEL_ORDER,
+    )) {
+      if (error) throw error;
+      if (!state) continue;
+      out.push({
+        name,
+        level: l,
+        active: state.active,
+        pinned: state.pinned,
+        versions: semver.sort(Object.keys(state.versions)),
+      });
     }
     return out;
   }
 
   /**
    * Every active skill, opened and verified (hash, revocation, signature for signed levels).
-   * A skill that fails verification is left out of `summaries` and reported in `skipped`, so
-   * a tampered or revoked skill is never offered to an agent, and one bad skill does not hide
-   * the rest.
+   * A skill that fails verification, or whose state record is corrupt, is left out of
+   * `summaries` and reported in `skipped`, so a tampered or revoked skill is never offered to
+   * an agent, and one bad skill does not hide the rest.
    */
   async inspect(levels: readonly SkillLevel[] = LEVEL_ORDER): Promise<RegistryInspection> {
     const summaries: SkillSummary[] = [];
     const skipped: RegistryInspection["skipped"] = [];
-    for (const e of await this.list()) {
-      if (!levels.includes(e.level)) continue;
+    for (const e of await this.entries(levels)) {
+      if (!e.state) {
+        skipped.push({
+          name: e.name,
+          level: e.level,
+          version: "unknown",
+          code: e.error?.code ?? "",
+        });
+        continue;
+      }
       try {
-        const skill = await this.open(e.name, e.level, e.active);
+        const skill = await this.open(e.name, e.level, e.state.active);
         const { manifest } = skill;
         summaries.push({
           name: manifest.name,
@@ -516,7 +564,7 @@ export class SkillRegistry {
         });
       } catch (err) {
         if (!(err instanceof SkillError)) throw err;
-        skipped.push({ name: e.name, level: e.level, version: e.active, code: err.code });
+        skipped.push({ name: e.name, level: e.level, version: e.state.active, code: err.code });
       }
     }
     return { summaries, skipped };

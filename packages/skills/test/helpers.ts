@@ -4,7 +4,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SkillManifest } from "@hades/schemas";
 import { afterEach } from "vitest";
-import { serializeSkillMd, type SkillFile } from "../src";
+import {
+  computeContentHash,
+  Keyring,
+  parseSkillMd,
+  serializeSignature,
+  serializeSkillMd,
+  signSkill,
+  SIGNATURE_FILE,
+  type SkillFile,
+} from "../src";
 
 export type FileSpec = string | Uint8Array;
 
@@ -59,4 +68,56 @@ export async function writeSkillDir(spec: Record<string, FileSpec>, name = "src"
 /** Test-only key generation; the package itself never generates keys. */
 export function newKeyPair(): { publicKey: KeyObject; privateKey: KeyObject } {
   return generateKeyPairSync("ed25519");
+}
+
+/** Fixed keys for registry, library and signing tests (generated per run, never stored). */
+export const KEYS = {
+  /** The org-security key, held by the security lead in real deployments. */
+  org: newKeyPair(),
+  /** An author key: may sign personal level only. */
+  author: newKeyPair(),
+  /** A second org-security key used to retire the first. */
+  rotation: newKeyPair(),
+  /** A key nobody trusts. */
+  attacker: newKeyPair(),
+};
+
+/** The keyring a deployment would hold: public keys only. */
+export function testKeyring(): Keyring {
+  const k = new Keyring();
+  k.add(KEYS.org.publicKey, "org-security", "security lead");
+  k.add(KEYS.rotation.publicKey, "org-security", "rotation key");
+  k.add(KEYS.author.publicKey, "author", "alice");
+  return k;
+}
+
+export const SIGNED_AT = new Date("2026-01-01T00:00:00.000Z");
+
+export interface MakeSkillOptions {
+  manifest?: Partial<SkillManifest>;
+  body?: string;
+  /** Extra files; a "SKILL.md" entry replaces the generated one. */
+  files?: Record<string, FileSpec>;
+  /** Sign the skill as it is now with this key (a SKILL.sig.json is added). */
+  signWith?: KeyObject;
+}
+
+/** Write a skill directory to a fresh temp dir, signed when `signWith` is given. */
+export async function makeSkill(opts: MakeSkillOptions = {}): Promise<string> {
+  const files: Record<string, FileSpec> = {
+    "SKILL.md": skillMd(opts.manifest, opts.body),
+    ...opts.files,
+  };
+  if (opts.signWith) {
+    const { manifest } = parseSkillMd(new TextDecoder().decode(bytesOf(files["SKILL.md"] ?? "")), {
+      mode: "lenient",
+    });
+    const contentHash = computeContentHash(fileSet(files));
+    files[SIGNATURE_FILE] = serializeSignature(
+      signSkill({ name: manifest.name, version: manifest.version, contentHash }, opts.signWith, {
+        now: SIGNED_AT,
+      }),
+    );
+  }
+  return writeSkillDir(files);
 }
