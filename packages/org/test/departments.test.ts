@@ -122,4 +122,8 @@ describe("department definitions", () => {
     );
     expect(taskTypeFor("software-development", "Write a README")).toBe("software-development.docs");
   });
+
+  it("the data ceiling is read-only", () => {
+    for (const grant of DEPARTMENTS.data.ceiling) expect(grant.classes).toEqual(["read"]);
+  });
 });

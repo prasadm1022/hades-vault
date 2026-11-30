@@ -215,7 +215,7 @@ const defs: DepartmentDefinition[] = [
       "External data sources are read-only and taint the run.",
     ],
     hasVeto: false,
-    ceiling: [g("fs.*", ...RW), g("data.*", ...RW), g("net.fetch", "read")],
+    ceiling: [g("fs.*", "read"), g("data.*", "read"), g("net.fetch", "read")],
     approvalRequired: [],
     tasks: [
       { id: "analysis", keywords: ["analy", "metric", "dashboard", "kpi"] },

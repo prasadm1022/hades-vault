@@ -262,7 +262,9 @@ describe("grant layer", () => {
 
   it("asks for read only when no class is declared, and for no network when no host is", () => {
     const [g] = grantLayer([skill("personal", { tools: ["fs.read"] })]);
-    expect(g).toEqual({ tool: "fs.read", classes: ["read"], constraints: { hosts: [] } });
+    expect(g).toEqual({ tool: "fs.read", classes: ["read"], constraints: {} });
+    const [n] = grantLayer([skill("personal", { tools: ["net.fetch"] })]);
+    expect(n?.constraints).toEqual({ hosts: [] });
   });
 
   it("grants nothing for a skill that requests no tools, never a wildcard", () => {

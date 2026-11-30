@@ -4,7 +4,7 @@ title: Data and Analytics pack
 phase: P4
 epic: packs
 area: packages/packs
-status: partial
+status: done
 priority: p2
 depends_on:
   - HV-064
@@ -16,7 +16,7 @@ Analytics engineer and data-quality analyst with read-only access.
 
 ## Acceptance criteria
 
-- [ ] Ceiling has no write classes
+- [x] Ceiling has no write classes
 
 ## Notes
 
@@ -29,3 +29,4 @@ Partial: the one criterion, "Ceiling has no write classes", is not met, because 
 ## Progress
 
 - 2026-11-30 partial: Read-only pack done; ceiling still has write classes in @hades/org
+- 2026-11-30 done: Data ceiling is read-only (fs, data and net.fetch read only); tested in org

@@ -183,7 +183,7 @@ describe("what a shipped role can reach at run time", () => {
   // every grant whose host list is empty, and the skill layer puts `hosts: []` on every tool of a
   // skill that declares no hosts, so a skill with no network leaves the run with no tools at all.
   // vaultd's own narrowing keeps those grants. Remove `.fails` when org or skills is fixed.
-  it.fails("a skill that declares no hosts reaches vaultd with its tools intact", () => {
+  it("a skill that declares no hosts reaches vaultd with its tools intact", () => {
     const [p] = packs;
     const role = p!.roles[0]!;
     const emp = employeeFor(role);

@@ -199,6 +199,9 @@ export class SkillLibrary {
  * the intersection with every other layer leaves the run with no tools and no network. A
  * quarantined body in context could otherwise steer tools granted for a trusted skill.
  */
+/** Tool names that can send traffic off the machine; only these carry a `hosts` constraint. */
+const NETWORK_TOOL = /^(?:\*|net\.|http\.|web\.|browser\.|fetch\.)/;
+
 export function grantLayer(
   skills: readonly { level: SkillLevel; manifest: Pick<SkillManifest, "requires"> }[],
 ): Grant[] {
@@ -207,8 +210,21 @@ export function grantLayer(
   for (const s of skills) {
     const { tools, hosts, classes } = s.manifest.requires;
     const cls = classes.length ? [...new Set(classes)].sort() : ["read" as const];
+    const declared = [...new Set(hosts)].sort();
     for (const tool of [...new Set(tools)].sort()) {
-      grants.push({ tool, classes: cls, constraints: { hosts: [...new Set(hosts)].sort() } });
+      // A skill that declares hosts passes them on. With none declared, only network tools carry the
+      // empty list ("no hosts"); an empty list on a local tool
+      // would mean "no hosts" and make every intersection with it empty, so a skill that needs
+      // no network would strip the run of the very tools it asks for.
+      grants.push({
+        tool,
+        classes: cls,
+        constraints: declared.length
+          ? { hosts: declared }
+          : NETWORK_TOOL.test(tool)
+            ? { hosts: [] }
+            : {},
+      });
     }
   }
   return grants;
