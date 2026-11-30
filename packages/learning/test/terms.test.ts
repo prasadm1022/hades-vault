@@ -18,7 +18,8 @@ const ex = (provider: string, plan: string, kind: Executor["kind"] = "teacher"):
 describe("terms table", () => {
   it("covers Claude Code, Codex, Qoder and open-weight teachers", () => {
     const providers = new Set(DEFAULT_TERMS_ROWS.map((r) => r.provider));
-    for (const p of ["claude-code", "codex", "qoder", "open-weight"]) expect(providers).toContain(p);
+    for (const p of ["claude-code", "codex", "qoder", "open-weight"])
+      expect(providers).toContain(p);
   });
 
   it("defaults every closed provider to counselApproved false and unknown legal facts", () => {
@@ -126,7 +127,12 @@ describe("canRecordForLearning", () => {
     expect(table.canRecord(ex("claude-code", "subscription")).allowed).toBe(false);
     expect(canRecordForLearning(ex("claude-code", "api")).allowed).toBe(false);
     expect(() =>
-      DEFAULT_TERMS.withApproval({ provider: "nope", plan: "x", approvedAt: "2026-12-05T00:00:00.000Z", ref: "r" }),
+      DEFAULT_TERMS.withApproval({
+        provider: "nope",
+        plan: "x",
+        approvedAt: "2026-12-05T00:00:00.000Z",
+        ref: "r",
+      }),
     ).toThrow(/no terms row/);
   });
 

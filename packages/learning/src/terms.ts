@@ -200,7 +200,11 @@ export class TermsTable {
       };
     }
     if (row.allowedByDefault) {
-      return { allowed: true, basis: row.kind === "company" ? "company-generated" : "open-weight", row };
+      return {
+        allowed: true,
+        basis: row.kind === "company" ? "company-generated" : "open-weight",
+        row,
+      };
     }
     return this.closedDecision(row);
   }

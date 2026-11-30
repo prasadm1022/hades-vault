@@ -83,7 +83,9 @@ export const bpOf = (num: number, den: number): number =>
 export const formatBp = (bp: number): string => {
   const sign = bp < 0 ? "-" : "";
   const abs = Math.abs(bp);
-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0").slice(0, 1)}%`;
+  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100)
+    .padStart(2, "0")
+    .slice(0, 1)}%`;
 };
 
 /** USD micro-dollars as "$1.234567" using bigint arithmetic (money is never a float). */
