@@ -1,0 +1,227 @@
+{
+  "currency": "USD",
+  "unit": "micro-dollars per million tokens",
+  "notes": "Prices must be verified against the provider's pricing page before relying on them. Anthropic cache writes assume the 5-minute TTL (1.25x input). OpenAI does not bill cache writes separately.",
+  "prices": [
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5-2",
+      "inputPerMTok": 8000000,
+      "outputPerMTok": 40000000,
+      "cacheReadPerMTok": 200000,
+      "cacheWritePerMTok": 10000000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5-1",
+      "inputPerMTok": 10000000,
+      "outputPerMTok": 50000000,
+      "cacheReadPerMTok": 1000000,
+      "cacheWritePerMTok": 12500000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5",
+      "inputPerMTok": 10000000,
+      "outputPerMTok": 50000000,
+      "cacheReadPerMTok": 1000000,
+      "cacheWritePerMTok": 12500000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "inputPerMTok": 4000000,
+      "outputPerMTok": 20000000,
+      "cacheReadPerMTok": 200000,
+      "cacheWritePerMTok": 5000000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5",
+      "inputPerMTok": 5000000,
+      "outputPerMTok": 25000000,
+      "cacheReadPerMTok": 500000,
+      "cacheWritePerMTok": 6250000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "inputPerMTok": 5000000,
+      "outputPerMTok": 25000000,
+      "cacheReadPerMTok": 500000,
+      "cacheWritePerMTok": 6250000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-7",
+      "inputPerMTok": 5000000,
+      "outputPerMTok": 25000000,
+      "cacheReadPerMTok": 500000,
+      "cacheWritePerMTok": 6250000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-6",
+      "inputPerMTok": 5000000,
+      "outputPerMTok": 25000000,
+      "cacheReadPerMTok": 500000,
+      "cacheWritePerMTok": 6250000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "inputPerMTok": 2000000,
+      "outputPerMTok": 10000000,
+      "cacheReadPerMTok": 100000,
+      "cacheWritePerMTok": 2500000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5",
+      "inputPerMTok": 2000000,
+      "outputPerMTok": 10000000,
+      "cacheReadPerMTok": 200000,
+      "cacheWritePerMTok": 2500000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-6",
+      "inputPerMTok": 3000000,
+      "outputPerMTok": 15000000,
+      "cacheReadPerMTok": 300000,
+      "cacheWritePerMTok": 3750000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "inputPerMTok": 100000,
+      "outputPerMTok": 500000,
+      "cacheReadPerMTok": 10000,
+      "cacheWritePerMTok": 125000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "inputPerMTok": 1000000,
+      "outputPerMTok": 5000000,
+      "cacheReadPerMTok": 100000,
+      "cacheWritePerMTok": 1250000,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5",
+      "inputPerMTok": 1250000,
+      "outputPerMTok": 10000000,
+      "cacheReadPerMTok": 125000,
+      "cacheWritePerMTok": 0,
+      "source": "https://openai.com/api/pricing/",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5-mini",
+      "inputPerMTok": 250000,
+      "outputPerMTok": 2000000,
+      "cacheReadPerMTok": 25000,
+      "cacheWritePerMTok": 0,
+      "source": "https://openai.com/api/pricing/",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4.1",
+      "inputPerMTok": 2000000,
+      "outputPerMTok": 8000000,
+      "cacheReadPerMTok": 500000,
+      "cacheWritePerMTok": 0,
+      "source": "https://openai.com/api/pricing/",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4.1-mini",
+      "inputPerMTok": 400000,
+      "outputPerMTok": 1600000,
+      "cacheReadPerMTok": 100000,
+      "cacheWritePerMTok": 0,
+      "source": "https://openai.com/api/pricing/",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4o",
+      "inputPerMTok": 2500000,
+      "outputPerMTok": 10000000,
+      "cacheReadPerMTok": 1250000,
+      "cacheWritePerMTok": 0,
+      "source": "https://openai.com/api/pricing/",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "inputPerMTok": 150000,
+      "outputPerMTok": 600000,
+      "cacheReadPerMTok": 75000,
+      "cacheWritePerMTok": 0,
+      "source": "https://openai.com/api/pricing/",
+      "asOf": "2026-11-03",
+      "verify": true
+    },
+    {
+      "provider": "scripted",
+      "model": "scripted-model",
+      "inputPerMTok": 0,
+      "outputPerMTok": 0,
+      "cacheReadPerMTok": 0,
+      "cacheWritePerMTok": 0,
+      "source": "local: deterministic test provider, no cost",
+      "asOf": "2026-11-29",
+      "verify": false
+    }
+  ]
+}

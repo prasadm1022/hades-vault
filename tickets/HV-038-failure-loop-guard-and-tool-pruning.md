@@ -4,7 +4,7 @@ title: Failure-loop guard and tool pruning
 phase: P1
 epic: runtime
 area: packages/runtime
-status: todo
+status: in-progress
 priority: p2
 depends_on:
   - HV-031
@@ -21,3 +21,7 @@ Detect repeated identical failures and stop or escalate; drop unused tool specs 
 
 - [ ] Three identical failures trigger escalation
 - [ ] Pruning never removes a tool the skill requires
+
+## Progress
+
+- 2026-11-29 in-progress

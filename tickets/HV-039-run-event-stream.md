@@ -4,7 +4,7 @@ title: Run event stream
 phase: P1
 epic: runtime
 area: packages/runtime
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-031
@@ -20,3 +20,7 @@ Emit typed events (model call, tool call, approval, taint, usage) so the learnin
 - [ ] Event types are exported and documented
 - [ ] Every run emits start and end events
 - [ ] Events contain no raw secrets
+
+## Progress
+
+- 2026-11-29 in-progress

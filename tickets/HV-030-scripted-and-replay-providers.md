@@ -4,7 +4,7 @@ title: Scripted and replay providers
 phase: P1
 epic: runtime
 area: packages/runtime
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-027
@@ -19,3 +19,7 @@ Deterministic providers for tests and the offline demo: scripted turns and recor
 
 - [ ] Scripts can express text, tool calls and errors
 - [ ] Replay fails loudly on any unexpected request
+
+## Progress
+
+- 2026-11-29 in-progress

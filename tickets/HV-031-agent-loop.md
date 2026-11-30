@@ -4,7 +4,7 @@ title: Agent loop
 phase: P1
 epic: runtime
 area: packages/runtime
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-027
@@ -31,3 +31,7 @@ The tool loop: call the model, run tools through the gateway, feed results back,
 ## Notes
 
 Port the design, not the Effect/Bun coupling.
+
+## Progress
+
+- 2026-11-29 in-progress

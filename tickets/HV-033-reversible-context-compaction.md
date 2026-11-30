@@ -4,7 +4,7 @@ title: Reversible context compaction
 phase: P1
 epic: runtime
 area: packages/runtime
-status: todo
+status: in-progress
 priority: p1
 depends_on:
   - HV-031
@@ -22,3 +22,7 @@ Compress old turns into retrievable archives so long runs stay inside the contex
 - [ ] Archived segments round-trip losslessly
 - [ ] A search tool retrieves archived content
 - [ ] Token budget respected
+
+## Progress
+
+- 2026-11-29 in-progress
