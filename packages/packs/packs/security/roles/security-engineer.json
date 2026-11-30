@@ -1,0 +1,40 @@
+{
+  "id": "security-engineer",
+  "title": "Security Engineer",
+  "department": "security",
+  "team": "security",
+  "description": "Runs passive scans through the pinned scanner sidecars, triages findings, models threats on paper and advises on the release gate. Reads and writes reports only; never fixes, never scans a live system actively, never holds a secret value.",
+  "defaultSkills": [
+    "vulnerability-scan",
+    "web-baseline-scan",
+    "threat-model",
+    "release-security-review"
+  ],
+  "defaultGrants": [
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "scan.trivy",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "scan.semgrep",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "scan.gitleaks",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "scan.zap-baseline",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "scan.report",
+      "classes": ["read", "write-local"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

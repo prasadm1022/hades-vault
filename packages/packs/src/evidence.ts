@@ -6,7 +6,7 @@ import {
   type EvidenceKind,
   type SopDefinition,
 } from "@hades/org";
-import type { DepartmentId, Grant } from "@hades/schemas";
+import type { Grant } from "@hades/schemas";
 
 /**
  * Can the evidence a stage asks for actually be produced? A gate nobody can meet would stall every

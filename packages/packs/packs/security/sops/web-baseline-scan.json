@@ -1,0 +1,33 @@
+{
+  "id": "web-baseline-scan",
+  "title": "Passive web baseline scan",
+  "version": "0.1.0",
+  "department": "security",
+  "taskTypes": ["security.web-baseline"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the target, say it is a staging or test system, and give the time window. If it looks like production, stop and ask."
+    },
+    "build": {
+      "instructions": "Use the web-baseline-scan skill. Passive only: no attack payloads, no login attempts.",
+      "roles": ["security-engineer"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Report the scan evidence: the tool, its version, the target and the counts by severity.",
+      "roles": ["security-engineer"],
+      "requires": [["scan"]]
+    },
+    "review": {
+      "instructions": "Check that no page content, cookie or token is in the report.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the findings with the page where each was seen.",
+      "roles": ["security-engineer"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

@@ -19,6 +19,7 @@ import {
   grantViolation,
   loadAllPacks,
   producibleKinds,
+  SCANNER_TOOLS,
   sopProblems,
   type LoadedPack,
 } from "../src/index";
@@ -458,5 +459,45 @@ describe("operations guardrails", () => {
     for (const { sop: s } of allSops()) {
       expect(JSON.stringify(s.stages)).not.toMatch(/"approval"/);
     }
+  });
+});
+
+describe("security guardrails", () => {
+  const sec = () => pack("security")!;
+
+  it("the engineer holds passive scanners and report tools, and no active scan or code execution", () => {
+    const [role] = sec().roles;
+    const tools = role!.defaultGrants.map((g) => g.tool).sort();
+    expect(tools).toEqual([
+      "fs.read",
+      "scan.gitleaks",
+      "scan.report",
+      "scan.semgrep",
+      "scan.trivy",
+      "scan.zap-baseline",
+    ]);
+    for (const g of role!.defaultGrants) expect(g.classes.filter(isReserved)).toEqual([]);
+    for (const t of SCANNER_TOOLS.filter((x) => x.mode === "passive"))
+      expect(tools).toContain(t.spec.name);
+    for (const s of sec().skills) {
+      expect(s.skill.manifest.requires.tools, s.skill.manifest.name).not.toContain(
+        "scan.zap-active",
+      );
+      expect(s.skill.manifest.requires.tools.join(" ")).not.toMatch(/exec\./);
+    }
+  });
+
+  it("skills treat active scans as reserved, and the gate cannot be waived by the team", () => {
+    const web = sec().skills.find((s) => s.skill.manifest.name === "web-baseline-scan")!;
+    expect(web.skill.body).toMatch(/reserved action/i);
+    expect(web.skill.manifest.requires.hosts).toEqual([]);
+    const gate = sec().skills.find((s) => s.skill.manifest.name === "release-security-review")!;
+    expect(gate.skill.body).toMatch(/only the CEO can override/i);
+    expect(gate.skill.body).toMatch(/cannot waive a finding/i);
+    for (const id of ["security-review", "vulnerability-scan", "web-baseline-scan"]) {
+      const sop = sec().sops.find((s) => s.id === id)!;
+      expect(sop.stages.verify?.requires, id).toEqual([["scan"]]);
+    }
+    expect(DEPARTMENTS.security.hasVeto).toBe(true);
   });
 });

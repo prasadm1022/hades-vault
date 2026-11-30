@@ -1,0 +1,37 @@
+{
+  "id": "security-review",
+  "title": "Release security review",
+  "version": "0.1.0",
+  "department": "security",
+  "taskTypes": ["*", "security.security-review"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the release and its exact commit, and what it exposes. Reports for any other commit do not count."
+    },
+    "plan": {
+      "instructions": "List the evidence the gate needs for this release: which scans, the baseline report if a service is exposed, the threat model if an entry point is new.",
+      "roles": ["security-engineer"]
+    },
+    "build": {
+      "instructions": "Use vulnerability-scan, and web-baseline-scan or threat-model where the plan says so. Passive scans only; an active scan is a reserved action and not part of this review.",
+      "roles": ["security-engineer"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Re-run the scans on the exact commit and compare fingerprints with the build stage. A scan that did not run, or a scanner that was not pinned, is a failure, never a pass.",
+      "roles": ["security-engineer"],
+      "requires": [["scan"]]
+    },
+    "review": {
+      "instructions": "Read the verdict cold: does each blocking finding have a reason and a fix, and was anything dropped. No secret value may appear anywhere in the report.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the verdict using release-security-review: pass, or a recommended veto with what would lift it. The veto is raised through the org and only the CEO can override it.",
+      "roles": ["security-engineer"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

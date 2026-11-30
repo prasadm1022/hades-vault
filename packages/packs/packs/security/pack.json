@@ -1,0 +1,10 @@
+{
+  "id": "security",
+  "department": "security",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Application security, paper red team and release gate for the Security department, which holds a veto. Scanners run as pinned sidecars through adapters; active scans are reserved actions.",
+  "roles": ["security-engineer"],
+  "sops": ["security-review", "vulnerability-scan", "web-baseline-scan"],
+  "skills": ["vulnerability-scan", "web-baseline-scan", "threat-model", "release-security-review"]
+}

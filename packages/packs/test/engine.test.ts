@@ -6,6 +6,7 @@ import {
   type NewApprovalCard,
 } from "@hades/schemas";
 import {
+  DEPARTMENTS,
   DEPARTMENT_IDS,
   MemoryOrgStore,
   RoleRegistry,
@@ -120,6 +121,7 @@ async function runSop(
   sop: SopDefinition,
   taskType: string,
   executor: (d: SopRegistry) => Scripted,
+  opts: { veto?: boolean } = {},
 ) {
   const roles = new RoleRegistry();
   const definitions = new SopRegistry();
@@ -162,8 +164,22 @@ async function runSop(
     charterId: charter.id,
   });
   await org.sop.start(ticket.id, team.id);
+  let vetoed: { blocked: string; calls: number } | undefined;
+  if (opts.veto) {
+    // A member of the department raises a veto; the run must stop until the user overrides it.
+    const veto = await org.vetoes.raise({
+      ticketId: ticket.id,
+      employeeId: members[0]!.id,
+      reason: "a blocking finding is open",
+    });
+    const blocked = await org.sop.run(ticket.id);
+    vetoed = { blocked: blocked.status, calls: script.calls.length };
+    const card = await org.vetoes.requestOverride(veto.id);
+    approvals.decide(card.id);
+    await org.applyDecision(card.id);
+  }
   const state = await org.sop.run(ticket.id);
-  return { state, script, members };
+  return { state, script, members, vetoed };
 }
 
 const cases = () =>
@@ -231,5 +247,17 @@ describe("shipped SOPs through the SOP engine", () => {
       }
     }
     expect(tried).toBeGreaterThan(0);
+  });
+
+  it("a veto stops every SOP of a department that holds one until the user overrides it", async () => {
+    const holders = cases().filter((c) => DEPARTMENTS[c.sop.department].hasVeto);
+    expect(holders.length).toBeGreaterThan(0);
+    for (const c of holders) {
+      const { state, vetoed } = await runSop(c.sop, c.taskType, (d) => new Scripted(d), {
+        veto: true,
+      });
+      expect(vetoed, c.label).toEqual({ blocked: "blocked-veto", calls: 0 });
+      expect(state.status, c.label).toBe("completed");
+    }
   });
 });
