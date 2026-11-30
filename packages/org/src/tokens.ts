@@ -81,10 +81,13 @@ export function buildTokenRequest(input: BuildTokenInput): TokenRequest {
     ceiling.map((g) => ({ ...g })),
   );
 
-  const ttl = Math.min(
-    Math.max(Math.floor(input.ttlSeconds ?? DEFAULT_TOKEN_TTL_SECONDS), 30),
-    MAX_TOKEN_TTL_SECONDS,
-  );
+  // A non-number (NaN, Infinity) from a bad config falls back to the default rather than leaking
+  // into a token's expiry.
+  const wanted =
+    input.ttlSeconds !== undefined && Number.isFinite(input.ttlSeconds)
+      ? Math.floor(input.ttlSeconds)
+      : DEFAULT_TOKEN_TTL_SECONDS;
+  const ttl = Math.min(Math.max(wanted, 30), MAX_TOKEN_TTL_SECONDS);
   return {
     runId: input.runId,
     employeeId: employee.id,
