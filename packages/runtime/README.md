@@ -126,6 +126,14 @@ Simulated or not exercised here:
 - **Paths are canonicalised, never prefix-matched.** `..` is refused even when it would stay inside;
   containment is checked on real paths with `path.relative`; case folding follows each root's real
   filesystem behaviour; files open with `O_NOFOLLOW` and are re-checked through `/proc/self/fd`.
+- **External writes need a receipt twice.** `git push` and `gh` are classed `write-external`, so the
+  gateway asks for a card and consumes a receipt. The tools check `receiptId` themselves as well
+  (push, `gh pr/issue create` and `comment`) and refuse without one. `push` takes a named remote and
+  a plain branch name, never a URL or refspec (`+main` forces, `:main` deletes), and there is no
+  force option at all. `git` also scans a repository's own config and refuses one that names a
+  program git could run (fsmonitor, filters, credential helpers, includes), and hooks are disabled.
+- **`git` paths are relative to `cwd`,** as in git itself, and must stay inside both the granted
+  roots and the repository directory. File tools take paths relative to the first root.
 - **MCP servers are third-party code.** Only allowlisted tools exist; the action class comes from the
   operator's config and defaults to `irreversible`; credential-looking environment names are refused.
 - **The guard is conservative.** Three identical failures or five denials in a row stop the run with
@@ -142,7 +150,14 @@ Simulated or not exercised here:
   uses the provider's reported usage.
 - The path guard cannot stop an attacker who can swap a directory for a symlink between the check
   and the open. The container sandbox is the defence there. The `/proc` re-check is Linux only; the
-  guard has not been tested on Windows or macOS.
+  guard has not been tested on Windows or macOS. A hard link inside the workspace to a file outside
+  it looks like any other file, so it is not detected. Case-insensitive filesystems are tested with
+  a simulated filesystem, because the test machine's is case-sensitive.
+- `git push` and `gh` use the host user's own credentials (ssh agent when `forwardSshAuthSock` is
+  set, git credential helpers, the `gh` login in `$HOME`). The child environment is minimal, but the
+  vault does not inject these credentials by handle; that needs a vaultd credential helper.
+- `net.fetch` is executed by vaultd's gateway. The runtime only declares the tool; whether every
+  fetch really goes through the egress broker is vaultd's to test.
 - MCP: stdio transport only, tools only. No resources, prompts, sampling or list-changed handling.
 - No automatic provider-side prompt caching control; cache tokens are priced when reported.
 - `search_archive` ranks by keyword overlap, not embeddings.

@@ -4,7 +4,7 @@ title: Reversible context compaction
 phase: P1
 epic: runtime
 area: packages/runtime
-status: in-progress
+status: done
 priority: p1
 depends_on:
   - HV-031
@@ -19,10 +19,16 @@ Compress old turns into retrievable archives so long runs stay inside the contex
 
 ## Acceptance criteria
 
-- [ ] Archived segments round-trip losslessly
-- [ ] A search tool retrieves archived content
-- [ ] Token budget respected
+- [x] Archived segments round-trip losslessly
+- [x] A search tool retrieves archived content
+- [x] Token budget respected
+
+## Notes
+
+- Tests: test/compaction.test.ts (lossless round trip including a property test over random conversations and budgets, token budget, search tool) and test/agent.test.ts (compaction inside a run retrieved through search_archive).
+- Token counts are a 4-characters-per-token estimate and search is keyword based, not embedding based.
 
 ## Progress
 
 - 2026-11-29 in-progress
+- 2026-11-30 done: criteria ticked, each backed by tests in packages/runtime/test; see Notes

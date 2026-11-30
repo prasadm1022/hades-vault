@@ -16,7 +16,7 @@
  *   gateway says it consumed a receipt for the call.
  */
 import { stat } from "node:fs/promises";
-import { relative } from "node:path";
+import { isAbsolute, relative } from "node:path";
 import { z } from "zod";
 import { nodePathFs, PathDeniedError, PathGuard, type PathFs } from "./path";
 import { clipOutput, minimalEnv, nodeCommandRunner, type CommandRunner } from "./command";
@@ -62,7 +62,11 @@ const Args = z.object({
     .string()
     .optional()
     .describe("Repository directory; defaults to the first workspace root."),
-  paths: z.array(z.string().min(1)).max(200).optional(),
+  paths: z
+    .array(z.string().min(1))
+    .max(200)
+    .optional()
+    .describe("Files, relative to cwd (or absolute). Must stay inside the repository directory."),
   ref: ref.optional().describe("Revision, e.g. HEAD~1 or main..feature."),
   name: name.optional().describe("Branch or tag name (branch, switch, tag)."),
   message: z.string().min(1).max(10_000).optional().describe("Commit or tag message."),
@@ -145,7 +149,9 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
         // Paths: inside the roots (symlink-safe) and inside cwd, passed to git relative to cwd.
         const pathspecs: string[] = [];
         for (const p of a.paths ?? []) {
-          const r = await guard.resolve(p);
+          // Relative paths are taken from `cwd`, as with git itself. The text is joined, not
+          // normalised, so a `..` in it is still seen (and refused) by the guard.
+          const r = await guard.resolve(isAbsolute(p) ? p : `${cwd.real}/${p}`);
           const rel = relative(cwd.real, r.real);
           if (rel === ".." || rel.startsWith("../") || rel.startsWith("..\\"))
             throw new PathDeniedError("path is outside the repository directory");
@@ -165,7 +171,7 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
 
         if (a.subcommand !== "init") {
           const keys = await localConfigKeys(run, cwd.real, guard.roots[0] as string);
-          const bad = dangerousConfigKeys(keys);
+          const bad = [...new Set(dangerousConfigKeys(keys))];
           if (bad.length)
             return {
               content: `refusing to run git: this repository's own config sets ${bad.slice(0, 5).join(", ")}, which can run programs`,
