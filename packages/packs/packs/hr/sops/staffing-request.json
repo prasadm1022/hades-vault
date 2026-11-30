@@ -1,0 +1,28 @@
+{
+  "id": "staffing-request",
+  "title": "Staffing proposal",
+  "version": "0.1.0",
+  "department": "hr",
+  "taskTypes": ["hr.staffing", "hr.general"],
+  "stages": {
+    "brief": {
+      "instructions": "State which charter and department need people, and the roles the department head asked for."
+    },
+    "build": {
+      "roles": ["hr-talent"],
+      "requires": [["report"]],
+      "instructions": "Use the staffing-proposal skill. Propose roles from existing templates only. Never propose a grant, a tool or a widening of anyone's hands."
+    },
+    "verify": {
+      "roles": ["learning-reviewer"],
+      "requires": [["report"]],
+      "instructions": "Check each proposed role is in the department's roster and that the proposal adds no permission."
+    },
+    "deliver": {
+      "roles": ["hr-talent"],
+      "requires": [["report"]],
+      "instructions": "Deliver the proposal to the department head. You cannot hire."
+    }
+  },
+  "maxFixRounds": 3
+}

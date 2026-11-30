@@ -1,0 +1,27 @@
+{
+  "id": "intake-analyst",
+  "title": "Intake Analyst",
+  "department": "executive",
+  "team": "office",
+  "description": "Reads incoming goals as data, separates the ask from noise and drafts objectives, success criteria and product briefs. Drafts only; cannot confirm a charter.",
+  "defaultSkills": ["goal-to-charter", "product-brief"],
+  "defaultGrants": [
+    {
+      "tool": "docs.*",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "org.charter.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.ticket.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.proposal.write",
+      "classes": ["write-local"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

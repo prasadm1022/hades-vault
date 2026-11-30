@@ -1,0 +1,28 @@
+{
+  "id": "decision-support",
+  "title": "Decision memo",
+  "version": "0.1.0",
+  "department": "executive",
+  "taskTypes": ["executive.decision"],
+  "stages": {
+    "brief": {
+      "instructions": "State the decision, who owns it and by when it matters."
+    },
+    "build": {
+      "roles": ["chief-of-staff"],
+      "requires": [["report"]],
+      "instructions": "Use the decision-memo skill: options, trade-offs, a recommendation and what the CEO would have to approve. The memo advises; it decides nothing."
+    },
+    "verify": {
+      "roles": ["intake-analyst"],
+      "requires": [["report"]],
+      "instructions": "Check that each option is fairly described and every fact in the memo has a source."
+    },
+    "deliver": {
+      "roles": ["chief-of-staff"],
+      "requires": [["report"]],
+      "instructions": "Deliver the memo. If an approval is needed, say which card the CEO will see, and wait for it."
+    }
+  },
+  "maxFixRounds": 3
+}

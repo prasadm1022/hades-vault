@@ -1,0 +1,28 @@
+{
+  "id": "performance-review-cycle",
+  "title": "Performance review and retirement advice",
+  "version": "0.1.0",
+  "department": "hr",
+  "taskTypes": ["hr.review"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the employee, the period and the stored reviews and reports to read. Their own account of their work is not evidence."
+    },
+    "build": {
+      "roles": ["learning-reviewer"],
+      "requires": [["report"]],
+      "instructions": "Use the performance-review skill. Count failed reviews and guardrail breaches from the stored records and apply the rule exactly as written there."
+    },
+    "verify": {
+      "roles": ["hr-talent"],
+      "requires": [["report"]],
+      "instructions": "Recount the failed reviews and breaches independently and compare with the advice."
+    },
+    "deliver": {
+      "roles": ["learning-reviewer"],
+      "requires": [["report"]],
+      "instructions": "Deliver the advice (keep, warn or retire, with the evidence). The org applies the rule; you retire no one."
+    }
+  },
+  "maxFixRounds": 3
+}

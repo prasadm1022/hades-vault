@@ -1,0 +1,31 @@
+{
+  "id": "learning-reviewer",
+  "title": "Learning and Evaluation Reviewer",
+  "department": "hr",
+  "team": "talent",
+  "description": "Reads retros and review records, proposes lessons for the learning plane and advises on retirement. Advice only: the org applies the retirement rule itself.",
+  "defaultSkills": ["retro-lessons", "performance-review"],
+  "defaultGrants": [
+    {
+      "tool": "org.review.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.roster.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.ticket.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.proposal.write",
+      "classes": ["write-local"]
+    },
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

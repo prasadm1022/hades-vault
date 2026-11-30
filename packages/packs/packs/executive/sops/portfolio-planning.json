@@ -1,0 +1,28 @@
+{
+  "id": "portfolio-planning",
+  "title": "Portfolio review and priorities",
+  "version": "0.1.0",
+  "department": "executive",
+  "taskTypes": ["executive.planning"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the charters in scope and the question the CEO needs answered."
+    },
+    "build": {
+      "roles": ["chief-of-staff"],
+      "requires": [["report"]],
+      "instructions": "Use the portfolio-review skill: status, risks, conflicts and a recommended order. Recommend; never reorder anything yourself."
+    },
+    "verify": {
+      "roles": ["intake-analyst"],
+      "requires": [["report"]],
+      "instructions": "Recheck every status claim against the ticket and charter records."
+    },
+    "deliver": {
+      "roles": ["chief-of-staff"],
+      "requires": [["report"]],
+      "instructions": "Deliver the review with the decisions only the CEO can make listed first."
+    }
+  },
+  "maxFixRounds": 3
+}

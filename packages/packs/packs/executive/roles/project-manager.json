@@ -1,0 +1,31 @@
+{
+  "id": "project-manager",
+  "title": "Project Manager",
+  "department": "executive",
+  "team": "office",
+  "description": "Leads a team through brief, plan, build, verify, review, deliver and retro; writes the brief and the delivery note. Cannot approve anything for the CEO.",
+  "defaultSkills": ["team-brief-and-delivery"],
+  "defaultGrants": [
+    {
+      "tool": "docs.*",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "org.ticket.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.charter.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.proposal.write",
+      "classes": ["write-local"]
+    },
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "executive",
+  "department": "executive",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Chief of staff, intake analyst and project manager: charters, portfolio review, product briefs and decision memos. Proposes and recommends; only the CEO decides.",
+  "roles": ["project-manager", "chief-of-staff", "intake-analyst"],
+  "genericRoles": ["project-manager"],
+  "sops": ["goal-intake", "portfolio-planning", "decision-support"],
+  "skills": [
+    "goal-to-charter",
+    "product-brief",
+    "portfolio-review",
+    "decision-memo",
+    "team-brief-and-delivery"
+  ]
+}

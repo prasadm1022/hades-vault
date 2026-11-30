@@ -1,0 +1,31 @@
+{
+  "id": "hr-talent",
+  "title": "Talent Partner",
+  "department": "hr",
+  "team": "talent",
+  "description": "Proposes how to staff a team from role templates within the department ceiling. Proposes only: hiring is done by the org, and no one's hands are ever widened.",
+  "defaultSkills": ["staffing-proposal"],
+  "defaultGrants": [
+    {
+      "tool": "org.roster.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.charter.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.ticket.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.proposal.write",
+      "classes": ["write-local"]
+    },
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

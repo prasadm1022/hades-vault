@@ -2,6 +2,7 @@ import { canonicalJson, isReserved, type Grant } from "@hades/schemas";
 import {
   BUILTIN_ROLES,
   DEPARTMENTS,
+  MAX_FAILED_REVIEWS,
   RoleRegistry,
   SOP_STAGES,
   SopRegistry,
@@ -342,5 +343,72 @@ describe("research and development guardrails", () => {
     )) {
       expect(s.skill.body, s.skill.manifest.name).toMatch(/untrusted/i);
     }
+  });
+});
+
+describe("executive office guardrails", () => {
+  const ex = () => pack("executive")!;
+
+  it("nothing in the pack can approve for the CEO", () => {
+    for (const r of ex().roles) {
+      for (const g of r.defaultGrants) {
+        expect(g.tool, r.id).toMatch(/^(docs\.|org\.|fs\.read$)/);
+        expect(["*", "org.*"]).not.toContain(g.tool);
+        expect(g.classes.filter(isReserved), r.id).toEqual([]);
+        if (g.classes.includes("write-local")) {
+          expect(["docs.*", "org.proposal.write"], `${r.id} ${g.tool}`).toContain(g.tool);
+        }
+      }
+    }
+    for (const s of ex().skills) {
+      expect(s.skill.body, s.skill.manifest.name).toMatch(/cannot approve/i);
+      expect(s.skill.manifest.requires.classes.filter(isReserved)).toEqual([]);
+    }
+  });
+
+  it("a charter is handed to the CEO to confirm, never confirmed by the team", () => {
+    const sop = ex().sops.find((s) => s.id === "goal-intake")!;
+    expect(sop.stages.deliver?.instructions).toMatch(/cannot confirm/i);
+    expect(sop.stages.brief?.instructions).toMatch(/draft/i);
+    expect(ex().manifest.genericRoles).toEqual(["project-manager"]);
+  });
+});
+
+describe("HR guardrails", () => {
+  const hr = () => pack("hr")!;
+
+  it("HR reads records and writes proposals, and nothing else", () => {
+    for (const r of hr().roles) {
+      for (const g of r.defaultGrants) {
+        expect(g.tool, r.id).toMatch(/^(org\.[a-z]+\.(read|write)|fs\.read)$/);
+        if (g.classes.includes("write-local")) expect(g.tool).toBe("org.proposal.write");
+        expect(g.tool).not.toMatch(/hire|retire|grant|widen|hands|approve|sign/);
+      }
+    }
+    for (const s of hr().skills) {
+      expect(s.skill.manifest.requires.tools.join(" ")).not.toMatch(
+        /hire|retire|grant|widen|hands|approve/,
+      );
+      expect(s.skill.body, s.skill.manifest.name).toMatch(/cannot[^.]*\b(tools|hire|retire)\b/i);
+    }
+  });
+
+  it("the retirement rule in the skill is the rule the org applies", () => {
+    const skill = hr().skills.find((s) => s.skill.manifest.name === "performance-review")!;
+    const n = /(\d+) failed reviews/.exec(skill.skill.body)?.[1];
+    expect(Number(n)).toBe(MAX_FAILED_REVIEWS);
+    expect(skill.skill.body).toMatch(/guardrail breach/i);
+    expect(skill.skill.body).toMatch(/cannot waive the rule/i);
+    const sop = hr().sops.find((s) => s.id === "performance-review-cycle")!;
+    expect(sop.stages.deliver?.instructions).toMatch(/retire no one/i);
+    expect(sop.maxFixRounds).toBeLessThanOrEqual(3);
+  });
+
+  it("a staffing proposal names templates, never tools", () => {
+    const skill = hr().skills.find((s) => s.skill.manifest.name === "staffing-proposal")!;
+    expect(skill.skill.body).toMatch(/never name a tool|names a tool/i);
+    const sop = hr().sops.find((s) => s.id === "staffing-request")!;
+    expect(sop.stages.build?.instructions).toMatch(/never propose a grant/i);
+    expect(sop.stages.deliver?.instructions).toMatch(/cannot hire/i);
   });
 });

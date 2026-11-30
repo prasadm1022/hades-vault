@@ -1,0 +1,39 @@
+{
+  "id": "chief-of-staff",
+  "title": "Chief of Staff",
+  "department": "executive",
+  "team": "office",
+  "description": "Keeps departments aligned: portfolio review, decision memos and priorities. Recommends; cannot approve, confirm or sign off for the CEO.",
+  "defaultSkills": ["portfolio-review", "decision-memo"],
+  "defaultGrants": [
+    {
+      "tool": "docs.*",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "org.charter.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.ticket.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.roster.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.budget.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "org.proposal.write",
+      "classes": ["write-local"]
+    },
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    }
+  ],
+  "defaultTier": "teacher"
+}
