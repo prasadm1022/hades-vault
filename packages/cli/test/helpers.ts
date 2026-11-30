@@ -88,6 +88,7 @@ export interface Ran {
   err: string;
   json: () => {
     ok: boolean;
+    exit?: number;
     command?: string;
     result?: Record<string, unknown>;
     error?: Record<string, unknown>;

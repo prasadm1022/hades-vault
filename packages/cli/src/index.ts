@@ -19,6 +19,8 @@ export {
   DEMO_PASSPHRASE,
   demoBrain,
   demoCatalog,
+  demoPricing,
+  demoProvider,
   demoRoles,
   demoTools,
   runDemo,

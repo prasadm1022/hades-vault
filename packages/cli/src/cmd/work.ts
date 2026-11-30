@@ -264,7 +264,15 @@ async function applyToCompany(inv: Invocation, ports: VaultPorts): Promise<Appli
     audit: ports.audit,
   });
   try {
-    return await reconcile(company, ports.approvals, inv.ctx.now());
+    // Another `hades` (a run in another terminal) may hold the org file for a moment.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await reconcile(company, ports.approvals, inv.ctx.now());
+      } catch (e) {
+        if (attempt >= 5 || !(e instanceof Error) || !/locked|busy/i.test(e.message)) throw e;
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    }
   } finally {
     company.close();
   }

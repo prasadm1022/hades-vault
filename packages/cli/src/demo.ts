@@ -53,7 +53,7 @@ import {
   type RunningVaultd,
   type ToolCatalog,
 } from "@hades/vaultd";
-import type { CliContext } from "./context";
+import type { CliContext, ProviderChoice } from "./context";
 import { clean } from "./io";
 
 /** Public on purpose: it protects nothing, because the vault it opens is deleted when the demo ends. */
@@ -95,6 +95,29 @@ export function demoCatalog(): ToolCatalog {
   });
   return catalog;
 }
+
+/** Scripted prices for the scripted model: the runner refuses to start a run it cannot price. */
+export const demoPricing = (): PricingTable =>
+  PricingTable.default().with([
+    {
+      provider: "scripted",
+      model: "scripted-model",
+      inputPerMTok: 1_000_000,
+      outputPerMTok: 5_000_000,
+      cacheReadPerMTok: 100_000,
+      cacheWritePerMTok: 1_250_000,
+      source: "demo script",
+      asOf: "2026-11-30",
+      verify: true,
+    },
+  ]);
+
+/** The scripted model as a provider choice, for `run` in tests and anything else offline. */
+export const demoProvider = (): ProviderChoice => ({
+  provider: new ScriptedProvider([demoBrain], { strict: false }),
+  model: "scripted-model",
+  pricing: demoPricing(),
+});
 
 export const demoTools = (): RegisteredTool[] => [demoDeployTool];
 
@@ -289,24 +312,10 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
         }
       },
     };
-    const pricing = PricingTable.default().with([
-      {
-        provider: "scripted",
-        model: "scripted-model",
-        inputPerMTok: 1_000_000,
-        outputPerMTok: 5_000_000,
-        cacheReadPerMTok: 100_000,
-        cacheWritePerMTok: 1_250_000,
-        source: "demo script",
-        asOf: "2026-11-30",
-        verify: true,
-      },
-    ]);
     const tools = demoTools();
-    const provider = new ScriptedProvider([demoBrain], { strict: false });
     const runner = buildRunner({
       ports: runtime.ports,
-      choice: { provider, model: "scripted-model", pricing },
+      choice: demoProvider(),
       tools,
       now,
       sink,
