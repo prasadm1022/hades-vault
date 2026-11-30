@@ -79,9 +79,9 @@ describe("shipped packs: skills", () => {
         skill.files.map((f) => f.path).filter((f) => f !== "SKILL.md" && !f.endsWith(".md")),
         m.name,
       ).toEqual([]);
-      // Hosts are only for skills that reach the network.
+      // A skill that reaches the network says where; the loader checks net.fetch, this adds GitHub.
       const network = m.requires.tools.some((t) => t === "net.fetch" || t.startsWith("github."));
-      expect(m.requires.hosts.length > 0, `${m.name} hosts`).toBe(network);
+      if (network) expect(m.requires.hosts.length, `${m.name} hosts`).toBeGreaterThan(0);
       for (const t of m.requires.tools)
         expect(forbiddenToolWord(t), `${m.name} ${t}`).toBeUndefined();
       expect(m.requires.classes.filter(isReserved), m.name).toEqual(

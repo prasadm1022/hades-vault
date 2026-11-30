@@ -7,9 +7,19 @@ Status: pre-release, no external security review. Do not describe it as producti
 
 ## What is here
 
-| Pack                   | Roles                                    | SOPs                                                       | Skills |
-| ---------------------- | ---------------------------------------- | ---------------------------------------------------------- | ------ |
-| `software-development` | architect, implementer, reviewer, tester | issue to draft PR, PR review assistant, nightly smoke test | 8      |
+| Pack                   | Roles                                           | SOPs                                                                               | Skills |
+| ---------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| `software-development` | architect, implementer, reviewer, tester        | issue to draft PR, PR review assistant, nightly smoke test                         | 8      |
+| `maintenance`          | none (uses the software-development roles)      | backlog triage, security fix from a scan report, dependency-alert resolution       | 3      |
+| `research-development` | researcher, citation-checker                    | cited dossier, watch and diff, document ingest, experiment protocol                | 5      |
+| `executive`            | project-manager, chief-of-staff, intake-analyst | goal intake, portfolio planning, decision support                                  | 5      |
+| `hr`                   | hr-talent, learning-reviewer                    | staffing request, performance review cycle                                         | 3      |
+| `ops`                  | ops-engineer                                    | change, release and incident; weekly review; threshold alerts; cloud hygiene sweep | 5      |
+| `security`             | security-engineer                               | release security review, vulnerability scan, web baseline scan                     | 4      |
+| `qa-audit`             | auditor                                         | internal audit, evaluation re-run, ledger audit                                    | 3      |
+| `data`                 | data-analyst                                    | analytics report, data quality review                                              | 2      |
+
+Finance, Legal, Marketing, Trading and Sales packs, and `src/compliance`, belong to a later piece of work.
 
 Each pack is a directory under `packs/<id>/`:
 
@@ -30,13 +40,15 @@ const packs = await loadAllPacks(); // reads packages/packs/packs; pass a root t
 const report = await installPacks(packs, { roles, definitions, skills }, { level: "quarantine" });
 ```
 
-| Export                                               | What it does                                                                                  |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `loadPack(dir, opts?)`, `loadAllPacks(root?, opts?)` | Read and validate; any problem is a `PackError` with a stable `code`; nothing is half loaded  |
-| `installPacks(packs, targets, opts?)`                | Register roles with `RoleRegistry`, SOPs with `SopRegistry`, skills with `SkillRegistry`      |
-| `grantViolation`, `requiresViolation`                | The ceiling check for a role grant and for a skill's `requires`, usable by other packs' tests |
-| `sopProblems`, `producibleKinds`                     | Whether the evidence a SOP asks for can be produced by the department's hands                 |
-| `verifyDossier`, `Dossier`                           | The citation check for research dossiers (see R&D)                                            |
+| Export                                                 | What it does                                                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `loadPack(dir, opts?)`, `loadAllPacks(root?, opts?)`   | Read and validate; any problem is a `PackError` with a stable `code`; nothing is half loaded                    |
+| `installPacks(packs, targets, opts?)`                  | Register roles with `RoleRegistry`, SOPs with `SopRegistry`, skills with `SkillRegistry`                        |
+| `grantViolation`, `requiresViolation`                  | The ceiling check for a role grant and for a skill's `requires`, usable by other packs' tests                   |
+| `sopProblems`, `producibleKinds`                       | Whether the evidence a SOP asks for can be produced by the department's hands                                   |
+| `verifyDossier`, `Dossier`                             | The citation check for research dossiers (R&D pack)                                                             |
+| `parseScannerOutput`, `SCANNER_TOOLS`, `requirePin`    | Adapters for trivy, semgrep, gitleaks and ZAP reports, the scanner tool specs and the pin check (Security pack) |
+| `runAuditChecks`, `auditExitCode`, `formatAuditReport` | The four deterministic audit checks behind `hades audit` (QA and Audit pack)                                    |
 
 ## What the loader refuses
 
@@ -71,17 +83,28 @@ npx eslint packages/packs && npx prettier --check packages/packs
 ```
 
 - `packs.test.ts`: every shipped pack loads; every skill has no scanner finding at any level; every grant of every role is inside the ceiling (and a property test shows widening a grant by a class the ceiling lacks is always refused); reserved classes appear only where listed; every SOP's gates can be met and an empty stage cannot advance; guardrails per department.
-- `engine.test.ts`: each shipped SOP is run through the real `SopEngine` with a scripted executor, from brief to retro; the roles it names run its stages; evidence a pack adds is enforced.
+- `engine.test.ts`: each shipped SOP is run through the real `SopEngine` with a scripted executor, from brief to retro; the roles it names run its stages; evidence a pack adds is enforced; a veto stops the SOPs of every department that holds one until the user overrides it.
+- `tokens.test.ts`: for every shipped role the layers org builds are intersected: never more than the template, no reserved class on a tainted run or an unplanned ticket, nothing while a skill is quarantined, and a cloud change only when run, ticket and skill all allow it. It also holds one expected failure that records a defect outside this package (see Known gaps).
 - `loader.test.ts`: the refusals above, with a pack built in a temp folder, and `installPacks`.
+- `dossier.test.ts`, `scanners.test.ts`, `audit.test.ts`: the three pieces of code, with hand-written samples and property tests.
 
 These tests use scripted executors and no model, so they show the machinery works and that the data
 is consistent. They say nothing about how well a model follows a skill.
 
+## Adding a pack
+
+Add `packs/<id>/` with the layout above, a `README.md` and tests for its own guardrails. The generic
+tests pick it up on their own. If a role template holds a reserved class, list its tool in
+`RESERVED_ALLOWED` in `test/packs.test.ts`, with the guardrail that allows it. A role id must be in
+the department's roster in `@hades/org`, or HR cannot hire it and a test fails.
+
 ## Known gaps
 
 - **Tool names are a contract nobody has fully built.** The packs name tools (`docs.write`, `org.proposal.write`, `github.pr.draft`, ...) inside the department ceilings. A tool the runtime does not offer is unavailable to the run; nothing here widens a ceiling.
+- **Ceilings decide what is possible, and some are narrower than the tickets want.** Operations' deploy tools and Security's active scan are reserved actions, but Security's ceiling lists no reserved class, so an active scan cannot run at all; and the Data ceiling still has write classes, so read-only rests on the role template. Both are changes in `packages/org/src/departments.ts`.
 - **Department rosters are fixed in `@hades/org`.** The tickets name sub-teams (release, platform, incident; AppSec, red team, detection; and so on). A role that is not in `DEPARTMENTS[...].teams` cannot be hired by `HumanResources`, so the packs express a sub-team as skills of the roster role. A test fails if a pack defines a role HR could not hire.
 - **Hosts are fixed per skill.** The egress broker refuses a `net.fetch` grant with no host list, and permissions only narrow, so research skills carry a default list of public sources. To research other sites, install a personal copy of the skill with the hosts you want.
+- **A skill with no hosts empties a run's tools once the skill layer is wired (not a pack problem).** `grantLayer` in `@hades/skills` puts `hosts: []` on every tool of a skill that declares no hosts, and `intersectGrant` in `@hades/org` drops every grant with an empty host list, so `buildTokenRequest` hands vaultd an empty skill layer and the run has no tools. Nothing wires `skillLayerFor` yet, so nothing is broken today. Either org should drop an empty host list only for tools that use the network, or `grantLayer` should put hosts only on those. `tokens.test.ts` has an expected-failure test (`it.fails`) that turns red when it is fixed.
 - **Pack skills are unsigned.** There is no signing tool here and an agent must not hold the key.
 - **`PACKS_ROOT` is found from `import.meta.url`.** A bundled build must pass the packs folder to `loadAllPacks`.
 
