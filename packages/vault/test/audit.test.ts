@@ -62,6 +62,7 @@ describe("audit chain", () => {
     const es = log.list();
     expect(es.map((e) => e.seq)).toEqual([1, 2, 3]);
     expect(es[0]!.prevHash).toBe(GENESIS_HASH);
+    expect(es.map((e) => e.subject)).toEqual(["thing-1", "thing-2", "thing-3"]);
     for (const [i, e] of es.entries()) {
       const { seq, ts, actor, action, subject, data, prevHash } = e;
       expect(e.hash).toBe(

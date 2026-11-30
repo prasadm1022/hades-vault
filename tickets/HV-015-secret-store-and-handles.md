@@ -4,7 +4,7 @@ title: Secret store and handles
 phase: P1
 epic: vault
 area: packages/vault
-status: todo
+status: done
 priority: p0
 depends_on:
   - HV-014
@@ -21,7 +21,12 @@ Store, rotate and delete secrets; agents see only `hv-secret://` handles.
 
 ## Acceptance criteria
 
-- [ ] No list or read API returns a secret value
-- [ ] A secret can be bound to the hosts it may be sent to
-- [ ] Rotation keeps the handle stable
-- [ ] Every access is audited
+- [x] No list or read API returns a secret value
+- [x] A secret can be bound to the hosts it may be sent to
+- [x] Rotation keeps the handle stable
+- [x] Every access is audited
+
+## Progress
+
+- 2026-11-30 in-progress
+- 2026-11-30 done: sealed payload secrets, host binding, rotation, atomic audit; values only via resolveForHost

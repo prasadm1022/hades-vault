@@ -204,7 +204,12 @@ export class AuditLog implements AuditPort {
     const action = this.#text(input.action, "action", 256);
     const subjectRaw =
       input.subject === undefined ? undefined : this.#text(input.subject, "subject", 512);
-    const subject = subjectRaw === undefined ? undefined : (this.#sanitize?.(subjectRaw) as string);
+    const subject =
+      subjectRaw === undefined
+        ? undefined
+        : this.#sanitize
+          ? (this.#sanitize(subjectRaw) as string)
+          : subjectRaw;
     const raw = input.data ?? {};
     const data = (this.#sanitize ? this.#sanitize(raw) : raw) as Record<string, unknown>;
     const dataJson = canonicalJson(data); // Rejects bigint, NaN, cycles and the like.
