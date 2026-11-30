@@ -9,7 +9,7 @@
  */
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { aeadDecrypt, aeadEncrypt, constantTimeEqual, hmacSha256 } from "./crypto";
+import { constantTimeEqual, hmacSha256 } from "./crypto";
 import { VaultError } from "./errors";
 import { atomicWriteFile, ensureDir, removeStaleTemps, type AtomicWriteHooks } from "./fsutil";
 import type { KeyRing } from "./keystore";
@@ -50,11 +50,9 @@ export class BlobStore {
     const address = this.#address(plain);
     const path = this.#path(address);
     if (existsSync(path)) return address; // Dedupe. A damaged existing copy is caught on read.
-    const env = aeadEncrypt(
-      this.#keys.key("artifacts", "blob-encryption"),
-      plain,
-      `hades-vault/v1/blob/${address}`,
-    );
+    const env = this.#keys
+      .aead("artifacts", "blob-encryption")
+      .encrypt(plain, `hades-vault/v1/blob/${address}`);
     ensureDir(join(this.root, address.slice(0, 2)));
     atomicWriteFile(path, Buffer.concat([BLOB_MAGIC, env]), { mode: 0o600, hooks: this.hooks });
     return address;
@@ -79,11 +77,9 @@ export class BlobStore {
     if (file.byteLength < BLOB_MAGIC.byteLength || !file.subarray(0, 4).equals(BLOB_MAGIC)) {
       throw new VaultError("INTEGRITY", "blob file has a bad header");
     }
-    const plain = aeadDecrypt(
-      this.#keys.key("artifacts", "blob-encryption"),
-      file.subarray(4),
-      `hades-vault/v1/blob/${address}`,
-    );
+    const plain = this.#keys
+      .aead("artifacts", "blob-encryption")
+      .decrypt(file.subarray(4), `hades-vault/v1/blob/${address}`);
     if (
       !constantTimeEqual(Buffer.from(address, "utf8"), Buffer.from(this.#address(plain), "utf8"))
     ) {

@@ -51,29 +51,43 @@ export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
  * counter makes sure one key never encrypts more than MAX_ENCRYPTIONS_PER_KEY messages.
  */
 export class AeadKey {
-  #key: Buffer;
+  readonly #get: () => Uint8Array;
+  readonly #owned: Buffer | undefined;
   #count = 0;
-  #limit: number;
-  constructor(key: Uint8Array, opts: { limit?: number } = {}) {
-    if (key.byteLength !== KEY_BYTES) throw new VaultError("INVALID", "AEAD key must be 32 bytes");
-    this.#key = Buffer.from(key);
+  readonly #limit: number;
+  /**
+   * `key` is either raw key bytes (copied; wiped by `zeroize()`), or a provider called on every
+   * use. A provider lets a `KeyRing` own the only copy of the key, so locking the ring makes
+   * this object fail closed instead of holding a stale copy.
+   */
+  constructor(key: Uint8Array | (() => Uint8Array), opts: { limit?: number } = {}) {
+    if (typeof key === "function") {
+      this.#get = key;
+    } else {
+      if (key.byteLength !== KEY_BYTES) {
+        throw new VaultError("INVALID", "AEAD key must be 32 bytes");
+      }
+      this.#owned = Buffer.from(key);
+      this.#get = () => this.#owned!;
+    }
     this.#limit = opts.limit ?? MAX_ENCRYPTIONS_PER_KEY;
   }
   get encryptions(): number {
     return this.#count;
   }
   encrypt(plaintext: Uint8Array, aad: string | Uint8Array): Buffer {
+    const key = this.#get();
     if (this.#count >= this.#limit) {
       throw new VaultError("LIMIT", "encryption budget for this key is exhausted; rotate the key");
     }
     this.#count++;
-    return aeadEncryptWithNonce(this.#key, randomBytes(NONCE_BYTES), plaintext, aad);
+    return aeadEncryptWithNonce(key, randomBytes(NONCE_BYTES), plaintext, aad);
   }
   decrypt(envelope: Uint8Array, aad: string | Uint8Array): Buffer {
-    return aeadDecrypt(this.#key, envelope, aad);
+    return aeadDecrypt(this.#get(), envelope, aad);
   }
   zeroize(): void {
-    this.#key.fill(0);
+    this.#owned?.fill(0);
   }
 }
 

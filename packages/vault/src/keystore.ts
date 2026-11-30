@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { canonicalJson, Domain } from "@hades/schemas";
 import { z } from "zod";
 import {
+  AeadKey,
   KEY_BYTES,
   aeadDecrypt,
   aeadEncrypt,
@@ -270,6 +271,7 @@ export class KeyRing {
   #master: Buffer | undefined;
   readonly #vaultId: string;
   readonly #cache = new Map<string, Buffer>();
+  readonly #aeads = new Map<string, AeadKey>();
   constructor(master: Uint8Array, vaultId: string) {
     this.#master = Buffer.from(master);
     this.#vaultId = vaultId;
@@ -314,9 +316,24 @@ export class KeyRing {
     this.#cache.set(label, k);
     return k;
   }
+  /**
+   * An AEAD key (with its encryption counter) for a domain or sub-purpose. It reads the key
+   * from this ring on every use, so after `zeroize()` it throws `LOCKED` rather than working
+   * from a stale copy.
+   */
+  aead(domain: Domain, sub?: string): AeadKey {
+    const label = sub === undefined ? domain : `${domain}/${sub}`;
+    let a = this.#aeads.get(label);
+    if (!a) {
+      a = new AeadKey(() => this.key(domain, sub));
+      this.#aeads.set(label, a);
+    }
+    return a;
+  }
   zeroize(): void {
     for (const k of this.#cache.values()) zeroize(k);
     this.#cache.clear();
+    this.#aeads.clear();
     zeroize(this.#master);
     this.#master = undefined;
   }
