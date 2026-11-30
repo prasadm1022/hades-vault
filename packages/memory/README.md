@@ -6,11 +6,11 @@ Status: pre-release, no external security review. Do not describe this package a
 
 ## What works
 
-| Part                | What it does                                                                                                                                                                  |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Part                | What it does                                                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WorkingMemory`     | Per-run items inside a token budget. Past the budget the oldest unpinned items fold into a summary; the originals go to an `archive` callback and can be read back with `expand`. |
 | `EpisodicMemory`    | One record per run, private to the employee (or shared), found by text or vector. `EpisodeRecorder` is a runtime `RunEventSink` that writes an episode for every run that ends.   |
-| `KnowledgeGraph`    | Documents (facts, episodes, notes), entities and relations over one SQLite file. `searchText` (FTS5, BM25), `searchVector` (cosine), `search` (both, fused by reciprocal rank).    |
+| `KnowledgeGraph`    | Documents (facts, episodes, notes), entities and relations over one SQLite file. `searchText` (FTS5, BM25), `searchVector` (cosine), `search` (both, fused by reciprocal rank).   |
 | `EmbeddingProvider` | The interface a real embedding model plugs into. `HashingEmbedder` is the deterministic default; `bruteForceTopK` is the fallback search over stored vectors.                     |
 | `toRuntimeMemory`   | Adapts the graph to the runtime's `memory.read` and `memory.write` tools (matched by shape; checked against `MemoryStore` from `@hades/runtime` at compile time).                 |
 
