@@ -27,6 +27,36 @@ export class RunCounters {
     return (await this.store.get<number>(this.key(runId, name))) ?? 0;
   }
 
+  /** Check without incrementing; same semantics as `take`. */
+  async peek(
+    runId: string,
+    alternatives: CounterLimit[],
+    all: CounterLimit[] = [],
+  ): Promise<TakeResult> {
+    return this.lock.run(() => this.check(runId, alternatives, all));
+  }
+
+  private async check(
+    runId: string,
+    alternatives: CounterLimit[],
+    all: CounterLimit[],
+  ): Promise<TakeResult> {
+    for (const l of all) {
+      if (l.max !== undefined && (await this.count(runId, l.name)) >= l.max) {
+        return { ok: false, name: l.name, max: l.max };
+      }
+    }
+    if (alternatives.length > 0) {
+      let blocked: CounterLimit | undefined;
+      for (const l of alternatives) {
+        if (l.max === undefined || (await this.count(runId, l.name)) < l.max) return { ok: true };
+        blocked ??= l;
+      }
+      if (blocked) return { ok: false, name: blocked.name, max: blocked.max as number };
+    }
+    return { ok: true };
+  }
+
   /**
    * Union semantics: the call may proceed when at least one alternative is below its cap (an
    * alternative with no cap never blocks). Every counter is then incremented. `all` counters
@@ -38,23 +68,8 @@ export class RunCounters {
     all: CounterLimit[] = [],
   ): Promise<TakeResult> {
     return this.lock.run(async () => {
-      for (const l of all) {
-        if (l.max !== undefined && (await this.count(runId, l.name)) >= l.max) {
-          return { ok: false, name: l.name, max: l.max };
-        }
-      }
-      if (alternatives.length > 0) {
-        let blocked: CounterLimit | undefined;
-        let room = false;
-        for (const l of alternatives) {
-          if (l.max === undefined || (await this.count(runId, l.name)) < l.max) {
-            room = true;
-            break;
-          }
-          blocked ??= l;
-        }
-        if (!room && blocked) return { ok: false, name: blocked.name, max: blocked.max as number };
-      }
+      const r = await this.check(runId, alternatives, all);
+      if (!r.ok) return r;
       for (const l of [...alternatives, ...all]) {
         const k = this.key(runId, l.name);
         await this.store.put(k, ((await this.store.get<number>(k)) ?? 0) + 1);

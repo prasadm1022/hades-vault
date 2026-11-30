@@ -41,8 +41,8 @@ export function renderFact(v: unknown): string {
     s = "[unrenderable]";
   }
   // Strip control and bidi-override characters so a value cannot spoof the card layout.
-  // eslint-disable-next-line no-control-regex
-  s = s.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, " ");
+  // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+  s = s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ");
   return s.length > MAX_FACT ? `${s.slice(0, MAX_FACT)}... (${s.length} chars)` : s;
 }
 
@@ -124,7 +124,8 @@ export class ToolCatalog {
     }
     const facts: Record<string, string> = { tool: call.tool, class: actionClass };
     const keys = Object.keys(call.args).sort();
-    for (const k of keys.slice(0, MAX_FACTS)) facts[`arg.${renderFact(k).slice(0, 64)}`] = renderFact(call.args[k]);
+    for (const k of keys.slice(0, MAX_FACTS))
+      facts[`arg.${renderFact(k).slice(0, 64)}`] = renderFact(call.args[k]);
     if (keys.length > MAX_FACTS) facts["arg.more"] = `${keys.length - MAX_FACTS} more arguments`;
     return { title, summary, facts, actionClass };
   }
@@ -132,8 +133,34 @@ export class ToolCatalog {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-const GIT_READ = new Set(["status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "branch-list"]);
-const GIT_LOCAL = new Set(["add", "commit", "branch", "checkout", "switch", "restore", "stash", "merge", "rebase", "tag", "init", "reset", "mv", "rm", "fetch", "clone"]);
+const GIT_READ = new Set([
+  "status",
+  "log",
+  "diff",
+  "show",
+  "blame",
+  "rev-parse",
+  "ls-files",
+  "branch-list",
+]);
+const GIT_LOCAL = new Set([
+  "add",
+  "commit",
+  "branch",
+  "checkout",
+  "switch",
+  "restore",
+  "stash",
+  "merge",
+  "rebase",
+  "tag",
+  "init",
+  "reset",
+  "mv",
+  "rm",
+  "fetch",
+  "clone",
+]);
 const GIT_EXTERNAL = new Set(["push"]);
 
 /** Classify `git` by subcommand. Anything not listed is irreversible. */

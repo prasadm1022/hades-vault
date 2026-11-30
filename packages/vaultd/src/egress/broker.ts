@@ -91,10 +91,10 @@ const FORBIDDEN_HEADERS = new Set([
   "forwarded",
 ]);
 const HEADER_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+// eslint-disable-next-line no-control-regex -- rejecting control characters (header injection)
 const BAD_HEADER_VALUE = /[\u0000-\u0008\u000a-\u001f\u007f]/;
 const MAX_URL = 8192;
 
-const hostOf = (u: URL): string => u.hostname.replace(/^\[|\]$/g, "");
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 
 export class EgressBroker implements EgressPort {
@@ -161,7 +161,7 @@ export class EgressBroker implements EgressPort {
   /** Policy has already allowed the call; this enforces hosts, addresses, credentials, limits. */
   async execute(
     input: unknown,
-    ctx: { claims: CapabilityClaims; constraints: Grant["constraints"] },
+    ctx: { claims: CapabilityClaims; constraints: Grant["constraints"]; receiptId?: string },
   ): Promise<EgressResponse> {
     const { claims } = ctx;
     const secrets: string[] = [];
@@ -186,8 +186,10 @@ export class EgressBroker implements EgressPort {
     } catch {
       throw new EgressError("invalid url");
     }
-    if (u.protocol !== "https:" && u.protocol !== "http:") throw new EgressError("scheme not allowed");
-    if (u.username !== "" || u.password !== "") throw new EgressError("credentials in url are not allowed");
+    if (u.protocol !== "https:" && u.protocol !== "http:")
+      throw new EgressError("scheme not allowed");
+    if (u.username !== "" || u.password !== "")
+      throw new EgressError("credentials in url are not allowed");
     if (u.hostname === "") throw new EgressError("invalid url");
     const port = u.port === "" ? (u.protocol === "https:" ? 443 : 80) : Number(u.port);
     if (!this.ports.has(port)) throw new EgressError("port not allowed");
@@ -218,7 +220,7 @@ export class EgressBroker implements EgressPort {
 
   private async run(
     input: unknown,
-    ctx: { claims: CapabilityClaims; constraints: Grant["constraints"] },
+    ctx: { claims: CapabilityClaims; constraints: Grant["constraints"]; receiptId?: string },
     secrets: string[],
   ): Promise<EgressResponse> {
     const { claims } = ctx;
@@ -230,7 +232,10 @@ export class EgressBroker implements EgressPort {
     if (req.body !== undefined && Buffer.byteLength(req.body) > this.maxRequest) {
       throw new EgressError("request body too large");
     }
-    const callerHeaders = this.callerHeaders(req.headers, req.auth?.scheme === "header" ? req.auth.header : undefined);
+    const callerHeaders = this.callerHeaders(
+      req.headers,
+      req.auth?.scheme === "header" ? req.auth.header : undefined,
+    );
 
     let current = this.checkUrl(req.url);
     const origin = { protocol: current.protocol, host: current.host };
@@ -249,7 +254,8 @@ export class EgressBroker implements EgressPort {
         throw new EgressError("credential unavailable");
       }
       if (this.o.secrets.bindings) {
-        if (!bound || bound.length === 0) throw new EgressError("credential is not bound to any host");
+        if (!bound || bound.length === 0)
+          throw new EgressError("credential is not bound to any host");
         // The credential may go only where both the grant and the secret's binding agree.
         let both: string[];
         try {
@@ -311,12 +317,18 @@ export class EgressBroker implements EgressPort {
           break;
         } catch (e) {
           lastErr = e;
-          if (e instanceof EgressError && (e.message === "response too large" || e.message === "request timed out")) throw e;
+          if (
+            e instanceof EgressError &&
+            (e.message === "response too large" || e.message === "request timed out")
+          )
+            throw e;
         }
       }
       if (!res) {
         // Raw transport errors may echo request details; only fixed messages leave here.
-        throw lastErr instanceof EgressError ? new EgressError(lastErr.message) : new EgressError("connection failed");
+        throw lastErr instanceof EgressError
+          ? new EgressError(lastErr.message)
+          : new EgressError("connection failed");
       }
 
       const loc = res.headers["location"];
@@ -330,7 +342,10 @@ export class EgressBroker implements EgressPort {
         }
         const sameOrigin = next.protocol === origin.protocol && next.host === origin.host;
         if (!sameOrigin) credential = undefined;
-        if (res.status === 303 || ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")) {
+        if (
+          res.status === 303 ||
+          ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")
+        ) {
           method = method === "HEAD" ? "HEAD" : "GET";
           body = undefined;
         } else if (body !== undefined && !sameOrigin) {
@@ -360,28 +375,37 @@ export class EgressBroker implements EgressPort {
         data: {
           host: safeHost(host),
           hosts: visited.map(safeHost),
-          method,
+          method: req.method,
           status: res.status,
+          ...(ctx.receiptId ? { receiptId: ctx.receiptId } : {}),
           bytes: res.body.length,
           hops,
           urlHash: sha(req.url),
-          ...(req.auth ? { credential: req.auth.handle, credentialSent: credential !== undefined } : {}),
+          ...(req.auth
+            ? { credential: req.auth.handle, credentialSent: credential !== undefined }
+            : {}),
         },
       });
       return out;
     }
   }
 
-  private callerHeaders(h: Record<string, string>, authHeader: string | undefined): Record<string, string> {
+  private callerHeaders(
+    h: Record<string, string>,
+    authHeader: string | undefined,
+  ): Record<string, string> {
     const out: Record<string, string> = {};
     const auth = authHeader?.toLowerCase();
     let n = 0;
     for (const [k, v] of Object.entries(h)) {
       const name = k.toLowerCase();
       if (!HEADER_NAME.test(name) || FORBIDDEN_HEADERS.has(name) || name === auth) {
-        throw new EgressError(`header not allowed: ${HEADER_NAME.test(name) ? name : "invalid name"}`);
+        throw new EgressError(
+          `header not allowed: ${HEADER_NAME.test(name) ? name : "invalid name"}`,
+        );
       }
-      if (typeof v !== "string" || v.length > 4096 || BAD_HEADER_VALUE.test(v)) throw new EgressError("invalid header value");
+      if (typeof v !== "string" || v.length > 4096 || BAD_HEADER_VALUE.test(v))
+        throw new EgressError("invalid header value");
       if (++n > 50) throw new EgressError("too many headers");
       out[name] = v;
     }
@@ -403,7 +427,8 @@ export class EgressBroker implements EgressPort {
         return { authorization: `Bearer ${value}` };
       case "header": {
         const name = (auth.header ?? "").toLowerCase();
-        if (!HEADER_NAME.test(name) || FORBIDDEN_HEADERS.has(name)) throw new EgressError("invalid credential header");
+        if (!HEADER_NAME.test(name) || FORBIDDEN_HEADERS.has(name))
+          throw new EgressError("invalid credential header");
         return { [name]: value };
       }
       case "basic": {
@@ -417,7 +442,11 @@ export class EgressBroker implements EgressPort {
 }
 
 /** Counter alternatives for the grants that match a call (union semantics, see RunCounters). */
-export function callLimits(grants: Grant[], tool: string, cls: string): Array<{ name: string; max?: number }> {
+export function callLimits(
+  grants: Grant[],
+  tool: string,
+  cls: string,
+): Array<{ name: string; max?: number }> {
   const out: Array<{ name: string; max?: number }> = [];
   for (const g of grants) {
     if (!g.classes.includes(cls as Grant["classes"][number])) continue;

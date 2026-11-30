@@ -82,7 +82,9 @@ export interface ApprovalServiceOptions {
   schedule?: (fn: () => void, ms: number) => { cancel(): void };
 }
 
-const PortCardInput = NewApprovalCard.extend({ expiresAt: NewApprovalCard.shape.expiresAt.optional() });
+const PortCardInput = NewApprovalCard.extend({
+  expiresAt: NewApprovalCard.shape.expiresAt.optional(),
+});
 
 const MAX_TITLE = 200;
 const MAX_SUMMARY = 2000;
@@ -123,24 +125,38 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       ...c,
       title: renderFact(c.title).slice(0, MAX_TITLE),
       summary: renderFact(c.summary).slice(0, MAX_SUMMARY),
-      facts: Object.fromEntries(Object.entries(c.facts).slice(0, 32).map(([k, v]) => [renderFact(k).slice(0, 64), renderFact(v)])),
+      facts: Object.fromEntries(
+        Object.entries(c.facts)
+          .slice(0, 32)
+          .map(([k, v]) => [renderFact(k).slice(0, 64), renderFact(v)]),
+      ),
       requires: {
         // Requirements can only be strengthened here, never weakened.
         stepUp: c.requires.stepUp || reserved || c.kind === "credential",
-        secondApprover: c.requires.secondApprover || (c.actionClass !== undefined && this.needsSecond(c.actionClass)),
+        secondApprover:
+          c.requires.secondApprover ||
+          (c.actionClass !== undefined && this.needsSecond(c.actionClass)),
       },
     });
   }
 
   /** Gateway-side: a card for an exact tool call, restated from the catalog. */
-  async requestForCall(call: Pick<ToolCall, "tool" | "args">, claims: CapabilityClaims): Promise<ApprovalCard> {
+  async requestForCall(
+    call: Pick<ToolCall, "tool" | "args">,
+    claims: CapabilityClaims,
+  ): Promise<ApprovalCard> {
     const d = this.opts.catalog.describe(call);
     return this.create({
       kind: "reserved-action",
       actionClass: d.actionClass,
       title: d.title.slice(0, MAX_TITLE),
       summary: d.summary.slice(0, MAX_SUMMARY),
-      facts: { ...d.facts, run: claims.sub, employee: claims.employeeId, ...(claims.ticketId ? { ticket: claims.ticketId } : {}) },
+      facts: {
+        ...d.facts,
+        run: claims.sub,
+        employee: claims.employeeId,
+        ...(claims.ticketId ? { ticket: claims.ticketId } : {}),
+      },
       tool: call.tool,
       argsHash: hashArgs(call.tool, call.args),
       requestedBy: claims.sub,
@@ -153,7 +169,9 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     return (this.opts.secondApproverFor ?? []).includes(cls);
   }
 
-  private async create(c: Omit<ApprovalCard, "id" | "status" | "createdAt" | "expiresAt"> & { expiresAt?: string }): Promise<ApprovalCard> {
+  private async create(
+    c: Omit<ApprovalCard, "id" | "status" | "createdAt" | "expiresAt"> & { expiresAt?: string },
+  ): Promise<ApprovalCard> {
     const now = this.now();
     const maxExp = now.getTime() + this.maxTtl;
     let exp = c.expiresAt !== undefined ? Date.parse(c.expiresAt) : now.getTime() + this.defaultTtl;
@@ -171,7 +189,15 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       actor: "vaultd",
       action: "approval.requested",
       subject: card.id,
-      data: { cardId: card.id, kind: card.kind, class: card.actionClass, tool: card.tool, argsHash: card.argsHash, requestedBy: card.requestedBy, requires: card.requires },
+      data: {
+        cardId: card.id,
+        kind: card.kind,
+        class: card.actionClass,
+        tool: card.tool,
+        argsHash: card.argsHash,
+        requestedBy: card.requestedBy,
+        requires: card.requires,
+      },
     });
     return card;
   }
@@ -195,7 +221,12 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     if (live && Date.parse(r.card.expiresAt) <= this.now().getTime()) {
       const card: ApprovalCard = { ...r.card, status: "expired" };
       await this.opts.store.put(`cards/${id}`, { ...r, card });
-      await this.opts.audit.append({ actor: "vaultd", action: "approval.expired", subject: id, data: { cardId: id, was: r.card.status } });
+      await this.opts.audit.append({
+        actor: "vaultd",
+        action: "approval.expired",
+        subject: id,
+        data: { cardId: id, was: r.card.status },
+      });
       this.notify(card);
       return { ...r, card };
     }
@@ -214,13 +245,17 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
         const r = await this.loadFresh(key.slice("cards/".length));
         if (r && (!filter?.status || r.card.status === filter.status)) out.push(r.card);
       }
-      return out.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
+      return out.sort((a, b) =>
+        a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1,
+      );
     });
   }
 
   /** Expire every card whose time is up and wake its waiters. */
   async sweep(): Promise<number> {
-    const before = (await this.opts.store.list<CardRecord>("cards/")).filter((r) => r.value.card?.status === "pending").length;
+    const before = (await this.opts.store.list<CardRecord>("cards/")).filter(
+      (r) => r.value.card?.status === "pending",
+    ).length;
     const after = (await this.list({ status: "pending" })).length;
     return before - after;
   }
@@ -234,7 +269,10 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       const set = this.waiters.get(id) ?? new Set();
       this.waiters.set(id, set);
       const schedule = this.opts.schedule ?? defaultSchedule;
-      const timer = schedule(() => void this.get(id), Date.parse(card.expiresAt) - this.now().getTime() + 1);
+      const timer = schedule(
+        () => void this.get(id),
+        Date.parse(card.expiresAt) - this.now().getTime() + 1,
+      );
       const onAbort = (): void => {
         set.delete(done);
         timer.cancel();
@@ -261,19 +299,26 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
   async decide(cardId: string, input: DecideInput): Promise<ApprovalCard> {
     const by = typeof input?.by === "string" ? input.by.trim() : "";
     if (!by || by.length > 128) throw new ApprovalError("decider is required");
-    if (input.decision !== "approve" && input.decision !== "deny") throw new ApprovalError("invalid decision");
+    if (input.decision !== "approve" && input.decision !== "deny")
+      throw new ApprovalError("invalid decision");
     return this.lock.run(async () => {
       const r = await this.loadFresh(cardId);
       if (!r) throw new ApprovalError("unknown card");
       const { card } = r;
       if (card.status !== "pending") throw new ApprovalError(`card is ${card.status}`);
-      if (by === card.requestedBy) throw new ApprovalError("the requester cannot decide its own card");
+      if (by === card.requestedBy)
+        throw new ApprovalError("the requester cannot decide its own card");
       const now = this.now().toISOString();
 
       if (input.decision === "deny") {
         const next: ApprovalCard = { ...card, status: "denied", decidedBy: by, decidedAt: now };
         await this.save(r, next);
-        await this.opts.audit.append({ actor: by, action: "approval.denied", subject: card.id, data: { cardId: card.id } });
+        await this.opts.audit.append({
+          actor: by,
+          action: "approval.denied",
+          subject: card.id,
+          data: { cardId: card.id },
+        });
         this.notify(next);
         return next;
       }
@@ -282,7 +327,12 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       if (card.requires.stepUp) {
         const v = await this.opts.presence.verify(by, input.stepUp);
         if (!v.ok) {
-          await this.opts.audit.append({ actor: by, action: "approval.refused", subject: card.id, data: { cardId: card.id, reason: `step-up ${v.reason}` } });
+          await this.opts.audit.append({
+            actor: by,
+            action: "approval.refused",
+            subject: card.id,
+            data: { cardId: card.id, reason: `step-up ${v.reason}` },
+          });
           throw new StepUpError(`step-up failed: ${v.reason}`);
         }
       }
@@ -290,12 +340,27 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       const needed = card.requires.secondApprover ? 2 : 1;
       if (approvals.length < needed) {
         await this.opts.store.put(`cards/${card.id}`, { card, approvals } satisfies CardRecord);
-        await this.opts.audit.append({ actor: by, action: "approval.partial", subject: card.id, data: { cardId: card.id, approvals: approvals.length, needed } });
+        await this.opts.audit.append({
+          actor: by,
+          action: "approval.partial",
+          subject: card.id,
+          data: { cardId: card.id, approvals: approvals.length, needed },
+        });
         return card;
       }
-      const next: ApprovalCard = { ...card, status: "approved", decidedBy: approvals.join(","), decidedAt: now };
+      const next: ApprovalCard = {
+        ...card,
+        status: "approved",
+        decidedBy: approvals.join(","),
+        decidedAt: now,
+      };
       await this.opts.store.put(`cards/${card.id}`, { card: next, approvals } satisfies CardRecord);
-      await this.opts.audit.append({ actor: by, action: "approval.approved", subject: card.id, data: { cardId: card.id, approvers: approvals, stepUp: card.requires.stepUp } });
+      await this.opts.audit.append({
+        actor: by,
+        action: "approval.approved",
+        subject: card.id,
+        data: { cardId: card.id, approvers: approvals, stepUp: card.requires.stepUp },
+      });
       this.notify(next);
       return next;
     });
@@ -321,13 +386,19 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     return this.lock.run(async () => {
       const r = await this.loadFresh(cardId);
       const fail = async (reason: string): Promise<never> => {
-        await this.opts.audit.append({ actor: "vaultd", action: "approval.redeem-refused", subject: String(cardId).slice(0, 128), data: { cardId: String(cardId).slice(0, 128), reason } });
+        await this.opts.audit.append({
+          actor: "vaultd",
+          action: "approval.redeem-refused",
+          subject: String(cardId).slice(0, 128),
+          data: { cardId: String(cardId).slice(0, 128), reason },
+        });
         throw new ApprovalError(reason);
       };
       if (!r) return fail("unknown card");
       const { card } = r;
       if (card.status !== "approved") return fail(`card is ${card.status}`);
-      if (!card.tool || !card.argsHash || !card.actionClass) return fail("card is not bound to a tool call");
+      if (!card.tool || !card.argsHash || !card.actionClass)
+        return fail("card is not bound to a tool call");
       if (card.tool !== tool) return fail("card is for a different tool");
       let h: string;
       try {
@@ -338,17 +409,35 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       if (h !== card.argsHash) return fail("card is for different arguments");
       const next: ApprovalCard = { ...card, status: "consumed" };
       await this.save(r, next);
-      const receipt = await this.opts.receipts.mint({ tool, args, actionClass: card.actionClass, cardId: card.id });
-      await this.opts.audit.append({ actor: "vaultd", action: "approval.redeemed", subject: card.id, data: { cardId: card.id, receiptId: receipt.id } });
+      const receipt = await this.opts.receipts.mint({
+        tool,
+        args,
+        actionClass: card.actionClass,
+        cardId: card.id,
+      });
+      await this.opts.audit.append({
+        actor: "vaultd",
+        action: "approval.redeemed",
+        subject: card.id,
+        data: { cardId: card.id, receiptId: receipt.id },
+      });
       return receipt;
     });
   }
 
   /** Find a live card for the same run and exact call, so retries do not flood the inbox. */
-  async findLiveForCall(requestedBy: string, tool: string, argsHash: string): Promise<ApprovalCard | undefined> {
+  async findLiveForCall(
+    requestedBy: string,
+    tool: string,
+    argsHash: string,
+  ): Promise<ApprovalCard | undefined> {
     const cards = await this.list();
     return cards.find(
-      (c) => c.requestedBy === requestedBy && c.tool === tool && c.argsHash === argsHash && (c.status === "pending" || c.status === "approved"),
+      (c) =>
+        c.requestedBy === requestedBy &&
+        c.tool === tool &&
+        c.argsHash === argsHash &&
+        (c.status === "pending" || c.status === "approved"),
     );
   }
 
@@ -364,21 +453,33 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
   /** Daily digest of pending cards, soonest expiry first. */
   async digest(): Promise<Digest> {
     const now = this.now();
-    const pending = (await this.list({ status: "pending" })).sort((a, b) => (a.expiresAt < b.expiresAt ? -1 : 1));
-    const soon = pending.filter((c) => Date.parse(c.expiresAt) - now.getTime() <= 24 * 60 * 60_000).length;
+    const pending = (await this.list({ status: "pending" })).sort((a, b) =>
+      a.expiresAt < b.expiresAt ? -1 : 1,
+    );
+    const soon = pending.filter(
+      (c) => Date.parse(c.expiresAt) - now.getTime() <= 24 * 60 * 60_000,
+    ).length;
     const weekly = await this.weeklyCount();
     const lines = [
       `Approval digest ${now.toISOString().slice(0, 10)}: ${pending.length} pending, ${soon} expiring within 24 h.`,
       `This week: ${weekly.count} cards (target about ${weekly.target})${weekly.overTarget ? ", over target" : ""}.`,
-      ...pending.map((c) => `- [${c.kind}${c.actionClass ? `/${c.actionClass}` : ""}] ${c.title} (expires ${c.expiresAt}, ${c.id})`),
+      ...pending.map(
+        (c) =>
+          `- [${c.kind}${c.actionClass ? `/${c.actionClass}` : ""}] ${c.title} (expires ${c.expiresAt}, ${c.id})`,
+      ),
     ];
     return {
       generatedAt: now.toISOString(),
-      pending: pending.map((c) => ({ id: c.id, kind: c.kind, title: c.title, expiresAt: c.expiresAt, ...(c.actionClass ? { actionClass: c.actionClass } : {}) })),
+      pending: pending.map((c) => ({
+        id: c.id,
+        kind: c.kind,
+        title: c.title,
+        expiresAt: c.expiresAt,
+        ...(c.actionClass ? { actionClass: c.actionClass } : {}),
+      })),
       expiringWithin24h: soon,
       weekly,
       text: lines.join("\n"),
     };
   }
 }
-

@@ -6,7 +6,14 @@
  * cleared, and a fresh "clean" token cannot clear a tainted run. Clearing needs a human with a
  * step-up proof.
  */
-import { CLEAN_TAINT, mergeTaint, Taint, type AuditPort, type CapabilityClaims, type ClockPort } from "@hades/schemas";
+import {
+  CLEAN_TAINT,
+  mergeTaint,
+  Taint,
+  type AuditPort,
+  type CapabilityClaims,
+  type ClockPort,
+} from "@hades/schemas";
 import { StepUpError } from "./errors";
 import type { PresenceVerifier } from "./stepup";
 import { Mutex, type Store } from "./store";
@@ -33,7 +40,12 @@ export class TaintTracker implements TaintReader {
   private readonly lock = new Mutex();
 
   constructor(
-    private readonly deps: { store: Store; audit: AuditPort; clock: ClockPort; presence: PresenceVerifier },
+    private readonly deps: {
+      store: Store;
+      audit: AuditPort;
+      clock: ClockPort;
+      presence: PresenceVerifier;
+    },
   ) {}
 
   private async load(runId: string): Promise<TaintRecord | undefined> {
@@ -41,7 +53,8 @@ export class TaintTracker implements TaintReader {
     if (r === undefined) return undefined;
     const t = Taint.safeParse(r.taint);
     // A corrupt record fails closed as tainted.
-    if (!t.success || !Array.isArray(r.seenJti)) return { taint: { tainted: true, sources: ["vaultd:corrupt-taint-record"] }, seenJti: [] };
+    if (!t.success || !Array.isArray(r.seenJti))
+      return { taint: { tainted: true, sources: ["vaultd:corrupt-taint-record"] }, seenJti: [] };
     return { ...r, taint: t.data };
   }
 
@@ -67,7 +80,12 @@ export class TaintTracker implements TaintReader {
       const rec = (await this.load(runId)) ?? { taint: CLEAN_TAINT, seenJti: [] };
       const merged = capSources(mergeTaint(rec.taint, t));
       if (merged.tainted && !rec.taint.tainted) {
-        await this.deps.audit.append({ actor: "vaultd", action: "taint.raised", subject: runId, data: { sources: merged.sources } });
+        await this.deps.audit.append({
+          actor: "vaultd",
+          action: "taint.raised",
+          subject: runId,
+          data: { sources: merged.sources },
+        });
       }
       await this.deps.store.put(key(runId), { ...rec, taint: merged });
       return merged;
@@ -82,7 +100,12 @@ export class TaintTracker implements TaintReader {
   async clear(runId: string, by: string, stepUp: unknown): Promise<void> {
     const r = await this.deps.presence.verify(by, stepUp);
     if (!r.ok) {
-      await this.deps.audit.append({ actor: by, action: "taint.clear-refused", subject: runId, data: { reason: r.reason } });
+      await this.deps.audit.append({
+        actor: by,
+        action: "taint.clear-refused",
+        subject: runId,
+        data: { reason: r.reason },
+      });
       throw new StepUpError(`step-up failed: ${r.reason}`);
     }
     await this.lock.run(async () => {
@@ -93,12 +116,20 @@ export class TaintTracker implements TaintReader {
         clearedBy: by,
         clearedAt: this.deps.clock.now().toISOString(),
       } satisfies TaintRecord);
-      await this.deps.audit.append({ actor: by, action: "taint.cleared", subject: runId, data: { previous: rec.taint.sources } });
+      await this.deps.audit.append({
+        actor: by,
+        action: "taint.cleared",
+        subject: runId,
+        data: { previous: rec.taint.sources },
+      });
     });
   }
 }
 
 function capSources(t: Taint): Taint {
   if (t.sources.length <= MAX_SOURCES) return t;
-  return { tainted: t.tainted, sources: [...t.sources.slice(0, MAX_SOURCES - 1), "vaultd:more-sources"] };
+  return {
+    tainted: t.tainted,
+    sources: [...t.sources.slice(0, MAX_SOURCES - 1), "vaultd:more-sources"],
+  };
 }

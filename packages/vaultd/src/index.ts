@@ -1,1 +1,89 @@
-export {};
+export { MemoryStore, Mutex, type Store } from "./store";
+export * from "./errors";
+export {
+  narrow,
+  intersectGrants,
+  intersectConstraints,
+  intersectToolPatterns,
+  intersectRoots,
+  intersectHosts,
+  normaliseGrant,
+  normaliseRoot,
+  normaliseHost,
+  parseToolPattern,
+  toolMatches,
+  hostMatches,
+  hostAllowed,
+  pathAllowed,
+  rootCovers,
+  resolveGrant,
+  isValidToolName,
+  MAX_GRANTS,
+  type EffectiveGrant,
+} from "./grants";
+export {
+  ToolCatalog,
+  defaultCatalog,
+  classifyGit,
+  classifyFetch,
+  renderFact,
+  maxClass,
+  type ToolDescriptor,
+  type CallDescription,
+} from "./catalog";
+export {
+  TokenService,
+  generateSigningKey,
+  TokenRequestSchema,
+  MAX_TOKEN_BYTES,
+  type SigningKey,
+  type TokenVerifier,
+  type TokenServiceOptions,
+} from "./tokens";
+export { KillSwitch, type KillState } from "./killswitch";
+export {
+  StepUpVerifier,
+  StepUpProof,
+  hotp,
+  totp,
+  verifyTotp,
+  totpCounter,
+  constantTimeEqual,
+  type PresenceVerifier,
+  type StepUpResult,
+  type StepUpOptions,
+  type TotpOptions,
+  type TotpAlgorithm,
+} from "./stepup";
+export { ReceiptBook, type ReceiptBookOptions } from "./receipts";
+export {
+  ApprovalService,
+  DEFAULT_CARD_TTL_MS,
+  WEEKLY_CARD_TARGET,
+  type ApprovalDecider,
+  type ApprovalServiceOptions,
+  type DecideInput,
+  type Digest,
+} from "./approvals";
+export { TaintTracker, type TaintReader } from "./taint";
+export { RunCounters, type CounterLimit, type TakeResult } from "./counters";
+export { Gateway, type Executor, type ExecutorContext, type GatewayOptions } from "./gateway";
+export { receiptCoverage, type CoverageReport, type CoverageProblem } from "./coverage";
+export {
+  QuarantinedReader,
+  findFreeText,
+  type QuarantineOptions,
+  type QuarantinedResult,
+} from "./quarantine";
+export { EgressBroker, callLimits, type EgressOptions, type SecretResolver } from "./egress/broker";
+export { classifyAddress, parseIPv6, type AddressVerdict } from "./egress/ip";
+export {
+  NodeHttpTransport,
+  SystemDnsResolver,
+  type DnsResolver,
+  type HttpTransport,
+  type ResolvedAddress,
+  type TransportRequest,
+  type TransportResponse,
+} from "./egress/transport";
+export { createVaultdCore, type VaultdCore, type VaultdCoreOptions } from "./core";

@@ -34,7 +34,12 @@ export class KillSwitch {
     const s = await this.deps.store.get<KillState>(KEY);
     // A corrupt record fails closed: treated as killed.
     if (s === undefined) return { epoch: 0, killed: false };
-    if (typeof s !== "object" || s === null || !Number.isInteger(s.epoch) || typeof s.killed !== "boolean") {
+    if (
+      typeof s !== "object" ||
+      s === null ||
+      !Number.isInteger(s.epoch) ||
+      typeof s.killed !== "boolean"
+    ) {
       return { epoch: Number.MAX_SAFE_INTEGER, killed: true, reason: "corrupt kill-switch state" };
     }
     return s;

@@ -12,7 +12,13 @@ type Cidr6 = [bigint, number];
 
 const v4 = (s: string): number => {
   const p = s.split(".").map(Number);
-  return (((p[0] as number) << 24) | ((p[1] as number) << 16) | ((p[2] as number) << 8) | (p[3] as number)) >>> 0;
+  return (
+    (((p[0] as number) << 24) |
+      ((p[1] as number) << 16) |
+      ((p[2] as number) << 8) |
+      (p[3] as number)) >>>
+    0
+  );
 };
 
 const BLOCKED_V4: Array<[string, number, string]> = [
@@ -77,7 +83,8 @@ const V6: Array<[Cidr6, string]> = BLOCKED_V6.map(([a, n, why]) => [[v6(a), n], 
 const MAPPED_PREFIX = v6("::ffff:0:0");
 const MASK96 = ((1n << 96n) - 1n) << 32n;
 
-export type AddressVerdict = { ok: true; family: 4 | 6; address: string } | { ok: false; reason: string };
+export type AddressVerdict =
+  { ok: true; family: 4 | 6; address: string } | { ok: false; reason: string };
 
 /** Classify one literal IP address. Anything not a plain IPv4/IPv6 literal is refused. */
 export function classifyAddress(address: string): AddressVerdict {
@@ -86,7 +93,7 @@ export function classifyAddress(address: string): AddressVerdict {
     const n = v4(address);
     for (const [[base, bits], why] of V4) {
       const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
-      if (((n & mask) >>> 0) === ((base & mask) >>> 0)) return { ok: false, reason: why };
+      if ((n & mask) >>> 0 === (base & mask) >>> 0) return { ok: false, reason: why };
     }
     if (n === 0xffffffff) return { ok: false, reason: "broadcast" };
     return { ok: true, family: 4, address };
@@ -96,9 +103,13 @@ export function classifyAddress(address: string): AddressVerdict {
     if (n === undefined) return { ok: false, reason: "invalid address" };
     if ((n & MASK96) === MAPPED_PREFIX) {
       const inner = Number(n & 0xffffffffn);
-      const dotted = [inner >>> 24, (inner >>> 16) & 255, (inner >>> 8) & 255, inner & 255].join(".");
+      const dotted = [inner >>> 24, (inner >>> 16) & 255, (inner >>> 8) & 255, inner & 255].join(
+        ".",
+      );
       const r = classifyAddress(dotted);
-      return r.ok ? { ok: true, family: 6, address } : { ok: false, reason: `ipv4-mapped ${r.reason}` };
+      return r.ok
+        ? { ok: true, family: 6, address }
+        : { ok: false, reason: `ipv4-mapped ${r.reason}` };
     }
     for (const [[base, bits], why] of V6) {
       const shift = BigInt(128 - bits);

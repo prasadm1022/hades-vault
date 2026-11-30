@@ -36,9 +36,7 @@ const HOST_RE = new RegExp(`^${HOST_LABEL}(?:\\.${HOST_LABEL})*$`);
 export const MAX_GRANTS = 512;
 
 export type ToolPattern =
-  | { kind: "any" }
-  | { kind: "exact"; name: string }
-  | { kind: "prefix"; prefix: string };
+  { kind: "any" } | { kind: "exact"; name: string } | { kind: "prefix"; prefix: string };
 
 export function isValidToolName(name: string): boolean {
   return name.length <= 128 && EXACT_RE.test(name);
@@ -215,7 +213,9 @@ export function hostPatternCovers(outer: string, inner: string): boolean {
   const i = parseHostPattern(inner);
   if (o.kind === "exact") return i.kind === "exact" && i.host === o.host;
   const h = i.kind === "exact" ? i.host : i.suffix;
-  return i.kind === "exact" ? h.endsWith(`.${o.suffix}`) : h === o.suffix || h.endsWith(`.${o.suffix}`);
+  return i.kind === "exact"
+    ? h.endsWith(`.${o.suffix}`)
+    : h === o.suffix || h.endsWith(`.${o.suffix}`);
 }
 
 function minimiseHosts(hosts: string[]): string[] {
@@ -327,13 +327,17 @@ export function resolveGrant(
   if (hits.length === 0) return undefined;
   const constraints: Constraints = {};
   if (hits.every((g) => g.constraints.roots !== undefined)) {
-    constraints.roots = minimiseRoots(hits.flatMap((g) => (g.constraints.roots as string[]).map(normaliseRoot)));
+    constraints.roots = minimiseRoots(
+      hits.flatMap((g) => (g.constraints.roots as string[]).map(normaliseRoot)),
+    );
   }
   if (hits.every((g) => g.constraints.hosts !== undefined)) {
     constraints.hosts = normaliseHostList(hits.flatMap((g) => g.constraints.hosts as string[]));
   }
   if (hits.every((g) => g.constraints.maxCallsPerRun !== undefined)) {
-    constraints.maxCallsPerRun = Math.max(...hits.map((g) => g.constraints.maxCallsPerRun as number));
+    constraints.maxCallsPerRun = Math.max(
+      ...hits.map((g) => g.constraints.maxCallsPerRun as number),
+    );
   }
   return { tool, actionClass, constraints, matched: hits.map((g) => g.tool) };
 }

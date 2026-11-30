@@ -103,7 +103,9 @@ export class NodeHttpTransport implements HttpTransport {
             if (v === undefined || n++ >= MAX_HEADER_COUNT) continue;
             headers[k.toLowerCase()] = Array.isArray(v) ? v.join(", ") : v;
           }
-          finish(() => resolve({ status: res.statusCode ?? 0, headers, body: Buffer.concat(chunks) }));
+          finish(() =>
+            resolve({ status: res.statusCode ?? 0, headers, body: Buffer.concat(chunks) }),
+          );
         });
         res.on("error", () => finish(() => reject(new EgressError("connection error"))));
       });
@@ -112,7 +114,8 @@ export class NodeHttpTransport implements HttpTransport {
         r.destroy();
       }, req.timeoutMs);
       r.on("error", (e: NodeJS.ErrnoException) => {
-        const code = typeof e.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
+        const code =
+          typeof e.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
         finish(() => reject(new EgressError(`connection failed${code}`)));
       });
       if (req.body !== undefined) r.write(req.body);

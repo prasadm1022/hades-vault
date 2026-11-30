@@ -109,7 +109,8 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
   constructor(private readonly opts: TokenServiceOptions) {
     if (!opts.signingKey.privateKey) throw new TypeError("tokens: signing key needs a private key");
     for (const k of [opts.signingKey, ...(opts.verifyKeys ?? [])]) {
-      if (k.publicKey.asymmetricKeyType !== "ed25519") throw new TypeError("tokens: keys must be ed25519");
+      if (k.publicKey.asymmetricKeyType !== "ed25519")
+        throw new TypeError("tokens: keys must be ed25519");
       this.keys.set(k.kid, k.publicKey);
     }
     this.maxTtl = opts.maxTtlSeconds ?? 86_400;
@@ -125,7 +126,12 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
     try {
       epoch = await this.opts.killSwitch.assertLive();
     } catch (e) {
-      await this.opts.audit.append({ actor: "vaultd", action: "token.refused", subject: r.runId, data: { reason: "killed" } });
+      await this.opts.audit.append({
+        actor: "vaultd",
+        action: "token.refused",
+        subject: r.runId,
+        data: { reason: "killed" },
+      });
       throw e instanceof KillSwitchError ? e : new KillSwitchError("kill switch state unavailable");
     }
     let grants: Grant[];
@@ -147,14 +153,29 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
       exp: new Date(now.getTime() + r.ttlSeconds * 1000).toISOString(),
       kid: this.opts.signingKey.kid,
     });
-    const header: TokenHeader = { alg: "EdDSA", typ: "hv-cap", kid: this.opts.signingKey.kid, ep: epoch };
+    const header: TokenHeader = {
+      alg: "EdDSA",
+      typ: "hv-cap",
+      kid: this.opts.signingKey.kid,
+      ep: epoch,
+    };
     const signingInput = `${b64(JSON.stringify(header))}.${b64(JSON.stringify(claims))}`;
-    const sig = sign(null, Buffer.from(signingInput, "ascii"), this.opts.signingKey.privateKey as KeyObject);
+    const sig = sign(
+      null,
+      Buffer.from(signingInput, "ascii"),
+      this.opts.signingKey.privateKey as KeyObject,
+    );
     await this.opts.audit.append({
       actor: "vaultd",
       action: "token.issued",
       subject: claims.sub,
-      data: { jti: claims.jti, employeeId: claims.employeeId, grants: claims.grants.length, exp: claims.exp, tainted: claims.taint.tainted },
+      data: {
+        jti: claims.jti,
+        employeeId: claims.employeeId,
+        grants: claims.grants.length,
+        exp: claims.exp,
+        tainted: claims.taint.tainted,
+      },
     });
     return { token: `${signingInput}.${b64(sig)}`, claims };
   }
@@ -162,7 +183,12 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
   async revoke(jti: string): Promise<void> {
     if (!Id.safeParse(jti).success) throw new TokenError("invalid jti");
     await this.opts.store.put(`revoked/${jti}`, { at: this.opts.clock.now().toISOString() });
-    await this.opts.audit.append({ actor: "vaultd", action: "token.revoked", subject: jti, data: {} });
+    await this.opts.audit.append({
+      actor: "vaultd",
+      action: "token.revoked",
+      subject: jti,
+      data: {},
+    });
   }
 
   async killAll(reason: string): Promise<void> {
@@ -182,7 +208,7 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
     const key = this.keys.get(header.data.kid);
     if (!key) throw new TokenError("unknown signing key");
     const sig = unb64(s);
-    let good = false;
+    let good: boolean;
     try {
       good = sig.length === 64 && verify(null, Buffer.from(`${h}.${c}`, "ascii"), key, sig);
     } catch {
@@ -196,10 +222,12 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
     const now = this.opts.clock.now().getTime();
     const iat = Date.parse(claims.iat);
     const exp = Date.parse(claims.exp);
-    if (!Number.isFinite(iat) || !Number.isFinite(exp) || exp <= iat) throw new TokenError("invalid claims");
+    if (!Number.isFinite(iat) || !Number.isFinite(exp) || exp <= iat)
+      throw new TokenError("invalid claims");
     if (iat - this.skewMs > now) throw new TokenError("token not yet valid");
     if (now >= exp) throw new TokenError("token expired");
-    if ((await this.opts.store.get(`revoked/${claims.jti}`)) !== undefined) throw new TokenError("token revoked");
+    if ((await this.opts.store.get(`revoked/${claims.jti}`)) !== undefined)
+      throw new TokenError("token revoked");
     const kill = await this.opts.killSwitch.state();
     if (kill.killed) throw new KillSwitchError("kill switch is engaged");
     if (header.data.ep !== kill.epoch) throw new TokenError("token predates the kill switch");

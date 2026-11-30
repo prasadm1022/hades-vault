@@ -47,7 +47,12 @@ export class ReceiptBook {
     return createHmac("sha256", this.key).update(signable(r)).digest("base64url");
   }
 
-  async mint(input: { tool: string; args: unknown; actionClass: ActionClass; cardId?: string }): Promise<Receipt> {
+  async mint(input: {
+    tool: string;
+    args: unknown;
+    actionClass: ActionClass;
+    cardId?: string;
+  }): Promise<Receipt> {
     const now = this.opts.clock.now();
     const unsigned: Receipt = {
       id: this.opts.ids.next("rcpt"),
@@ -65,7 +70,13 @@ export class ReceiptBook {
       actor: "vaultd",
       action: "receipt.minted",
       subject: receipt.id,
-      data: { receiptId: receipt.id, cardId: receipt.cardId, tool: receipt.tool, argsHash: receipt.argsHash, class: receipt.actionClass },
+      data: {
+        receiptId: receipt.id,
+        cardId: receipt.cardId,
+        tool: receipt.tool,
+        argsHash: receipt.argsHash,
+        class: receipt.actionClass,
+      },
     });
     return receipt;
   }
@@ -89,23 +100,36 @@ export class ReceiptBook {
       const s = stored as Receipt;
       if (s.usedAt !== undefined) await this.refuse(r.id, "receipt already used");
       if (s.signature !== r.signature) await this.refuse(r.id, "receipt does not match the record");
-      if (Date.parse(s.expiresAt) <= this.opts.clock.now().getTime()) await this.refuse(r.id, "receipt expired");
+      if (Date.parse(s.expiresAt) <= this.opts.clock.now().getTime())
+        await this.refuse(r.id, "receipt expired");
       if (s.tool !== tool) await this.refuse(r.id, "receipt is for a different tool");
-      if (s.argsHash !== hashArgs(tool, args)) await this.refuse(r.id, "receipt is for different arguments");
+      if (s.argsHash !== hashArgs(tool, args))
+        await this.refuse(r.id, "receipt is for different arguments");
       const used: Receipt = { ...s, usedAt: this.opts.clock.now().toISOString() };
       await this.opts.store.put(`receipts/${r.id}`, used);
       await this.opts.audit.append({
         actor: "vaultd",
         action: "receipt.consumed",
         subject: r.id,
-        data: { receiptId: r.id, cardId: s.cardId, tool: s.tool, argsHash: s.argsHash, class: s.actionClass },
+        data: {
+          receiptId: r.id,
+          cardId: s.cardId,
+          tool: s.tool,
+          argsHash: s.argsHash,
+          class: s.actionClass,
+        },
       });
       return used;
     });
   }
 
   private async refuse(id: string, reason: string): Promise<never> {
-    await this.opts.audit.append({ actor: "vaultd", action: "receipt.refused", subject: id, data: { receiptId: id, reason } });
+    await this.opts.audit.append({
+      actor: "vaultd",
+      action: "receipt.refused",
+      subject: id,
+      data: { receiptId: id, reason },
+    });
     throw new ReceiptError(reason);
   }
 }

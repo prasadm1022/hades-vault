@@ -26,7 +26,12 @@ export interface TotpOptions {
 }
 
 /** HOTP (RFC 4226) value for one counter. */
-export function hotp(secret: Uint8Array, counter: bigint, algorithm: TotpAlgorithm = "sha1", digits = 6): string {
+export function hotp(
+  secret: Uint8Array,
+  counter: bigint,
+  algorithm: TotpAlgorithm = "sha1",
+  digits = 6,
+): string {
   const msg = Buffer.alloc(8);
   msg.writeBigUInt64BE(counter);
   const mac = createHmac(algorithm, secret).update(msg).digest();
@@ -44,7 +49,12 @@ export const totpCounter = (unixSeconds: number, stepSeconds = 30, t0 = 0): bigi
 
 /** TOTP (RFC 6238) code at a given time. */
 export function totp(secret: Uint8Array, unixSeconds: number, opts: TotpOptions = {}): string {
-  return hotp(secret, totpCounter(unixSeconds, opts.stepSeconds, opts.t0), opts.algorithm, opts.digits);
+  return hotp(
+    secret,
+    totpCounter(unixSeconds, opts.stepSeconds, opts.t0),
+    opts.algorithm,
+    opts.digits,
+  );
 }
 
 /** Constant-time comparison of two short codes; length mismatch is folded into the result. */
@@ -81,7 +91,8 @@ export function verifyTotp(
   return matched;
 }
 
-export type StepUpResult = { ok: true } | { ok: false; reason: "invalid" | "locked" | "rate-limited" | "unavailable" };
+export type StepUpResult =
+  { ok: true } | { ok: false; reason: "invalid" | "locked" | "rate-limited" | "unavailable" };
 
 export interface PresenceVerifier {
   verify(subject: string, proof: unknown): Promise<StepUpResult>;
@@ -171,7 +182,12 @@ export class StepUpVerifier implements PresenceVerifier {
     return { ok: false, reason: "invalid" };
   }
 
-  private async check(subject: string, proof: StepUpProof, s: SubjectState, now: number): Promise<boolean> {
+  private async check(
+    subject: string,
+    proof: StepUpProof,
+    s: SubjectState,
+    now: number,
+  ): Promise<boolean> {
     if (proof.method === "passphrase") {
       if (!this.opts.verifyPassphrase) return false;
       return (await this.opts.verifyPassphrase(subject, proof.passphrase)) === true;
