@@ -42,3 +42,4 @@ export {
   type LessonSource,
 } from "./lessons";
 export { RunReviewer, heuristicDrafts, type PriceFn, type ReviewerDeps } from "./reviewer";
+export { Distiller, candidateFiles, type DistillResult, type DistillerDeps } from "./distiller";
