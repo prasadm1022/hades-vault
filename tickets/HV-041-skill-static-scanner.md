@@ -4,7 +4,7 @@ title: Skill static scanner
 phase: P1
 epic: skills
 area: packages/skills
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-040
@@ -25,3 +25,7 @@ Static analysis of skills before install: exfiltration, remote execution, obfusc
 - [ ] Benign skills pass
 - [ ] Severity policy decides block, warn or allow
 - [ ] Findings use the shared `ScanFinding` schema
+
+## Progress
+
+- 2026-11-29 in-progress

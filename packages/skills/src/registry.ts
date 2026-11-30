@@ -1,0 +1,493 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import {
+  IsoTimestamp,
+  SemVer,
+  Sha256Hex,
+  SkillLevel,
+  type ScanFinding,
+  type SkillManifest,
+} from "@hades/schemas";
+import semver from "semver";
+import { z } from "zod";
+import { parseSkillMd, type CodecMode } from "./codec";
+import { SkillError } from "./errors";
+import {
+  DEFAULT_LIMITS,
+  decodeUtf8,
+  loadSkillFromFiles,
+  readSkillFiles,
+  SIGNATURE_FILE,
+  SKILL_FILE,
+  type LoadedSkill,
+  type SkillFile,
+  type SkillLimits,
+} from "./files";
+import { frontMatterLineCount, ScanPolicy, scanSkill, type ScanVerdict } from "./scanner";
+import {
+  Keyring,
+  parseSignatureFile,
+  RevocationList,
+  serializeSignature,
+  SIGNATURE_REQUIRED_LEVELS,
+  verifySkill,
+  type SkillSignature,
+} from "./signing";
+
+export const LEVEL_ORDER: readonly SkillLevel[] = SkillLevel.options;
+export const levelRank = (l: SkillLevel): number => LEVEL_ORDER.indexOf(l);
+
+const VersionRecord = z.strictObject({
+  contentHash: Sha256Hex,
+  installedAt: IsoTimestamp,
+  scan: z.enum(["allow", "warn", "block"]),
+  /** Key id that signed it, when a signature verified. */
+  signedBy: z.string().optional(),
+});
+const NameState = z.strictObject({
+  active: SemVer,
+  pinned: z.boolean(),
+  versions: z.record(z.string(), VersionRecord),
+});
+type NameState = z.infer<typeof NameState>;
+
+export interface InstalledSkill extends LoadedSkill {
+  level: SkillLevel;
+  signature?: SkillSignature;
+}
+
+export interface InstallResult {
+  name: string;
+  version: string;
+  level: SkillLevel;
+  contentHash: string;
+  verdict: ScanVerdict;
+  signedBy?: string;
+  /** True when the exact same content was already installed and nothing changed. */
+  unchanged: boolean;
+  warnings: string[];
+}
+
+export interface RegistryEntry {
+  name: string;
+  level: SkillLevel;
+  active: string;
+  pinned: boolean;
+  versions: string[];
+}
+
+/** What the loader needs to describe a skill without loading its body. */
+export interface SkillSummary {
+  name: string;
+  description: string;
+  level: SkillLevel;
+  version: string;
+  contentHash: string;
+  taskTypes: string[];
+  requires: SkillManifest["requires"];
+}
+
+export interface RegistryOptions {
+  root: string;
+  keyring: Keyring;
+  policy?: ScanPolicy;
+  revocations?: RevocationList;
+  limits?: SkillLimits;
+  now?: () => Date;
+  /** Test seam: runs after files are staged and before they are committed. */
+  beforeCommit?: () => Promise<void> | void;
+}
+
+/**
+ * Directory-based skill registry: `<root>/<level>/<name>/<version>/…` plus a `state.json` per
+ * name and level. Every install validates, scans and (team and above) verifies the signature
+ * before anything lands; files are written from the bytes already read and checked, never
+ * re-copied from the source, so a source that changes mid-install cannot slip content past the
+ * checks. Writes are staged under `<root>/.staging` and committed with a rename.
+ *
+ * Not handled: concurrent writers from several processes (one registry writer at a time).
+ */
+export class SkillRegistry {
+  private readonly policy: ScanPolicy;
+  private revocations: RevocationList;
+  private readonly limits: SkillLimits;
+  private readonly now: () => Date;
+
+  constructor(private readonly opts: RegistryOptions) {
+    this.policy = opts.policy ?? new ScanPolicy();
+    this.revocations = opts.revocations ?? RevocationList.empty();
+    this.limits = opts.limits ?? DEFAULT_LIMITS;
+    this.now = opts.now ?? (() => new Date());
+  }
+
+  /** Replace the revocation list. Must be verified, and not older than the current one. */
+  setRevocations(signed: unknown): void {
+    this.revocations = RevocationList.verify(signed, this.opts.keyring, {
+      minSequence: this.revocations.sequence,
+    });
+  }
+
+  private nameDir(level: SkillLevel, name: string): string {
+    return join(this.opts.root, level, name);
+  }
+
+  private async readState(level: SkillLevel, name: string): Promise<NameState | undefined> {
+    const text = await readFile(join(this.nameDir(level, name), "state.json"), "utf8").catch(
+      () => undefined,
+    );
+    if (text === undefined) return undefined;
+    try {
+      return NameState.parse(JSON.parse(text));
+    } catch {
+      throw new SkillError("tampered-at-rest", `state for ${level}/${name} is corrupt`);
+    }
+  }
+
+  private async writeState(level: SkillLevel, name: string, state: NameState): Promise<void> {
+    const dir = this.nameDir(level, name);
+    await mkdir(dir, { recursive: true });
+    const tmp = join(dir, `.state.${randomBytes(6).toString("hex")}.tmp`);
+    await writeFile(tmp, JSON.stringify(NameState.parse(state), null, 2) + "\n", { flag: "wx" });
+    await rename(tmp, join(dir, "state.json"));
+  }
+
+  /** Install a skill directory at a level. Refuses on any failed check. */
+  async install(
+    srcDir: string,
+    level: SkillLevel,
+    opts: { mode?: CodecMode } = {},
+  ): Promise<InstallResult> {
+    const files = await readSkillFiles(srcDir, this.limits);
+    return this.installFiles(files, SkillLevel.parse(level), opts);
+  }
+
+  private async installFiles(
+    files: SkillFile[],
+    level: SkillLevel,
+    opts: { mode?: CodecMode },
+  ): Promise<InstallResult> {
+    // Imported skills may carry extra Agent Skills keys; only quarantine tolerates them.
+    const mode = opts.mode ?? (level === "quarantine" ? "lenient" : "strict");
+    if (mode === "lenient" && level !== "quarantine" && level !== "personal") {
+      throw new SkillError("invalid-manifest", "team level and above require strict manifests");
+    }
+    const skill = loadSkillFromFiles(files, { mode });
+    const { name, version } = skill.manifest;
+
+    // 1. Scan, decided by the target level's policy.
+    const findings = scanSkill({
+      manifest: skill.manifest,
+      files: skill.files,
+      frontMatterLines: frontMatterLineCount(skill.bodyStartLine),
+    });
+    const verdict = this.policy.decide(findings, level);
+    if (verdict.decision === "block") {
+      throw new SkillError(
+        "scan-blocked",
+        `${name}@${version} blocked at ${level} by ${verdict.blocking.length} finding(s): ${[
+          ...new Set(verdict.blocking.map((f) => f.rule)),
+        ].join(", ")}`,
+        { findings: verdict.blocking satisfies ScanFinding[] },
+      );
+    }
+
+    // 2. Version history: same content is a no-op, new content under an old version number is
+    //    refused, and anything older than the newest installed is a downgrade (use rollback).
+    const state = await this.readState(level, name);
+    const existing = state?.versions[version];
+    if (existing) {
+      if (existing.contentHash !== skill.contentHash) {
+        throw new SkillError("version-exists", `${name}@${version} exists with other content`);
+      }
+      return {
+        name,
+        version,
+        level,
+        contentHash: skill.contentHash,
+        verdict,
+        signedBy: existing.signedBy,
+        unchanged: true,
+        warnings: skill.warnings,
+      };
+    }
+    const newest = state ? semver.rsort(Object.keys(state.versions))[0] : undefined;
+    if (newest && semver.lt(version, newest)) {
+      throw new SkillError("downgrade", `${version} is older than installed ${newest}`);
+    }
+
+    // 3. Signature and revocation.
+    const sigFile = skill.files.find((f) => f.path === SIGNATURE_FILE);
+    const signature = sigFile
+      ? parseSignatureFile(decodeUtf8(sigFile.bytes, SIGNATURE_FILE))
+      : undefined;
+    const required = SIGNATURE_REQUIRED_LEVELS.includes(level);
+    let signedBy: string | undefined;
+    if (required || (signature && level !== "quarantine")) {
+      const res = verifySkill({
+        manifest: skill.manifest,
+        contentHash: skill.contentHash,
+        signature,
+        keyring: this.opts.keyring,
+        level,
+        revocations: this.revocations,
+        minVersion: newest,
+      });
+      if (!res.ok) {
+        const code =
+          res.reason === "revoked"
+            ? "revoked"
+            : res.reason === "downgrade"
+              ? "downgrade"
+              : res.reason === "missing-signature"
+                ? "signature-required"
+                : "signature-invalid";
+        throw new SkillError(code, `${name}@${version} at ${level}: ${res.message}`, {
+          reason: res.reason,
+        });
+      }
+      signedBy = res.keyId;
+    } else if (this.revocations.find(name, version, skill.contentHash)) {
+      throw new SkillError("revoked", `${name}@${version} is revoked`, { reason: "revoked" });
+    }
+
+    // 4. Stage, then commit with a rename. Nothing is visible until the rename.
+    const stagingRoot = join(this.opts.root, ".staging");
+    await mkdir(stagingRoot, { recursive: true });
+    const stage = join(stagingRoot, `${name}-${version}-${randomBytes(8).toString("hex")}`);
+    try {
+      await mkdir(stage);
+      for (const f of skill.files) {
+        const dest = join(stage, ...f.path.split("/"));
+        await mkdir(dirname(dest), { recursive: true });
+        // wx: never write through something that already exists at the path.
+        await writeFile(dest, f.bytes, { flag: "wx", mode: 0o644 });
+      }
+      await this.opts.beforeCommit?.();
+      const finalDir = join(this.nameDir(level, name), version);
+      await mkdir(this.nameDir(level, name), { recursive: true });
+      // A version directory without a state record is debris from a crash; replace it.
+      await rm(finalDir, { recursive: true, force: true });
+      await rename(stage, finalDir);
+    } catch (e) {
+      await rm(stage, { recursive: true, force: true });
+      throw e;
+    }
+    const versions = { ...(state?.versions ?? {}) };
+    versions[version] = {
+      contentHash: skill.contentHash,
+      installedAt: this.now().toISOString(),
+      scan: verdict.decision,
+      ...(signedBy ? { signedBy } : {}),
+    };
+    const pinned = state?.pinned ?? false;
+    const active = pinned && state ? state.active : version;
+    try {
+      await this.writeState(level, name, { active, pinned, versions });
+    } catch (e) {
+      await rm(join(this.nameDir(level, name), version), { recursive: true, force: true });
+      throw e;
+    }
+    return {
+      name,
+      version,
+      level,
+      contentHash: skill.contentHash,
+      verdict,
+      signedBy,
+      unchanged: false,
+      warnings: skill.warnings,
+    };
+  }
+
+  /**
+   * Open an installed skill. The content hash is recomputed from disk and must match the record,
+   * and revocation is re-checked, so tampering or a later revocation is caught at load time.
+   */
+  async open(name: string, level: SkillLevel, version?: string): Promise<InstalledSkill> {
+    const state = await this.readState(level, name);
+    if (!state) throw new SkillError("not-installed", `${name} is not installed at ${level}`);
+    const v = version ?? state.active;
+    const rec = state.versions[v];
+    if (!rec) throw new SkillError("not-installed", `${name}@${v} is not installed at ${level}`);
+    const files = await readSkillFiles(join(this.nameDir(level, name), v), this.limits);
+    const mode: CodecMode = level === "quarantine" || level === "personal" ? "lenient" : "strict";
+    const skill = loadSkillFromFiles(files, { mode });
+    if (skill.contentHash !== rec.contentHash) {
+      throw new SkillError("tampered-at-rest", `${level}/${name}@${v} changed on disk`);
+    }
+    if (skill.manifest.name !== name || skill.manifest.version !== v) {
+      throw new SkillError("tampered-at-rest", `${level}/${name}@${v} manifest does not match`);
+    }
+    if (this.revocations.find(name, v, skill.contentHash)) {
+      throw new SkillError("revoked", `${name}@${v} is revoked`, { reason: "revoked" });
+    }
+    const sigFile = files.find((f) => f.path === SIGNATURE_FILE);
+    const signature = sigFile
+      ? parseSignatureFile(decodeUtf8(sigFile.bytes, SIGNATURE_FILE))
+      : undefined;
+    if (rec.signedBy && signature && this.revocations.isKeyRevoked(signature.keyId)) {
+      throw new SkillError("revoked", `signing key of ${name}@${v} is revoked`, {
+        reason: "key-revoked",
+      });
+    }
+    return { ...skill, level, signature };
+  }
+
+  /**
+   * Move a skill to a higher level. The skill is re-checked against the target level (strict
+   * manifest, target scan policy, signature for team and above). `signature` attaches a
+   * SKILL.sig.json made by the key holder out of band; it replaces any existing one.
+   */
+  async promote(
+    name: string,
+    from: SkillLevel,
+    to: SkillLevel,
+    opts: { version?: string; signature?: SkillSignature } = {},
+  ): Promise<InstallResult> {
+    if (levelRank(to) <= levelRank(from)) {
+      throw new SkillError("bad-level-change", `promote must go up: ${from} -> ${to}`);
+    }
+    return this.relevel(name, from, to, opts);
+  }
+
+  /** Move a skill to a lower level (for example back to quarantine after an incident). */
+  async demote(
+    name: string,
+    from: SkillLevel,
+    to: SkillLevel,
+    opts: { version?: string } = {},
+  ): Promise<InstallResult> {
+    if (levelRank(to) >= levelRank(from)) {
+      throw new SkillError("bad-level-change", `demote must go down: ${from} -> ${to}`);
+    }
+    return this.relevel(name, from, to, opts);
+  }
+
+  private async relevel(
+    name: string,
+    from: SkillLevel,
+    to: SkillLevel,
+    opts: { version?: string; signature?: SkillSignature },
+  ): Promise<InstallResult> {
+    const src = await this.open(name, from, opts.version);
+    let files = src.files;
+    if (opts.signature) {
+      files = files.filter((f) => f.path !== SIGNATURE_FILE);
+      files.push({
+        path: SIGNATURE_FILE,
+        bytes: new TextEncoder().encode(serializeSignature(opts.signature)),
+      });
+    }
+    const result = await this.installFiles(files, to, {});
+    await this.remove(name, from, src.manifest.version);
+    return result;
+  }
+
+  /** Remove one installed version. The active version moves to the newest remaining. */
+  async remove(name: string, level: SkillLevel, version: string): Promise<void> {
+    const state = await this.readState(level, name);
+    if (!state?.versions[version]) {
+      throw new SkillError("not-installed", `${name}@${version} is not installed at ${level}`);
+    }
+    const versions = { ...state.versions };
+    delete versions[version];
+    const left = semver.rsort(Object.keys(versions));
+    if (left.length === 0) {
+      await rm(this.nameDir(level, name), { recursive: true, force: true });
+      return;
+    }
+    const keepActive = state.active !== version;
+    await this.writeState(level, name, {
+      active: keepActive ? state.active : (left[0] as string),
+      pinned: keepActive ? state.pinned : false,
+      versions,
+    });
+    await rm(join(this.nameDir(level, name), version), { recursive: true, force: true });
+  }
+
+  /** Pin the active version; later installs do not move it until `unpin`. */
+  async pin(name: string, level: SkillLevel, version: string): Promise<void> {
+    const state = await this.readState(level, name);
+    if (!state?.versions[version]) {
+      throw new SkillError("not-installed", `${name}@${version} is not installed at ${level}`);
+    }
+    await this.writeState(level, name, { ...state, active: version, pinned: true });
+  }
+
+  /** Unpin; the active version becomes the newest installed. */
+  async unpin(name: string, level: SkillLevel): Promise<void> {
+    const state = await this.readState(level, name);
+    if (!state) throw new SkillError("not-installed", `${name} is not installed at ${level}`);
+    const newest = semver.rsort(Object.keys(state.versions))[0] as string;
+    await this.writeState(level, name, { ...state, active: newest, pinned: false });
+  }
+
+  /**
+   * Roll back to the newest installed version older than the active one (or `toVersion`), and
+   * pin it so the next install does not silently roll forward again.
+   */
+  async rollback(name: string, level: SkillLevel, toVersion?: string): Promise<string> {
+    const state = await this.readState(level, name);
+    if (!state) throw new SkillError("not-installed", `${name} is not installed at ${level}`);
+    const target =
+      toVersion ??
+      semver.rsort(Object.keys(state.versions)).find((v) => semver.lt(v, state.active));
+    if (!target || !state.versions[target]) {
+      throw new SkillError("not-installed", `no version of ${name} to roll back to at ${level}`);
+    }
+    if (!semver.lt(target, state.active)) {
+      throw new SkillError("bad-level-change", `rollback target ${target} is not older`);
+    }
+    await this.writeState(level, name, { ...state, active: target, pinned: true });
+    return target;
+  }
+
+  async list(level?: SkillLevel): Promise<RegistryEntry[]> {
+    const levels = level ? [level] : LEVEL_ORDER;
+    const out: RegistryEntry[] = [];
+    for (const l of levels) {
+      const names = await readdir(join(this.opts.root, l)).catch(() => [] as string[]);
+      for (const n of names.sort()) {
+        const st = await this.readState(l, n);
+        if (!st) continue;
+        out.push({
+          name: n,
+          level: l,
+          active: st.active,
+          pinned: st.pinned,
+          versions: semver.sort(Object.keys(st.versions)),
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Summaries of every active skill, from SKILL.md front matter only (progressive disclosure).
+   * The hash is the recorded one; `open` re-verifies it when the body is actually loaded.
+   */
+  async summaries(levels: readonly SkillLevel[] = LEVEL_ORDER): Promise<SkillSummary[]> {
+    const out: SkillSummary[] = [];
+    for (const e of await this.list()) {
+      if (!levels.includes(e.level)) continue;
+      const st = await this.readState(e.level, e.name);
+      const rec = st?.versions[e.active];
+      if (!rec) continue;
+      const md = await readFile(join(this.nameDir(e.level, e.name), e.active, SKILL_FILE));
+      const mode: CodecMode =
+        e.level === "quarantine" || e.level === "personal" ? "lenient" : "strict";
+      const { manifest } = parseSkillMd(decodeUtf8(new Uint8Array(md), SKILL_FILE), { mode });
+      out.push({
+        name: manifest.name,
+        description: manifest.description,
+        level: e.level,
+        version: manifest.version,
+        contentHash: rec.contentHash,
+        taskTypes: manifest.taskTypes,
+        requires: manifest.requires,
+      });
+    }
+    return out;
+  }
+}
