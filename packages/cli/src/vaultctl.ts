@@ -12,6 +12,7 @@ import { API_VERSION, ConsoleClient, VaultClient, startVaultd } from "@hades/vau
 import type { HadesConfig, Paths } from "./config";
 import type { CliContext } from "./context";
 import { CliError, ExitCode } from "./exit";
+import { clean } from "./io";
 import {
   DaemonState,
   ReadyLine,
@@ -133,20 +134,14 @@ export async function startDaemon(
       err += d.toString("utf8");
     });
     child.once("error", () => fail(new CliError(ExitCode.unavailable, "could not start vaultd")));
-    child.once("exit", () => {
-      // The daemon prints one fixed-text JSON line on failure.
+    child.once("exit", (code) => {
+      // The daemon is this program: a failure is one line, `hades: <message>`, and an exit code.
       const line = err.trim().split("\n").pop() ?? "";
-      let message = "vaultd exited before it was ready";
-      try {
-        const m = (JSON.parse(line) as { message?: unknown }).message;
-        if (typeof m === "string") message = m.slice(0, 200);
-      } catch {
-        // keep the generic message
-      }
+      const message = line.startsWith("hades: ") ? clean(line.slice(7)).slice(0, 200) : undefined;
       fail(
-        message === "could not unlock the vault"
+        code === ExitCode.denied
           ? new CliError(ExitCode.denied, "wrong passphrase, or the keystore is damaged")
-          : new CliError(ExitCode.unavailable, message),
+          : new CliError(ExitCode.unavailable, message ?? "vaultd exited before it was ready"),
       );
     });
   });
