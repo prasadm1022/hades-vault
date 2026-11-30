@@ -23,8 +23,12 @@ const ESCAPES: Record<string, string> = {
 
 export const esc = (s: unknown): string => String(s).replace(/[&<>"'`]/g, (c) => ESCAPES[c] ?? c);
 
-// eslint-disable-next-line no-control-regex -- stripping control and bidi characters is the point
-const NON_PRINTING = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g;
+/* eslint-disable no-control-regex -- stripping control and bidi characters is the point */
+const NON_PRINTING = new RegExp(
+  "[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]",
+  "g",
+);
+/* eslint-enable no-control-regex */
 
 /**
  * Text from a card, as shown: control, zero-width and bidirectional-override characters become a

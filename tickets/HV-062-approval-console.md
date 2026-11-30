@@ -18,11 +18,16 @@ A local web console served by vaultd: inbox of approval cards, charter confirmat
 
 ## Acceptance criteria
 
-- [ ] No external network assets
-- [ ] CSRF protection and a strict content security policy
-- [ ] Approvals work only with step-up when the card requires it
-- [ ] Keyboard accessible
+- [x] No external network assets
+- [x] CSRF protection and a strict content security policy
+- [x] Approvals work only with step-up when the card requires it
+- [x] Keyboard accessible
 
 ## Progress
 
 - 2026-11-30 in-progress
+
+## Notes
+
+- The handler (`createConsoleHandler`) and a loopback server (`listenConsole`) are done and tested over real HTTP (32 tests). Keyboard access is checked by the HTML structure (landmarks, skip link, labels, native controls, focus style), not by driving a browser or a screen reader.
+- Gap against the goal "served by vaultd": vaultd's entry point is not part of this package and does not mount the console. The CLI serves it (`hades console`) from a keyless process that holds only the console endpoint; org's budget and charter views live there too. See `packages/console/README.md`.
