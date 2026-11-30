@@ -1,0 +1,16 @@
+{
+  "id": "ops",
+  "department": "ops",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Operations: release checklist, weekly ops review, threshold alerts, cloud hygiene sweep and incident triage. Cloud changes and deploys are reserved actions that wait for the CEO's card.",
+  "roles": ["ops-engineer"],
+  "sops": ["ops-change", "weekly-ops-review", "threshold-alerts", "cloud-hygiene-sweep"],
+  "skills": [
+    "release-checklist",
+    "weekly-ops-review",
+    "threshold-alerts",
+    "cloud-hygiene-sweep",
+    "incident-triage"
+  ]
+}

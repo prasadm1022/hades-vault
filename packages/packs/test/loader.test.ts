@@ -163,6 +163,12 @@ describe("loadPack: SOPs", () => {
       "unsatisfiable",
       /scan/,
     );
+    // An approval can never be a gate: the engine counts only evidence from the agent's own report.
+    await refused(
+      { "sops/demo-sop.json": sop({ stages: { deliver: { requires: [["approval"]] } } }) },
+      "unsatisfiable",
+      /approval/,
+    );
     await refused(
       { "sops/demo-sop.json": sop({ stages: { build: { roles: ["ops-engineer"] } } }) },
       "unsatisfiable",

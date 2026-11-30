@@ -1,0 +1,33 @@
+{
+  "id": "weekly-ops-review",
+  "title": "Weekly operations review",
+  "version": "0.1.0",
+  "department": "ops",
+  "taskTypes": ["ops.weekly-review"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the services in scope and the week under review."
+    },
+    "build": {
+      "instructions": "Use the weekly-ops-review skill. Read-only: change nothing in the infrastructure.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "The restore test is the test run: report what was restored, where and how it was checked. A backup that was not restored is reported as untested.",
+      "roles": ["ops-engineer"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Check every figure against the tool output it came from, and check that the restore really happened.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the report and the follow-ups with owners and dates.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

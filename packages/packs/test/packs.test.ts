@@ -213,10 +213,7 @@ describe("shipped packs: SOPs are data the engine can run", () => {
     for (const { sop } of allSops()) {
       expect(sopProblems(sop), sop.id).toEqual([]);
       const ceiling = DEPARTMENTS[sop.department].ceiling;
-      const kinds = producibleKinds(
-        ceiling,
-        DEPARTMENTS[sop.department].approvalRequired.length > 0,
-      );
+      const kinds = producibleKinds(ceiling);
       for (const stage of SOP_STAGES) {
         const extra = sop.stages[stage]?.requires ?? [];
         const gates = stageGates(stage, sop.department, extra);
@@ -410,5 +407,56 @@ describe("HR guardrails", () => {
     const sop = hr().sops.find((s) => s.id === "staffing-request")!;
     expect(sop.stages.build?.instructions).toMatch(/never propose a grant/i);
     expect(sop.stages.deliver?.instructions).toMatch(/cannot hire/i);
+  });
+});
+
+describe("operations guardrails", () => {
+  const ops = () => pack("ops")!;
+
+  it("cloud changes and deploys are the only reserved actions, and only on named tools", () => {
+    const reserved = ops().roles.flatMap((r) =>
+      r.defaultGrants
+        .filter((g) => g.classes.some(isReserved))
+        .map((g) => `${g.tool}:${g.classes}`),
+    );
+    expect(reserved.sort()).toEqual(["infra.apply:cloud-resource", "infra.deploy:cloud-resource"]);
+    for (const r of ops().roles) {
+      for (const g of r.defaultGrants.filter((x) =>
+        /^infra\.(status|logs|cost|plan)$/.test(x.tool),
+      )) {
+        expect(g.classes).toEqual(["read"]);
+      }
+    }
+  });
+
+  it("only the release and incident skills may ask for a cloud change, and both wait for a card", () => {
+    const asking = ops()
+      .skills.filter((s) => s.skill.manifest.requires.classes.includes("cloud-resource"))
+      .map((s) => s.skill.manifest.name)
+      .sort();
+    expect(asking).toEqual(["incident-triage", "release-checklist"]);
+    for (const s of ops().skills) {
+      const m = s.skill.manifest;
+      if (!asking.includes(m.name)) {
+        expect(m.requires.tools.join(" "), m.name).not.toMatch(/infra\.(apply|deploy)/);
+        expect(s.skill.body, m.name).toMatch(/change|read/i);
+      } else {
+        expect(s.skill.body, m.name).toMatch(/\bcard\b/i);
+        expect(s.skill.body, m.name).toMatch(/exact arguments/i);
+      }
+    }
+    const sweep = ops().skills.find((s) => s.skill.manifest.name === "cloud-hygiene-sweep")!;
+    expect(sweep.skill.body).toMatch(/deletes nothing and changes nothing/i);
+  });
+
+  it("the change SOP stops for cards and the review looks for actions that skipped one", () => {
+    const sop = ops().sops.find((s) => s.id === "ops-change")!;
+    expect(sop.stages.plan?.instructions).toMatch(/reserved action/i);
+    expect(sop.stages.review?.instructions).toMatch(/without an approved card/i);
+    expect(sop.stages.verify?.requires).toEqual([["test-run"]]);
+    // Nothing in a pack can make an approval a gate, because an agent cannot produce one.
+    for (const { sop: s } of allSops()) {
+      expect(JSON.stringify(s.stages)).not.toMatch(/"approval"/);
+    }
   });
 });

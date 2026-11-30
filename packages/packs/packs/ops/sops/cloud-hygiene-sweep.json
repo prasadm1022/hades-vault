@@ -1,0 +1,33 @@
+{
+  "id": "cloud-hygiene-sweep",
+  "title": "Weekly cloud hygiene sweep",
+  "version": "0.1.0",
+  "department": "ops",
+  "taskTypes": ["ops.hygiene-sweep"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the accounts and the retention rules the sweep uses."
+    },
+    "build": {
+      "instructions": "Use the cloud-hygiene-sweep skill. Find and propose only. Every cleanup action in the plan is a cloud change and needs the CEO's card, one action at a time.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Re-check the evidence behind each candidate with the read tools and report how many were confirmed.",
+      "roles": ["ops-engineer"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Look for anything the plan would remove that something still depends on.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Hand the plan to the CEO. Nothing was changed in this sweep, and the report says so.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

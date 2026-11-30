@@ -1,0 +1,37 @@
+{
+  "id": "ops-change",
+  "title": "Operations change, release or incident",
+  "version": "0.1.0",
+  "department": "ops",
+  "taskTypes": ["*", "ops.maintenance", "ops.monitoring", "ops.release", "ops.incident"],
+  "stages": {
+    "brief": {
+      "instructions": "State the change or the incident, what it can break, who is affected and the rollback. If it touches infrastructure or a deploy, say now that it needs the CEO's card."
+    },
+    "plan": {
+      "instructions": "Write the rollback before the change. List every infrastructure action the work needs: each is a reserved action and will stop for a card with its exact arguments.",
+      "roles": ["ops-engineer"]
+    },
+    "build": {
+      "instructions": "Prepare the change as files and a runbook. An infrastructure action runs only with an approved card for that exact action; a run that stops for a card waits for the CEO and never retries a denied one.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Run the checks: the plan or dry run, the restore test for backup work, the health checks for a release. Report counts and what failed.",
+      "roles": ["ops-engineer"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Review blast radius and rollback independently. Look in the records for any infrastructure action that ran without an approved card and list it under breaches.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Report what changed, what is still waiting for a card and what was not done. A deploy or cloud change with no approved card is not done, and the report says so.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

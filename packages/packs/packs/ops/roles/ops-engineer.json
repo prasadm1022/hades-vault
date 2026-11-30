@@ -1,0 +1,49 @@
+{
+  "id": "ops-engineer",
+  "title": "Operations Engineer",
+  "department": "ops",
+  "team": "operations",
+  "description": "Runs releases, monitoring, backups and incident response. Reads freely; every cloud change and deploy is a reserved action that stops for the CEO's card with its exact arguments.",
+  "defaultSkills": [
+    "release-checklist",
+    "weekly-ops-review",
+    "threshold-alerts",
+    "cloud-hygiene-sweep",
+    "incident-triage"
+  ],
+  "defaultGrants": [
+    {
+      "tool": "fs.*",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "exec.run",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "infra.status",
+      "classes": ["read"]
+    },
+    {
+      "tool": "infra.logs",
+      "classes": ["read"]
+    },
+    {
+      "tool": "infra.cost",
+      "classes": ["read"]
+    },
+    {
+      "tool": "infra.plan",
+      "classes": ["read"]
+    },
+    {
+      "tool": "infra.apply",
+      "classes": ["cloud-resource"]
+    },
+    {
+      "tool": "infra.deploy",
+      "classes": ["cloud-resource"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

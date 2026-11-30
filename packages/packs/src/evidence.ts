@@ -22,11 +22,13 @@ const hasTool = (grants: readonly Grant[], prefix: string, cls?: Grant["classes"
       (cls === undefined || g.classes.includes(cls)),
   );
 
-/** Kinds these hands can produce. `approval` comes only from the vault, never from an agent. */
-export function producibleKinds(
-  grants: readonly Grant[],
-  canRaiseCards: boolean,
-): Set<EvidenceKind> {
+/**
+ * Kinds these hands can produce. `approval` is never one of them: the engine drops it from an
+ * agent's report and counts only the report's own evidence toward a gate, so a requirement that can
+ * only be met by an approval could never be met. A card still guards every reserved action at the
+ * gateway; it just cannot be a SOP gate.
+ */
+export function producibleKinds(grants: readonly Grant[]): Set<EvidenceKind> {
   const kinds = new Set<EvidenceKind>(["report", "log"]);
   if (hasTool(grants, "fs", "write-local") || hasTool(grants, "git", "write-local")) {
     kinds.add("diff");
@@ -40,12 +42,8 @@ export function producibleKinds(
   if (hasTool(grants, "net.fetch") || hasTool(grants, "fs") || hasTool(grants, "docs")) {
     kinds.add("citation");
   }
-  if (canRaiseCards) kinds.add("approval");
   return kinds;
 }
-
-const cardsPossible = (department: DepartmentId): boolean =>
-  DEPARTMENTS[department].approvalRequired.length > 0;
 
 /**
  * Problems with a SOP definition beyond its schema: stage roles outside the department's roster,
@@ -59,7 +57,7 @@ export function sopProblems(
   const out: string[] = [];
   const dept = def.department;
   const roster = rosterOf(dept);
-  const anyone = producibleKinds(DEPARTMENTS[dept].ceiling, cardsPossible(dept));
+  const anyone = producibleKinds(DEPARTMENTS[dept].ceiling);
   for (const stage of SOP_STAGES) {
     const spec = def.stages[stage];
     for (const r of spec?.roles ?? []) {
@@ -75,7 +73,7 @@ export function sopProblems(
       }
       if (known.length === 0) return;
       const byRole = known.some((r) =>
-        anyOf.some((k) => producibleKinds(roles.get(r) ?? [], cardsPossible(dept)).has(k)),
+        anyOf.some((k) => producibleKinds(roles.get(r) ?? []).has(k)),
       );
       // The built-in gate (index 0) may be met by the lead or the team, not only a preferred role.
       if (!byRole && i >= stageGates(stage, dept).length) {

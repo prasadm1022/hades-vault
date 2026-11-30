@@ -1,0 +1,33 @@
+{
+  "id": "threshold-alerts",
+  "title": "Threshold alerts",
+  "version": "0.1.0",
+  "department": "ops",
+  "taskTypes": ["ops.threshold-alert"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the services, the threshold file and the readings window."
+    },
+    "build": {
+      "instructions": "Use the threshold-alerts skill. Read-only: report and recommend, never act on an alert here.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Re-check each reported alert against its rule and the saved readings, and report the counts of alerts checked and confirmed.",
+      "roles": ["ops-engineer"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Look for grouped alerts that hide a different cause, and for misses.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the alert report, critical first.",
+      "roles": ["ops-engineer"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}
