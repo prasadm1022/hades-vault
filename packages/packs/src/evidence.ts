@@ -23,7 +23,10 @@ const hasTool = (grants: readonly Grant[], prefix: string, cls?: Grant["classes"
   );
 
 /** Kinds these hands can produce. `approval` comes only from the vault, never from an agent. */
-export function producibleKinds(grants: readonly Grant[], canRaiseCards: boolean): Set<EvidenceKind> {
+export function producibleKinds(
+  grants: readonly Grant[],
+  canRaiseCards: boolean,
+): Set<EvidenceKind> {
   const kinds = new Set<EvidenceKind>(["report", "log"]);
   if (hasTool(grants, "fs", "write-local") || hasTool(grants, "git", "write-local")) {
     kinds.add("diff");

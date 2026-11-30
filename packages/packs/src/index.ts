@@ -17,7 +17,12 @@ export {
   type LoadOptions,
   type PackSkill,
 } from "./loader";
-export { installPacks, type InstallOptions, type InstallReport, type InstallTargets } from "./install";
+export {
+  installPacks,
+  type InstallOptions,
+  type InstallReport,
+  type InstallTargets,
+} from "./install";
 export {
   grantViolation,
   requiresViolation,

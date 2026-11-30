@@ -84,7 +84,8 @@ export function normaliseText(s: string): string {
     .trim();
 }
 
-export const sha256Text = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex");
+export const sha256Text = (s: string): string =>
+  createHash("sha256").update(s, "utf8").digest("hex");
 
 /** Digit runs with their separators removed, so "1,200" and "1200" are the same number. */
 const numbersIn = (s: string): string[] =>
@@ -117,39 +118,59 @@ export function verifyDossier(
 
   const sources = new Map<string, (typeof d.sources)[number]>();
   for (const s of d.sources) {
-    if (sources.has(s.id)) add({ code: "duplicate-id", source: s.id, message: `source ${s.id} is listed twice` });
+    if (sources.has(s.id))
+      add({ code: "duplicate-id", source: s.id, message: `source ${s.id} is listed twice` });
     sources.set(s.id, s);
     if (opts.allowedHosts) {
       const host = new URL(s.url).hostname.toLowerCase();
       if (!opts.allowedHosts.some((h) => hostCovers(h, host))) {
-        add({ code: "host-not-allowed", source: s.id, message: `${host} is not an allowed source host` });
+        add({
+          code: "host-not-allowed",
+          source: s.id,
+          message: `${host} is not an allowed source host`,
+        });
       }
     }
     const text = snapshots[s.id];
     if (text === undefined) {
       add({ code: "missing-snapshot", source: s.id, message: `no saved snapshot for ${s.id}` });
     } else if (sha256Text(text) !== s.sha256) {
-      add({ code: "snapshot-changed", source: s.id, message: `snapshot ${s.id} does not match its hash` });
+      add({
+        code: "snapshot-changed",
+        source: s.id,
+        message: `snapshot ${s.id} does not match its hash`,
+      });
     }
   }
 
   const seen = new Set<string>();
   let citations = 0;
   for (const c of d.claims) {
-    if (seen.has(c.id)) add({ code: "duplicate-id", claim: c.id, message: `claim ${c.id} is listed twice` });
+    if (seen.has(c.id))
+      add({ code: "duplicate-id", claim: c.id, message: `claim ${c.id} is listed twice` });
     seen.add(c.id);
     const quotes: string[] = [];
     for (const cite of c.citations) {
       citations++;
       const src = sources.get(cite.source);
       if (!src) {
-        add({ code: "unknown-source", claim: c.id, source: cite.source, message: `${cite.source} is not a listed source` });
+        add({
+          code: "unknown-source",
+          claim: c.id,
+          source: cite.source,
+          message: `${cite.source} is not a listed source`,
+        });
         continue;
       }
       const text = snapshots[cite.source];
       if (text === undefined) continue; // already reported once for the source
       if (!normaliseText(text).includes(normaliseText(cite.quote))) {
-        add({ code: "quote-not-found", claim: c.id, source: cite.source, message: `the quote for ${c.id} is not in ${cite.source}` });
+        add({
+          code: "quote-not-found",
+          claim: c.id,
+          source: cite.source,
+          message: `the quote for ${c.id} is not in ${cite.source}`,
+        });
       } else {
         quotes.push(cite.quote);
       }
@@ -159,7 +180,11 @@ export function verifyDossier(
     const quoted = new Set(quotes.flatMap(numbersIn));
     for (const n of numbersIn(c.text)) {
       if (!quoted.has(n)) {
-        add({ code: "number-unsupported", claim: c.id, message: `${n} in ${c.id} is not in any of its quotes` });
+        add({
+          code: "number-unsupported",
+          claim: c.id,
+          message: `${n} in ${c.id} is not in any of its quotes`,
+        });
       }
     }
   }

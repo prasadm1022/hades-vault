@@ -153,7 +153,11 @@ async function checkSkill(
   try {
     skill = await loadSkillDir(dir, { mode: "strict" });
   } catch (e) {
-    return fail("invalid-skill", `skill ${name}: ${e instanceof Error ? e.message : "unreadable"}`, m.id);
+    return fail(
+      "invalid-skill",
+      `skill ${name}: ${e instanceof Error ? e.message : "unreadable"}`,
+      m.id,
+    );
   }
   const mf = skill.manifest;
   if (mf.name !== name) fail("invalid-skill", `skill directory ${name} holds ${mf.name}`, m.id);
@@ -187,12 +191,20 @@ export async function loadPack(dir: string, opts: LoadOptions = {}): Promise<Loa
   const parsed = PackManifest.safeParse(raw);
   if (!parsed.success) {
     const i = parsed.error.issues[0];
-    return fail("invalid-manifest", `${dir}/pack.json: ${i?.path.join(".") || "root"}: ${i?.message}`);
+    return fail(
+      "invalid-manifest",
+      `${dir}/pack.json: ${i?.path.join(".") || "root"}: ${i?.message}`,
+    );
   }
   const m = parsed.data;
-  const dirName = dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
-  if (m.id !== dirName) fail("invalid-manifest", `pack id ${m.id} does not match directory ${dirName}`);
-  if ((await kind(join(dir, "README.md"))) !== "file") fail("missing-file", "README.md is missing", m.id);
+  const dirName = dir
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop();
+  if (m.id !== dirName)
+    fail("invalid-manifest", `pack id ${m.id} does not match directory ${dirName}`);
+  if ((await kind(join(dir, "README.md"))) !== "file")
+    fail("missing-file", "README.md is missing", m.id);
 
   const top = await entries(dir, m.id);
   for (const e of top) {
@@ -201,9 +213,14 @@ export async function loadPack(dir: string, opts: LoadOptions = {}): Promise<Loa
     }
   }
 
-  const roles = await readPartDir(join(dir, "roles"), m.roles, m.id, (id, r) => checkRole(r, id, m));
-  const sops = await readPartDir(join(dir, "sops"), m.sops, m.id, (id, r) => checkSop(r, id, m, roles));
-  for (const r of m.genericRoles) if (!roles.some((x) => x.id === r)) fail("invalid-manifest", `unknown generic role ${r}`, m.id);
+  const roles = await readPartDir(join(dir, "roles"), m.roles, m.id, (id, r) =>
+    checkRole(r, id, m),
+  );
+  const sops = await readPartDir(join(dir, "sops"), m.sops, m.id, (id, r) =>
+    checkSop(r, id, m, roles),
+  );
+  for (const r of m.genericRoles)
+    if (!roles.some((x) => x.id === r)) fail("invalid-manifest", `unknown generic role ${r}`, m.id);
 
   const skillsDir = join(dir, "skills");
   const present = await entries(skillsDir, m.id);
@@ -227,7 +244,8 @@ export function assertPacksConsistent(packs: readonly LoadedPack[]): void {
   const claim = (what: string, key: string, pack: string): void => {
     const id = `${what}:${key}`;
     const prev = seen.get(id);
-    if (prev !== undefined) fail("duplicate", `${what} ${key} is defined by both ${prev} and ${pack}`);
+    if (prev !== undefined)
+      fail("duplicate", `${what} ${key} is defined by both ${prev} and ${pack}`);
     seen.set(id, pack);
   };
   for (const p of packs) {
@@ -244,11 +262,15 @@ export function assertPacksConsistent(packs: readonly LoadedPack[]): void {
 }
 
 /** Load every pack under `root` (default: the packs that ship with hades). */
-export async function loadAllPacks(root: string = PACKS_ROOT, opts: LoadOptions = {}): Promise<LoadedPack[]> {
+export async function loadAllPacks(
+  root: string = PACKS_ROOT,
+  opts: LoadOptions = {},
+): Promise<LoadedPack[]> {
   const names = await entries(root, "packs");
   const packs: LoadedPack[] = [];
   for (const name of names) {
-    if ((await kind(join(root, name))) !== "dir") fail("bad-file", `${root}/${name} is not a pack directory`);
+    if ((await kind(join(root, name))) !== "dir")
+      fail("bad-file", `${root}/${name} is not a pack directory`);
     packs.push(await loadPack(join(root, name), opts));
   }
   assertPacksConsistent(packs);

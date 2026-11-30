@@ -25,7 +25,13 @@ export interface InstallReport {
   packs: string[];
   roles: string[];
   sops: string[];
-  skills: { name: string; version: string; level: SkillLevel; contentHash: string; unchanged: boolean }[];
+  skills: {
+    name: string;
+    version: string;
+    level: SkillLevel;
+    contentHash: string;
+    unchanged: boolean;
+  }[];
 }
 
 /**
@@ -49,7 +55,10 @@ export async function installPacks(
   for (const r of packs.flatMap((p) => p.roles)) {
     const existing = targets.roles.get(r.id);
     if (existing && existing.department !== r.department) {
-      fail("duplicate", `role ${r.id} already exists in ${existing.department}, not ${r.department}`);
+      fail(
+        "duplicate",
+        `role ${r.id} already exists in ${existing.department}, not ${r.department}`,
+      );
     }
   }
   // Same-id SOPs replace the old one; the rest must not clash with anything already registered.
@@ -67,7 +76,11 @@ export async function installPacks(
       for (const s of p.skills) {
         const { name, version } = s.skill.manifest;
         if ((await contentHashOfDir(s.dir)) !== s.skill.contentHash) {
-          fail("changed-since-load", `skill ${name} changed on disk after it was loaded`, p.manifest.id);
+          fail(
+            "changed-since-load",
+            `skill ${name} changed on disk after it was loaded`,
+            p.manifest.id,
+          );
         }
         const res = await targets.skills.install(s.dir, level);
         if (res.contentHash !== s.skill.contentHash) {
@@ -75,7 +88,13 @@ export async function installPacks(
           await targets.skills.remove(name, level, version);
           fail("changed-since-load", `skill ${name} changed during install`, p.manifest.id);
         }
-        skills.push({ name, version, level, contentHash: res.contentHash, unchanged: res.unchanged });
+        skills.push({
+          name,
+          version,
+          level,
+          contentHash: res.contentHash,
+          unchanged: res.unchanged,
+        });
       }
     }
   }
