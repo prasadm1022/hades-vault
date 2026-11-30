@@ -1,0 +1,384 @@
+/**
+ * Approval cards and their lifecycle: pending -> approved | denied | expired, approved -> consumed.
+ *
+ * - `ApprovalService` implements `ApprovalPort` (request, get, list, wait, redeem). That port is
+ *   what other packages get. It cannot decide anything.
+ * - `ApprovalDecider` (decide, clearTaint) is a separate interface handed only to the console and
+ *   CLI side. Approving a card that needs step-up requires a fresh presence proof; a card that
+ *   needs a second approver needs two distinct humans; the requester can never decide its own card.
+ * - Cards for tool calls are created only through `requestForCall`, which restates the call from
+ *   vaultd's catalog and the exact structured arguments. `request` (the port) refuses cards that
+ *   name a tool or an args hash, so an agent cannot dress up a bad call with its own wording.
+ * - Cards expire to deny. Expiry is applied lazily on every read and by `sweep()`.
+ */
+import {
+  ApprovalCard,
+  hashArgs,
+  isReserved,
+  NewApprovalCard,
+  type ActionClass,
+  type ApprovalPort,
+  type AuditPort,
+  type CapabilityClaims,
+  type ClockPort,
+  type IdPort,
+  type Receipt,
+  type ToolCall,
+} from "@hades/schemas";
+import { z } from "zod";
+import { renderFact, type ToolCatalog } from "./catalog";
+import { ApprovalError, StepUpError } from "./errors";
+import type { ReceiptBook } from "./receipts";
+import type { PresenceVerifier } from "./stepup";
+import { Mutex, type Store } from "./store";
+import type { TaintTracker } from "./taint";
+
+export const DEFAULT_CARD_TTL_MS = 24 * 60 * 60_000;
+export const WEEKLY_CARD_TARGET = 25;
+
+interface CardRecord {
+  card: ApprovalCard;
+  /** Humans who have approved so far (for second-approver cards). */
+  approvals: string[];
+}
+
+export interface DecideInput {
+  decision: "approve" | "deny";
+  /** The human deciding, as authenticated by the console. */
+  by: string;
+  stepUp?: unknown;
+}
+
+/** Console/CLI side only. Never handed to the runtime or to agents. */
+export interface ApprovalDecider {
+  decide(cardId: string, input: DecideInput): Promise<ApprovalCard>;
+  /** Clear a run's taint after a human has reviewed it. Requires step-up. */
+  clearTaint(runId: string, by: string, stepUp: unknown): Promise<void>;
+}
+
+export interface Digest {
+  generatedAt: string;
+  pending: Array<Pick<ApprovalCard, "id" | "kind" | "title" | "expiresAt" | "actionClass">>;
+  expiringWithin24h: number;
+  weekly: { count: number; target: number; overTarget: boolean };
+  text: string;
+}
+
+export interface ApprovalServiceOptions {
+  store: Store;
+  clock: ClockPort;
+  ids: IdPort;
+  audit: AuditPort;
+  catalog: ToolCatalog;
+  receipts: ReceiptBook;
+  presence: PresenceVerifier;
+  taint?: TaintTracker;
+  /** Default and maximum card lifetime. Default 24 h for both. */
+  defaultTtlMs?: number;
+  maxTtlMs?: number;
+  /** Action classes whose cards need two distinct approvers. Default none. */
+  secondApproverFor?: ActionClass[];
+  /** Schedules the expiry check for `wait`; injectable for tests. */
+  schedule?: (fn: () => void, ms: number) => { cancel(): void };
+}
+
+const PortCardInput = NewApprovalCard.extend({ expiresAt: NewApprovalCard.shape.expiresAt.optional() });
+
+const MAX_TITLE = 200;
+const MAX_SUMMARY = 2000;
+
+const defaultSchedule = (fn: () => void, ms: number): { cancel(): void } => {
+  const t = setTimeout(fn, Math.min(Math.max(ms, 0), 2 ** 31 - 1));
+  t.unref?.();
+  return { cancel: () => clearTimeout(t) };
+};
+
+export class ApprovalService implements ApprovalPort, ApprovalDecider {
+  private readonly lock = new Mutex();
+  private readonly waiters = new Map<string, Set<(c: ApprovalCard) => void>>();
+  private readonly defaultTtl: number;
+  private readonly maxTtl: number;
+
+  constructor(private readonly opts: ApprovalServiceOptions) {
+    this.defaultTtl = opts.defaultTtlMs ?? DEFAULT_CARD_TTL_MS;
+    this.maxTtl = opts.maxTtlMs ?? Math.max(this.defaultTtl, DEFAULT_CARD_TTL_MS);
+  }
+
+  private now(): Date {
+    return this.opts.clock.now();
+  }
+
+  // ------------------------------------------------------------ creation
+
+  /** Port entry point, for non-tool cards (charters, sign-off, budgets). */
+  async request(input: z.input<typeof NewApprovalCard>): Promise<ApprovalCard> {
+    const p = PortCardInput.safeParse(input);
+    if (!p.success) throw new ApprovalError("invalid card");
+    const c = p.data;
+    if (c.kind === "reserved-action" || c.tool !== undefined || c.argsHash !== undefined) {
+      throw new ApprovalError("tool-call cards are created by the gateway only");
+    }
+    const reserved = c.actionClass !== undefined && isReserved(c.actionClass);
+    return this.create({
+      ...c,
+      title: renderFact(c.title).slice(0, MAX_TITLE),
+      summary: renderFact(c.summary).slice(0, MAX_SUMMARY),
+      facts: Object.fromEntries(Object.entries(c.facts).slice(0, 32).map(([k, v]) => [renderFact(k).slice(0, 64), renderFact(v)])),
+      requires: {
+        // Requirements can only be strengthened here, never weakened.
+        stepUp: c.requires.stepUp || reserved || c.kind === "credential",
+        secondApprover: c.requires.secondApprover || (c.actionClass !== undefined && this.needsSecond(c.actionClass)),
+      },
+    });
+  }
+
+  /** Gateway-side: a card for an exact tool call, restated from the catalog. */
+  async requestForCall(call: Pick<ToolCall, "tool" | "args">, claims: CapabilityClaims): Promise<ApprovalCard> {
+    const d = this.opts.catalog.describe(call);
+    return this.create({
+      kind: "reserved-action",
+      actionClass: d.actionClass,
+      title: d.title.slice(0, MAX_TITLE),
+      summary: d.summary.slice(0, MAX_SUMMARY),
+      facts: { ...d.facts, run: claims.sub, employee: claims.employeeId, ...(claims.ticketId ? { ticket: claims.ticketId } : {}) },
+      tool: call.tool,
+      argsHash: hashArgs(call.tool, call.args),
+      requestedBy: claims.sub,
+      ...(claims.ticketId !== undefined ? { ticketId: claims.ticketId } : {}),
+      requires: { stepUp: true, secondApprover: this.needsSecond(d.actionClass) },
+    });
+  }
+
+  private needsSecond(cls: ActionClass): boolean {
+    return (this.opts.secondApproverFor ?? []).includes(cls);
+  }
+
+  private async create(c: Omit<ApprovalCard, "id" | "status" | "createdAt" | "expiresAt"> & { expiresAt?: string }): Promise<ApprovalCard> {
+    const now = this.now();
+    const maxExp = now.getTime() + this.maxTtl;
+    let exp = c.expiresAt !== undefined ? Date.parse(c.expiresAt) : now.getTime() + this.defaultTtl;
+    if (!(exp > now.getTime())) throw new ApprovalError("card would already be expired");
+    exp = Math.min(exp, maxExp);
+    const card = ApprovalCard.parse({
+      ...c,
+      id: this.opts.ids.next("card"),
+      status: "pending",
+      createdAt: now.toISOString(),
+      expiresAt: new Date(exp).toISOString(),
+    });
+    await this.opts.store.put(`cards/${card.id}`, { card, approvals: [] } satisfies CardRecord);
+    await this.opts.audit.append({
+      actor: "vaultd",
+      action: "approval.requested",
+      subject: card.id,
+      data: { cardId: card.id, kind: card.kind, class: card.actionClass, tool: card.tool, argsHash: card.argsHash, requestedBy: card.requestedBy, requires: card.requires },
+    });
+    return card;
+  }
+
+  // ------------------------------------------------------------ reads
+
+  private async loadRaw(id: string): Promise<CardRecord | undefined> {
+    if (typeof id !== "string" || id.length === 0 || id.length > 128) return undefined;
+    const r = await this.opts.store.get<CardRecord>(`cards/${id}`);
+    if (!r) return undefined;
+    const c = ApprovalCard.safeParse(r.card);
+    if (!c.success || !Array.isArray(r.approvals)) throw new ApprovalError("corrupt card record");
+    return { card: c.data, approvals: r.approvals };
+  }
+
+  /** Load a card, expiring it first if its time is up (must run under the lock). */
+  private async loadFresh(id: string): Promise<CardRecord | undefined> {
+    const r = await this.loadRaw(id);
+    if (!r) return undefined;
+    const live = r.card.status === "pending" || r.card.status === "approved";
+    if (live && Date.parse(r.card.expiresAt) <= this.now().getTime()) {
+      const card: ApprovalCard = { ...r.card, status: "expired" };
+      await this.opts.store.put(`cards/${id}`, { ...r, card });
+      await this.opts.audit.append({ actor: "vaultd", action: "approval.expired", subject: id, data: { cardId: id, was: r.card.status } });
+      this.notify(card);
+      return { ...r, card };
+    }
+    return r;
+  }
+
+  async get(id: string): Promise<ApprovalCard | undefined> {
+    return this.lock.run(async () => (await this.loadFresh(id))?.card);
+  }
+
+  async list(filter?: { status?: ApprovalCard["status"] }): Promise<ApprovalCard[]> {
+    return this.lock.run(async () => {
+      const rows = await this.opts.store.list<CardRecord>("cards/");
+      const out: ApprovalCard[] = [];
+      for (const { key } of rows) {
+        const r = await this.loadFresh(key.slice("cards/".length));
+        if (r && (!filter?.status || r.card.status === filter.status)) out.push(r.card);
+      }
+      return out.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
+    });
+  }
+
+  /** Expire every card whose time is up and wake its waiters. */
+  async sweep(): Promise<number> {
+    const before = (await this.opts.store.list<CardRecord>("cards/")).filter((r) => r.value.card?.status === "pending").length;
+    const after = (await this.list({ status: "pending" })).length;
+    return before - after;
+  }
+
+  async wait(id: string, opts?: { signal?: AbortSignal }): Promise<ApprovalCard> {
+    const card = await this.get(id);
+    if (!card) throw new ApprovalError("unknown card");
+    if (card.status !== "pending") return card;
+    if (opts?.signal?.aborted) throw new ApprovalError("wait aborted");
+    return new Promise<ApprovalCard>((resolve, reject) => {
+      const set = this.waiters.get(id) ?? new Set();
+      this.waiters.set(id, set);
+      const schedule = this.opts.schedule ?? defaultSchedule;
+      const timer = schedule(() => void this.get(id), Date.parse(card.expiresAt) - this.now().getTime() + 1);
+      const onAbort = (): void => {
+        set.delete(done);
+        timer.cancel();
+        reject(new ApprovalError("wait aborted"));
+      };
+      const done = (c: ApprovalCard): void => {
+        if (c.status === "pending") return;
+        set.delete(done);
+        timer.cancel();
+        opts?.signal?.removeEventListener("abort", onAbort);
+        resolve(c);
+      };
+      set.add(done);
+      opts?.signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  private notify(card: ApprovalCard): void {
+    for (const fn of [...(this.waiters.get(card.id) ?? [])]) fn(card);
+  }
+
+  // ------------------------------------------------------------ decisions (console side)
+
+  async decide(cardId: string, input: DecideInput): Promise<ApprovalCard> {
+    const by = typeof input?.by === "string" ? input.by.trim() : "";
+    if (!by || by.length > 128) throw new ApprovalError("decider is required");
+    if (input.decision !== "approve" && input.decision !== "deny") throw new ApprovalError("invalid decision");
+    return this.lock.run(async () => {
+      const r = await this.loadFresh(cardId);
+      if (!r) throw new ApprovalError("unknown card");
+      const { card } = r;
+      if (card.status !== "pending") throw new ApprovalError(`card is ${card.status}`);
+      if (by === card.requestedBy) throw new ApprovalError("the requester cannot decide its own card");
+      const now = this.now().toISOString();
+
+      if (input.decision === "deny") {
+        const next: ApprovalCard = { ...card, status: "denied", decidedBy: by, decidedAt: now };
+        await this.save(r, next);
+        await this.opts.audit.append({ actor: by, action: "approval.denied", subject: card.id, data: { cardId: card.id } });
+        this.notify(next);
+        return next;
+      }
+
+      if (r.approvals.includes(by)) throw new ApprovalError("this approver has already approved");
+      if (card.requires.stepUp) {
+        const v = await this.opts.presence.verify(by, input.stepUp);
+        if (!v.ok) {
+          await this.opts.audit.append({ actor: by, action: "approval.refused", subject: card.id, data: { cardId: card.id, reason: `step-up ${v.reason}` } });
+          throw new StepUpError(`step-up failed: ${v.reason}`);
+        }
+      }
+      const approvals = [...r.approvals, by];
+      const needed = card.requires.secondApprover ? 2 : 1;
+      if (approvals.length < needed) {
+        await this.opts.store.put(`cards/${card.id}`, { card, approvals } satisfies CardRecord);
+        await this.opts.audit.append({ actor: by, action: "approval.partial", subject: card.id, data: { cardId: card.id, approvals: approvals.length, needed } });
+        return card;
+      }
+      const next: ApprovalCard = { ...card, status: "approved", decidedBy: approvals.join(","), decidedAt: now };
+      await this.opts.store.put(`cards/${card.id}`, { card: next, approvals } satisfies CardRecord);
+      await this.opts.audit.append({ actor: by, action: "approval.approved", subject: card.id, data: { cardId: card.id, approvers: approvals, stepUp: card.requires.stepUp } });
+      this.notify(next);
+      return next;
+    });
+  }
+
+  private async save(r: CardRecord, card: ApprovalCard): Promise<void> {
+    await this.opts.store.put(`cards/${card.id}`, { ...r, card } satisfies CardRecord);
+  }
+
+  async clearTaint(runId: string, by: string, stepUp: unknown): Promise<void> {
+    if (!this.opts.taint) throw new ApprovalError("taint tracking is not configured");
+    await this.opts.taint.clear(runId, by, stepUp);
+  }
+
+  // ------------------------------------------------------------ redemption (gateway side)
+
+  /**
+   * Turn an approved card into a single-use receipt for this exact tool and arguments. The card
+   * becomes `consumed`, so a second redeem fails. Wrong tool, wrong args, expired, pending,
+   * denied or argless cards fail. The caller must consume the receipt (the gateway does).
+   */
+  async redeem(cardId: string, tool: string, args: unknown): Promise<Receipt> {
+    return this.lock.run(async () => {
+      const r = await this.loadFresh(cardId);
+      const fail = async (reason: string): Promise<never> => {
+        await this.opts.audit.append({ actor: "vaultd", action: "approval.redeem-refused", subject: String(cardId).slice(0, 128), data: { cardId: String(cardId).slice(0, 128), reason } });
+        throw new ApprovalError(reason);
+      };
+      if (!r) return fail("unknown card");
+      const { card } = r;
+      if (card.status !== "approved") return fail(`card is ${card.status}`);
+      if (!card.tool || !card.argsHash || !card.actionClass) return fail("card is not bound to a tool call");
+      if (card.tool !== tool) return fail("card is for a different tool");
+      let h: string;
+      try {
+        h = hashArgs(tool, args);
+      } catch {
+        return fail("arguments cannot be hashed");
+      }
+      if (h !== card.argsHash) return fail("card is for different arguments");
+      const next: ApprovalCard = { ...card, status: "consumed" };
+      await this.save(r, next);
+      const receipt = await this.opts.receipts.mint({ tool, args, actionClass: card.actionClass, cardId: card.id });
+      await this.opts.audit.append({ actor: "vaultd", action: "approval.redeemed", subject: card.id, data: { cardId: card.id, receiptId: receipt.id } });
+      return receipt;
+    });
+  }
+
+  /** Find a live card for the same run and exact call, so retries do not flood the inbox. */
+  async findLiveForCall(requestedBy: string, tool: string, argsHash: string): Promise<ApprovalCard | undefined> {
+    const cards = await this.list();
+    return cards.find(
+      (c) => c.requestedBy === requestedBy && c.tool === tool && c.argsHash === argsHash && (c.status === "pending" || c.status === "approved"),
+    );
+  }
+
+  // ------------------------------------------------------------ reporting
+
+  /** Cards created in the seven days up to now, against the target of about 25 a week. */
+  async weeklyCount(): Promise<{ count: number; target: number; overTarget: boolean }> {
+    const since = this.now().getTime() - 7 * 24 * 60 * 60_000;
+    const count = (await this.list()).filter((c) => Date.parse(c.createdAt) > since).length;
+    return { count, target: WEEKLY_CARD_TARGET, overTarget: count > WEEKLY_CARD_TARGET };
+  }
+
+  /** Daily digest of pending cards, soonest expiry first. */
+  async digest(): Promise<Digest> {
+    const now = this.now();
+    const pending = (await this.list({ status: "pending" })).sort((a, b) => (a.expiresAt < b.expiresAt ? -1 : 1));
+    const soon = pending.filter((c) => Date.parse(c.expiresAt) - now.getTime() <= 24 * 60 * 60_000).length;
+    const weekly = await this.weeklyCount();
+    const lines = [
+      `Approval digest ${now.toISOString().slice(0, 10)}: ${pending.length} pending, ${soon} expiring within 24 h.`,
+      `This week: ${weekly.count} cards (target about ${weekly.target})${weekly.overTarget ? ", over target" : ""}.`,
+      ...pending.map((c) => `- [${c.kind}${c.actionClass ? `/${c.actionClass}` : ""}] ${c.title} (expires ${c.expiresAt}, ${c.id})`),
+    ];
+    return {
+      generatedAt: now.toISOString(),
+      pending: pending.map((c) => ({ id: c.id, kind: c.kind, title: c.title, expiresAt: c.expiresAt, ...(c.actionClass ? { actionClass: c.actionClass } : {}) })),
+      expiringWithin24h: soon,
+      weekly,
+      text: lines.join("\n"),
+    };
+  }
+}
+

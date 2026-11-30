@@ -1,0 +1,201 @@
+/**
+ * vaultd's own table of tools and what they do to the world. Classification lives here, inside
+ * the trust boundary, so the runtime (or a hijacked model) can never declare a dangerous call
+ * harmless: the `actionClass` on a runtime ToolSpec is advisory, this table is authoritative.
+ *
+ * Unknown tools classify as `irreversible`, the most restrictive class, so they always need a
+ * human-approved card; their output is treated as untrusted.
+ */
+import { ActionClass, canonicalJson, type ToolCall } from "@hades/schemas";
+import { isValidToolName } from "./grants";
+
+export interface CallDescription {
+  title: string;
+  summary: string;
+  facts: Record<string, string>;
+}
+
+export interface ToolDescriptor {
+  name: string;
+  /** Class when no classifier is given, and the fallback when the classifier fails. */
+  actionClass: ActionClass;
+  /** Per-call classification from structured arguments (for example `git push`). */
+  classify?: (args: Record<string, unknown>) => ActionClass;
+  /** Human restatement of a call from its structured fields. Defaults to a generic one. */
+  describe?: (args: Record<string, unknown>) => { title: string; summary: string };
+  /** The tool's output comes from outside the trust boundary and taints the run. */
+  untrustedOutput?: boolean;
+  /** Taint source label for untrusted output; defaults to `tool:<name>`. */
+  taintSource?: (args: Record<string, unknown>) => string;
+}
+
+const MAX_FACT = 300;
+const MAX_FACTS = 24;
+
+/** Render a value for a human: canonical JSON, control characters removed, length capped. */
+export function renderFact(v: unknown): string {
+  let s: string;
+  try {
+    s = typeof v === "string" ? v : canonicalJson(v);
+  } catch {
+    s = "[unrenderable]";
+  }
+  // Strip control and bidi-override characters so a value cannot spoof the card layout.
+  // eslint-disable-next-line no-control-regex
+  s = s.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, " ");
+  return s.length > MAX_FACT ? `${s.slice(0, MAX_FACT)}... (${s.length} chars)` : s;
+}
+
+const ORDER: ActionClass[] = ActionClass.options;
+/** The more dangerous of two classes, by the order of the ActionClass enum. */
+export const maxClass = (a: ActionClass, b: ActionClass): ActionClass =>
+  ORDER.indexOf(a) >= ORDER.indexOf(b) ? a : b;
+
+export class ToolCatalog {
+  private readonly tools = new Map<string, ToolDescriptor>();
+
+  constructor(descriptors: ToolDescriptor[] = []) {
+    for (const d of descriptors) this.register(d);
+  }
+
+  register(d: ToolDescriptor): this {
+    if (!isValidToolName(d.name)) throw new TypeError("catalog: invalid tool name");
+    ActionClass.parse(d.actionClass);
+    if (this.tools.has(d.name)) throw new TypeError(`catalog: duplicate tool ${d.name}`);
+    this.tools.set(d.name, d);
+    return this;
+  }
+
+  has(tool: string): boolean {
+    return this.tools.has(tool);
+  }
+
+  names(): string[] {
+    return [...this.tools.keys()].sort();
+  }
+
+  /** Authoritative class for this exact call. Unknown tools and classifier failures fail closed. */
+  classify(call: Pick<ToolCall, "tool" | "args">): ActionClass {
+    const d = this.tools.get(call.tool);
+    if (!d) return "irreversible";
+    if (!d.classify) return d.actionClass;
+    try {
+      const r = ActionClass.safeParse(d.classify(call.args));
+      return r.success ? r.data : "irreversible";
+    } catch {
+      return "irreversible";
+    }
+  }
+
+  isUntrustedOutput(tool: string): boolean {
+    const d = this.tools.get(tool);
+    return d ? d.untrustedOutput === true : true;
+  }
+
+  taintSource(call: Pick<ToolCall, "tool" | "args">): string {
+    const d = this.tools.get(call.tool);
+    try {
+      if (d?.taintSource) return renderFact(d.taintSource(call.args)).slice(0, 200);
+    } catch {
+      // fall through to the generic label
+    }
+    return `tool:${call.tool}`;
+  }
+
+  /**
+   * Restate a call for a human from vault-side data: the catalog's own wording plus the exact
+   * structured arguments that will execute. Never uses text the model wrote about the call.
+   */
+  describe(call: Pick<ToolCall, "tool" | "args">): CallDescription & { actionClass: ActionClass } {
+    const actionClass = this.classify(call);
+    const d = this.tools.get(call.tool);
+    let title = `${call.tool} (${actionClass})`;
+    let summary = d
+      ? `Run ${call.tool} as a ${actionClass} action with the arguments below.`
+      : `Run ${call.tool}, a tool vaultd does not know, treated as irreversible.`;
+    if (d?.describe) {
+      try {
+        const r = d.describe(call.args);
+        title = renderFact(r.title);
+        summary = renderFact(r.summary);
+      } catch {
+        // keep the generic restatement
+      }
+    }
+    const facts: Record<string, string> = { tool: call.tool, class: actionClass };
+    const keys = Object.keys(call.args).sort();
+    for (const k of keys.slice(0, MAX_FACTS)) facts[`arg.${renderFact(k).slice(0, 64)}`] = renderFact(call.args[k]);
+    if (keys.length > MAX_FACTS) facts["arg.more"] = `${keys.length - MAX_FACTS} more arguments`;
+    return { title, summary, facts, actionClass };
+  }
+}
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+const GIT_READ = new Set(["status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "branch-list"]);
+const GIT_LOCAL = new Set(["add", "commit", "branch", "checkout", "switch", "restore", "stash", "merge", "rebase", "tag", "init", "reset", "mv", "rm", "fetch", "clone"]);
+const GIT_EXTERNAL = new Set(["push"]);
+
+/** Classify `git` by subcommand. Anything not listed is irreversible. */
+export function classifyGit(args: Record<string, unknown>): ActionClass {
+  const sub = str(args.subcommand);
+  if (GIT_READ.has(sub)) return "read";
+  if (GIT_EXTERNAL.has(sub)) return "write-external";
+  if (GIT_LOCAL.has(sub)) return "write-local";
+  return "irreversible";
+}
+
+/** `net.fetch`: safe methods read, anything else writes to the outside world. */
+export function classifyFetch(args: Record<string, unknown>): ActionClass {
+  const m = str(args.method).toUpperCase() || "GET";
+  if (m === "GET" || m === "HEAD") return "read";
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(m)) return "write-external";
+  return "irreversible";
+}
+
+const fetchHost = (args: Record<string, unknown>): string => {
+  try {
+    return new URL(str(args.url)).hostname;
+  } catch {
+    return "unknown";
+  }
+};
+
+/**
+ * A starting catalog for the built-in tools. The runtime's tool names are wired here; packs and
+ * connectors register more with `catalog.register(...)` inside vaultd, never from the runtime.
+ */
+export function defaultCatalog(): ToolCatalog {
+  return new ToolCatalog([
+    { name: "fs.read", actionClass: "read" },
+    { name: "fs.list", actionClass: "read" },
+    { name: "fs.search", actionClass: "read" },
+    { name: "fs.write", actionClass: "write-local" },
+    { name: "fs.edit", actionClass: "write-local" },
+    { name: "fs.delete", actionClass: "write-local" },
+    { name: "memory.read", actionClass: "read" },
+    { name: "memory.write", actionClass: "write-local" },
+    { name: "exec.run", actionClass: "write-local" },
+    {
+      name: "git",
+      actionClass: "irreversible",
+      classify: classifyGit,
+      describe: (a) => ({
+        title: `git ${renderFact(str(a.subcommand))}`,
+        summary: `Run git ${renderFact(str(a.subcommand))} in the workspace.`,
+      }),
+    },
+    { name: "gh", actionClass: "write-external", untrustedOutput: true },
+    {
+      name: "net.fetch",
+      actionClass: "irreversible",
+      classify: classifyFetch,
+      untrustedOutput: true,
+      taintSource: (a) => `web:${fetchHost(a)}`,
+      describe: (a) => ({
+        title: `${renderFact(str(a.method) || "GET")} ${fetchHost(a)}`,
+        summary: `HTTP ${renderFact(str(a.method) || "GET")} to ${renderFact(str(a.url))} through the egress broker.`,
+      }),
+    },
+  ]);
+}

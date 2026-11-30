@@ -4,7 +4,7 @@ title: Tool gateway
 phase: P1
 epic: vaultd
 area: packages/vaultd
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-019
@@ -24,3 +24,7 @@ Policy decision point for every tool call: token, grants, action class against t
 - [ ] Every external write has a valid single-use receipt (100% coverage check)
 - [ ] Every denial is audited with its reason
 - [ ] Tainted runs cannot use reserved classes
+
+## Progress
+
+- 2026-11-29 in-progress

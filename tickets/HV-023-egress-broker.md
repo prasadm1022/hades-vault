@@ -4,7 +4,7 @@ title: Egress broker
 phase: P1
 epic: vaultd
 area: packages/vaultd
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-019
@@ -29,3 +29,7 @@ Outbound HTTP through vaultd: host allowlist, credential injection by handle at 
 ## Notes
 
 The runtime never sees a credential. It sends a handle and gets a response.
+
+## Progress
+
+- 2026-11-29 in-progress

@@ -4,7 +4,7 @@ title: Capability tokens and grant narrowing
 phase: P1
 epic: vaultd
 area: packages/vaultd
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-003
@@ -21,3 +21,7 @@ Expiring ed25519-signed tokens carrying grants; the effective grant is the inter
 - [ ] Glob-aware tool matching; constraints (roots, hosts, call caps) intersect too
 - [ ] Expired, revoked, tampered and wrong-key tokens are refused
 - [ ] Agents cannot edit their own policy
+
+## Progress
+
+- 2026-11-29 in-progress
