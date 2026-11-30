@@ -760,26 +760,20 @@ describe("recording for learning", () => {
     expect(g.recorded[0]).toMatchObject({ outcome: "failure" });
   });
 
-  it("does not offer a run that never ran the CLI: not installed, aborted, timed out, unreadable output", async () => {
-    const g = gated({ allowed: true });
-    await g
-      .runner("claude-code", "ok")
-      .run(input())
-      .catch(() => undefined);
-    g.recorded.length = 0;
-    g.asked.length = 0;
-    await gated({ allowed: true }, { env: { PATH: "/nonexistent" } })
-      .runner()
-      .run(input());
+  it("does not offer a run that never produced an answer: not installed, aborted, timed out", async () => {
+    const notInstalled = gated({ allowed: true }, { env: { PATH: "/nonexistent" } });
+    expect((await notInstalled.runner().run(input())).outcome).toBe("failure");
+    expect(notInstalled.asked).toEqual([]);
+
+    const g = gated({ allowed: true }, { timeoutMs: 300 });
     const ac = new AbortController();
     ac.abort();
-    await g.runner().run({ ...input(), signal: ac.signal });
-    await g
-      .runner("claude-code", "hang", "api")
-      .run(input())
-      .catch(() => undefined);
-    expect(g.asked).toHaveLength(1);
-  }, 20_000);
+    expect((await g.runner().run({ ...input(), signal: ac.signal })).outcome).toBe("aborted");
+    expect((await g.runner("claude-code", "hang").run(input())).outcome).toBe("failure");
+    expect(g.asked).toEqual([]);
+    expect(g.recorded).toEqual([]);
+    expect(g.blocked).toEqual([]);
+  });
 
   it("a gate is not a licence to bypass the taint rules: a recorded run still carries its taint", async () => {
     const g = gated({ allowed: true });

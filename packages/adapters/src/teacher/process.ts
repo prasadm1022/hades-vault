@@ -115,7 +115,6 @@ export function runProcess(o: ProcessOptions): Promise<ProcessResult> {
     let finished = false;
     let exited: { code: number | null; signal: NodeJS.Signals | null } | undefined;
     let spawnError: string | undefined;
-    let timeoutTimer: NodeJS.Timeout | undefined;
     let killTimer: NodeJS.Timeout | undefined;
     let closeTimer: NodeJS.Timeout | undefined;
 
@@ -190,7 +189,7 @@ export function runProcess(o: ProcessOptions): Promise<ProcessResult> {
       stop();
     }
 
-    timeoutTimer = setTimeout(() => {
+    const timeoutTimer = setTimeout(() => {
       timedOut = true;
       stop();
     }, o.timeoutMs);
