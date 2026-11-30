@@ -121,7 +121,14 @@ export class PathGuard {
     const rel = relative(f(root), f(real));
     if (rel === "") return "";
     if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
-    // Display and prefix matching only; I/O always uses the canonical `real` path.
+    // Display and prefix matching only; I/O always uses the canonical `real` path. When folding,
+    // `rel` is lower case, so take the segments from `real` itself: a rule such as "Downloads/"
+    // must still match the way the path is really spelled. Folding never adds or removes a
+    // separator, so the root's segment count says where the tail starts.
+    if (fold) {
+      const skip = root.split(sep).filter(Boolean).length;
+      return real.split(sep).filter(Boolean).slice(skip).join("/");
+    }
     return rel.split(sep).join("/");
   }
 

@@ -88,7 +88,10 @@ describe("every run emits a start and an end", () => {
     const r = rig([{ error: { kind: "server", status: 500 } }]);
     await r.runner.run(runInput());
     assertWellFormed(r.sink.events);
-    expect(r.sink.ofType("run-end")[0]).toMatchObject({ outcome: "failure", reason: "provider-error" });
+    expect(r.sink.ofType("run-end")[0]).toMatchObject({
+      outcome: "failure",
+      reason: "provider-error",
+    });
   });
 
   it("on abort, before the run and during it", async () => {
@@ -121,7 +124,10 @@ describe("every run emits a start and an end", () => {
     r.gateway.onAuthorize = () => ({ status: "needs-approval", cardId: "card_5", reason: "r" });
     await r.runner.run(runInput([t]));
     assertWellFormed(r.sink.events);
-    expect(r.sink.ofType("run-end")[0]).toMatchObject({ outcome: "needs-approval", pendingCardId: "card_5" });
+    expect(r.sink.ofType("run-end")[0]).toMatchObject({
+      outcome: "needs-approval",
+      pendingCardId: "card_5",
+    });
   });
 
   it("when a budget stops it", async () => {
@@ -129,7 +135,10 @@ describe("every run emits a start and an end", () => {
     const r = rig([turn({ toolUses: [use("echo")] })], [t]);
     await r.runner.run(runInput([t], { budget: { maxTurns: 1 } }));
     assertWellFormed(r.sink.events);
-    expect(r.sink.ofType("run-end")[0]).toMatchObject({ outcome: "budget-exceeded", reason: "max-turns" });
+    expect(r.sink.ofType("run-end")[0]).toMatchObject({
+      outcome: "budget-exceeded",
+      reason: "max-turns",
+    });
   });
 
   it("when configuration is wrong, before any model call", async () => {
@@ -143,7 +152,10 @@ describe("every run emits a start and an end", () => {
     const r = rig([]); // a script with no turns throws a mismatch error inside the provider
     await r.runner.run(runInput());
     assertWellFormed(r.sink.events);
-    expect(r.sink.ofType("run-end")[0]).toMatchObject({ outcome: "failure", reason: "internal-error" });
+    expect(r.sink.ofType("run-end")[0]).toMatchObject({
+      outcome: "failure",
+      reason: "internal-error",
+    });
   });
 });
 
@@ -178,7 +190,11 @@ describe("what the stream contains", () => {
     r.gateway.onAuthorize = (call) =>
       call.tool === "git" && !call.approvalCardId
         ? { status: "needs-approval", cardId: "card_1", reason: "external write" }
-        : { status: "allow", constraints: { roots: ROOTS }, ...(call.tool === "git" ? { receiptId: "rcpt_1" } : {}) };
+        : {
+            status: "allow",
+            constraints: { roots: ROOTS },
+            ...(call.tool === "git" ? { receiptId: "rcpt_1" } : {}),
+          };
     const res = await r.runner.run(runInput(tools));
     return { r, res };
   }
@@ -192,7 +208,18 @@ describe("what the stream contains", () => {
 
   it("lists the event types it can emit", () => {
     expect([...RUN_EVENT_TYPES].sort()).toEqual(
-      ["approval", "compaction", "guard", "model-call", "run-end", "run-start", "taint", "tool-call", "tool-result", "usage"].sort(),
+      [
+        "approval",
+        "compaction",
+        "guard",
+        "model-call",
+        "run-end",
+        "run-start",
+        "taint",
+        "tool-call",
+        "tool-result",
+        "usage",
+      ].sort(),
     );
   });
 
@@ -201,11 +228,23 @@ describe("what the stream contains", () => {
     const r = rig([turn({ toolUses: [use("echo")] }), turn({ text: "done" })], [t]);
     await r.runner.run(runInput([t]));
     expect(r.sink.ofType("model-call")).toMatchObject([
-      { turn: 1, provider: "scripted", model: "scripted-model", tier: "teacher", ok: true, stopReason: "tool_use", costUsdMicros: 3500, toolUses: 1 },
+      {
+        turn: 1,
+        provider: "scripted",
+        model: "scripted-model",
+        tier: "teacher",
+        ok: true,
+        stopReason: "tool_use",
+        costUsdMicros: 3500,
+        toolUses: 1,
+      },
       { turn: 2, ok: true, stopReason: "end_turn", costUsdMicros: 3500, toolUses: 0 },
     ]);
     expect(r.sink.ofType("usage").map((u) => u.costUsdMicros)).toEqual([3500, 7000]);
-    expect(r.sink.ofType("usage")[1]!.usage).toMatchObject({ inputTokens: 2000, outputTokens: 1000 });
+    expect(r.sink.ofType("usage")[1]!.usage).toMatchObject({
+      inputTokens: 2000,
+      outputTokens: 1000,
+    });
   });
 
   it("describes each tool call and its outcome", async () => {
@@ -215,7 +254,19 @@ describe("what the stream contains", () => {
       return { content: "hi there" };
     });
     const v = vaultTool("net.fetch");
-    const r = rig([turn({ toolUses: [use("echo", { text: "x" }, "c1"), use("net.fetch", { url: "u" }, "c2"), use("ghost", {}, "c3")] }), turn({ text: "ok" })], [t, v]);
+    const r = rig(
+      [
+        turn({
+          toolUses: [
+            use("echo", { text: "x" }, "c1"),
+            use("net.fetch", { url: "u" }, "c2"),
+            use("ghost", {}, "c3"),
+          ],
+        }),
+        turn({ text: "ok" }),
+      ],
+      [t, v],
+    );
     r.gateway.onInvoke = () => ({ status: "denied", reason: "host not allowed" });
     await r.runner.run(runInput([t, v]));
     expect(r.sink.ofType("tool-call").map((e) => [e.callId, e.tool, e.executor, e.turn])).toEqual([
@@ -259,7 +310,11 @@ describe("what the stream contains", () => {
     const r = rig([turn({ toolUses: [use("reader", {}, "cc")] }), turn({ text: "ok" })], [t]);
     await r.runner.run(runInput([t]));
     expect(r.sink.ofType("taint")).toEqual([
-      expect.objectContaining({ tool: "reader", callId: "cc", taint: { tainted: true, sources: ["web:a.test"] } }),
+      expect.objectContaining({
+        tool: "reader",
+        callId: "cc",
+        taint: { tainted: true, sources: ["web:a.test"] },
+      }),
     ]);
   });
 });
@@ -287,7 +342,9 @@ describe("events hold no raw secrets", () => {
       { scrub: exactScrub },
     );
     r.gateway.onAuthorize = (c) =>
-      c.tool === "denied" ? { status: "deny", reason: `no, because ${SECRET}` } : { status: "allow", constraints: { roots: ROOTS } };
+      c.tool === "denied"
+        ? { status: "deny", reason: `no, because ${SECRET}` }
+        : { status: "allow", constraints: { roots: ROOTS } };
     const res = await r.runner.run(runInput([leak, boom, denied]));
     expect(JSON.stringify(r.sink.events)).not.toContain(SECRET);
     expect(JSON.stringify(res)).not.toContain(SECRET);
@@ -300,7 +357,10 @@ describe("events hold no raw secrets", () => {
     // A bare value has no shape to recognise; a bearer header gives it one.
     const everything = [...Object.values(tokens), `Authorization: Bearer ${bearerValue}`].join(" ");
     const t = localTool("leak", () => ({ content: everything }));
-    const r = rig([turn({ toolUses: [use("leak", { arg: everything })] }), turn({ text: everything })], [t]);
+    const r = rig(
+      [turn({ toolUses: [use("leak", { arg: everything })] }), turn({ text: everything })],
+      [t],
+    );
     const res = await r.runner.run(runInput([t]));
     // The model's own earlier message (its tool-call arguments) is replayed to the model that wrote
     // it, so it is not a new disclosure; what must be clean is what the tool sent back.
@@ -317,9 +377,16 @@ describe("events hold no raw secrets", () => {
 
   it("never records the task, the system prompt or the capability token", async () => {
     const r = rig([turn({ text: "ok" })]);
-    await r.runner.run(runInput([], { task: "TASK-TEXT-MARKER", system: "SYSTEM-TEXT-MARKER", token: "tok_capability_marker" }));
+    await r.runner.run(
+      runInput([], {
+        task: "TASK-TEXT-MARKER",
+        system: "SYSTEM-TEXT-MARKER",
+        token: "tok_capability_marker",
+      }),
+    );
     const dump = JSON.stringify(r.sink.events);
-    for (const marker of ["TASK-TEXT-MARKER", "SYSTEM-TEXT-MARKER", "tok_capability_marker"]) expect(dump).not.toContain(marker);
+    for (const marker of ["TASK-TEXT-MARKER", "SYSTEM-TEXT-MARKER", "tok_capability_marker"])
+      expect(dump).not.toContain(marker);
   });
 });
 
@@ -346,14 +413,23 @@ describe("sinks", () => {
       },
       b,
     );
-    sink.emit({ type: "usage", runId: "r", seq: 0, at: "t", usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, costUsdMicros: 0 });
+    sink.emit({
+      type: "usage",
+      runId: "r",
+      seq: 0,
+      at: "t",
+      usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      costUsdMicros: 0,
+    });
     expect(a.events).toHaveLength(1);
     expect(b.events).toHaveLength(1);
   });
 
   it("scrubDeep reaches keys, nested arrays and objects, and stops at a depth limit", () => {
     const up = (s: string) => s.replaceAll("secret", "###");
-    expect(scrubDeep({ "a-secret": ["x secret", { k: "secret" }], n: 1, ok: true, z: null }, up)).toEqual({
+    expect(
+      scrubDeep({ "a-secret": ["x secret", { k: "secret" }], n: 1, ok: true, z: null }, up),
+    ).toEqual({
       "a-###": ["x ###", { k: "###" }],
       n: 1,
       ok: true,
@@ -381,6 +457,7 @@ describe("the event types are documented", () => {
 
   it("the package README lists every event type", () => {
     const readme = readFileSync(resolve(import.meta.dirname, "../README.md"), "utf8");
-    for (const type of RUN_EVENT_TYPES) expect(readme, `README is missing ${type}`).toContain(`\`${type}\``);
+    for (const type of RUN_EVENT_TYPES)
+      expect(readme, `README is missing ${type}`).toContain(`\`${type}\``);
   });
 });

@@ -84,6 +84,32 @@ export interface DockerSandboxOptions {
   run?: CommandRunner;
 }
 
+/** Docker network names that are not an isolated network: using one would skip the proxy. */
+const OPEN_NETWORKS = new Set(["host", "bridge", "default", "slirp4netns", "pasta", "private"]);
+
+/**
+ * A sandbox with network may reach the world only through the egress proxy. The operator names a
+ * docker network that can reach nothing else; refuse values that obviously are not one.
+ */
+function checkNetwork(net: NonNullable<DockerSandboxOptions["network"]>): void {
+  if (net === "none") return;
+  if (
+    !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(net.dockerNetwork) ||
+    OPEN_NETWORKS.has(net.dockerNetwork.toLowerCase())
+  )
+    throw new Error(
+      "dockerNetwork must name an isolated network that reaches only the egress proxy",
+    );
+  let proxy: URL;
+  try {
+    proxy = new URL(net.egressProxy);
+  } catch {
+    throw new Error("egressProxy must be an http(s) URL");
+  }
+  if (!/^https?:$/.test(proxy.protocol) || proxy.username || proxy.password)
+    throw new Error("egressProxy must be an http(s) URL without credentials");
+}
+
 const safeMount = (p: string): string => {
   if (!isAbsolute(p) || /[:,\0\n]/.test(p))
     throw new Error("root cannot be mounted into a container");
@@ -93,6 +119,7 @@ const safeMount = (p: string): string => {
 /** The docker argv for one exec. Pure, so it is tested without docker. */
 export function buildDockerArgs(o: DockerSandboxOptions, req: ExecRequest, name: string): string[] {
   const net = o.network ?? "none";
+  checkNetwork(net);
   const args = [
     "run",
     "--rm",
@@ -135,6 +162,7 @@ export class DockerSandbox implements SandboxAdapter {
   private readonly cmd: CommandRunner;
 
   constructor(private readonly o: DockerSandboxOptions) {
+    if (o.network) checkNetwork(o.network);
     this.network = !o.network || o.network === "none" ? "none" : "egress-proxy";
     this.cmd = o.run ?? nodeCommandRunner;
   }

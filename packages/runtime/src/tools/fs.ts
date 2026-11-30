@@ -265,13 +265,15 @@ export function createFsTools(opts: FsToolOptions = {}): LocalTool[] {
           } catch {
             continue;
           }
-          entries.sort((x, y) => (x.name < y.name ? 1 : -1)); // stack pops in ascending order
+          // Files in name order, then subdirectories in name order: the same answer every time.
+          entries.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+          const subdirs: { dir: string; rel: string }[] = [];
           for (const e of entries) {
             if (e.isSymbolicLink()) continue; // never follow links while walking
             const childRel = rel ? `${rel}/${e.name}` : e.name;
             const childReal = join(dir, e.name);
             if (e.isDirectory()) {
-              if (!SKIP_DIRS.has(e.name)) stack.push({ dir: childReal, rel: childRel });
+              if (!SKIP_DIRS.has(e.name)) subdirs.push({ dir: childReal, rel: childRel });
               continue;
             }
             if (!e.isFile()) continue;
@@ -304,6 +306,9 @@ export function createFsTools(opts: FsToolOptions = {}): LocalTool[] {
                 );
             }
           }
+          // Popped last-in-first-out, so push in reverse to visit them in name order.
+          for (let i = subdirs.length - 1; i >= 0; i--)
+            stack.push(subdirs[i] as (typeof subdirs)[number]);
         }
         const note = out.length >= max ? `\n[stopped at ${max} results]` : "";
         return { content: (out.join("\n") || "no matches") + note, ...(taint ? { taint } : {}) };

@@ -22,6 +22,9 @@ export const GH_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   run: ["list", "view"],
 };
 
+/** Actions that change something on GitHub. Reads also need a card (the catalog says so). */
+const GH_WRITES: ReadonlySet<string> = new Set(["create", "comment"]);
+
 const Args = z.object({
   group: z.enum(["pr", "issue", "repo", "run"]),
   action: z.string().max(20),
@@ -99,6 +102,13 @@ export function createGhTool(o: GhToolOptions = {}): LocalTool {
       try {
         const a = parseArgs(Args, raw);
         const argv = buildGhArgs(a);
+        // Defence in depth: creating or commenting writes to GitHub, and the gateway consumes a
+        // receipt for it. Refuse if the gateway allowed it without one.
+        if (GH_WRITES.has(a.action) && !ctx.receiptId)
+          return {
+            content: `gh ${a.group} ${a.action} needs a human-approved receipt for this exact call`,
+            isError: true,
+          };
         const guard = await PathGuard.create(ctx.constraints.roots, o.pathFs ?? nodePathFs);
         const cwd = await guard.resolve(a.cwd ?? guard.roots[0]);
         const env = minimalEnv({

@@ -11,7 +11,9 @@
  * - `--no-ext-diff --no-textconv` on everything that renders diffs, and GIT_LITERAL_PATHSPECS so a
  *   path such as ":(top)x" is a file name, not a pathspec magic.
  * - Refs, remotes and names are validated; paths go through the PathGuard and come after `--`.
- * - No force flags exist. `push` takes a named remote only, never a URL.
+ * - No force flags exist, and `push` takes a named remote and a plain branch name only: never a URL
+ *   and never a refspec (`+main` forces, `:main` deletes). `push` also refuses to run unless the
+ *   gateway says it consumed a receipt for the call.
  */
 import { stat } from "node:fs/promises";
 import { relative } from "node:path";
@@ -73,7 +75,8 @@ const Args = z.object({
     .refine((s) => !s.startsWith("-"))
     .optional()
     .describe("push: a named remote."),
-  branch: ref.optional().describe("push: branch to push."),
+  // A plain branch name, not a refspec: "+main" would force-push and ":main" would delete a branch.
+  branch: name.optional().describe("push: branch to push."),
   setUpstream: z.boolean().optional().describe("push: set the upstream."),
 });
 type GitArgs = z.infer<typeof Args>;
@@ -151,6 +154,14 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
 
         const argv = buildGitArgs(a, pathspecs);
         const isRead = (GIT_READ as readonly string[]).includes(a.subcommand);
+
+        // Defence in depth: the gateway already classifies push as write-external and consumes a
+        // receipt for it. If it ever allowed a push without one, this tool still refuses.
+        if ((GIT_EXTERNAL as readonly string[]).includes(a.subcommand) && !ctx.receiptId)
+          return {
+            content: `git ${a.subcommand} needs a human-approved receipt for this exact call`,
+            isError: true,
+          };
 
         if (a.subcommand !== "init") {
           const keys = await localConfigKeys(run, cwd.real, guard.roots[0] as string);

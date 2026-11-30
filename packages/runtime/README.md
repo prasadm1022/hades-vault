@@ -1,0 +1,160 @@
+# @hades/runtime
+
+The agent runtime: provider adapters, the tool loop, the model router, MCP client pool, built-in
+tools, context compaction, cost accounting and the run event stream. It implements
+`AgentRunnerPort` and `ModelPort` from `@hades/schemas`. It never holds a secret: it holds
+handles and a capability token, and every side effect goes through the gateway port.
+
+Status: pre-release, no external security review. Do not describe it as production-ready.
+
+## Public API
+
+Import only from `@hades/runtime`.
+
+```ts
+import {
+  AgentRunner,
+  ModelRouter,
+  ToolRegistry,
+  createBuiltinTools,
+  AnthropicProvider,
+} from "@hades/runtime";
+
+const router = new ModelRouter({ routes, policy: { defaultTier: "teacher" }, clock, pricing });
+const runner = new AgentRunner({ models: router, tools: new ToolRegistry(tools), gateway, sink });
+const result = await runner.run(runInput); // AgentRunResult: outcome, reason, usage, costUsdMicros, taint, pendingCardId
+```
+
+| Area      | Exports                                                                                                                                              |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Providers | `Provider`, `AnthropicProvider`, `OpenAICompatibleProvider`, `ScriptedProvider`, `ReplayProvider`, `RecordingProvider`, `withRetry`, `ProviderError` |
+| Wire      | `requestToAnthropic`, `responseFromAnthropic`, `requestToOpenAI`, `responseFromOpenAI` and the message and usage converters, `ToolNameCodec`         |
+| Loop      | `AgentRunner`, `RunExtras`, `FailureGuard`, `pruneTools`                                                                                             |
+| Router    | `ModelRouter` (implements `ModelPort`), `selectRoutes` (pure), `RouteHealth`, `TIER_RANK`, `NoRouteError`, `AllRoutesFailedError`                    |
+| Tools     | `ToolRegistry`, `createBuiltinTools`, `createFsTools`, `createGitTool`, `createGhTool`, `createNetFetchTool`, `createMemoryTools`, `createExecTool`  |
+| Safety    | `PathGuard`, `SandboxPolicy`, `DockerSandbox`, `patternScrubber`, `composeScrubbers`, `wrapUntrusted`, `RUNTIME_SYSTEM_NOTE`                         |
+| MCP       | `McpPool`, `McpServerConfig`, `MOST_RESTRICTIVE_CLASS`                                                                                               |
+| Cost      | `PricingTable`, `SpendLedger`, `checkMonthlyBudget`, `projectMonthEnd`                                                                               |
+| Context   | `compactMessages`, `expandArchive`, `ContextArchive`, `createArchiveTool` (`search_archive`)                                                         |
+| Events    | `RUN_EVENT_TYPES`, `RunEvent`, `RunEventSink`, `MemoryEventSink`, `fanOut`, `scrubDeep`                                                              |
+
+## How one run works
+
+1. The input is validated with zod. Malformed input throws; it is a caller bug, not a run outcome.
+2. Before any model call the runner checks that every offered tool has an implementation and that
+   every route the tier could reach has a price. Either gap fails the run before spending anything.
+3. Each turn: optional compaction, optional tool pruning, one routed model call, cost recorded.
+4. Each `tool_use` becomes a gateway decision. `vault` tools run inside vaultd through
+   `gateway.invoke`; `local` tools ask `gateway.authorize` first and run in the runtime only on
+   `allow`, with the constraints (roots, hosts) the gateway returned, then `gateway.report` the
+   outcome. If the report cannot be delivered the result is withheld and the run stops.
+5. Results are scrubbed, clipped, wrapped in the untrusted envelope when they came from outside the
+   trust boundary, merged into the run's taint, and fed back. Calls from one turn run in parallel
+   (default 4 at a time) and are answered in call order.
+6. The run ends on `end_turn`, the turn, tool-call or cost budget, an abort, a needs-approval stop,
+   the failure guard, or a provider failure. Budgets are checked before the work they would pay for.
+
+Approvals: a `needs-approval` outcome stops the run and returns the card id in `pendingCardId`.
+With an `ApprovalPort` the run instead waits until a human decides the card, then retries the same
+call once with `approvalCardId`. The runtime never redeems a card or builds a receipt; the gateway
+does both. A denied, expired, consumed or still pending card ends that call, not the run.
+
+## Run events
+
+Every run emits a typed, ordered stream through a `RunEventSink`. `seq` starts at 0 and rises by one;
+the first event is `run-start` and the last is `run-end`, once each, whatever the outcome. Every
+`tool-call` is answered by exactly one `tool-result` with the same `callId`. Strings that can carry
+tool output or model text are scrubbed before they are put in an event, so events are safe to
+persist; the learning plane builds traces from them without touching the loop.
+
+| Type          | Meaning                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `run-start`   | The run began: employee, ticket, task type, tier, offered tool names, starting taint     |
+| `model-call`  | One model call finished, ok or not: provider, model, stop reason, usage, cost, tool uses |
+| `tool-call`   | The model asked for a tool; scrubbed arguments; `vault` or `local` executor              |
+| `tool-result` | How a call ended: `ok`, `error`, `denied` or `needs-approval`, scrubbed summary, taint   |
+| `approval`    | A card was hit, waited on or decided (`pending`, `waiting`, `approved`, `denied`, ...)   |
+| `taint`       | The run's taint grew, with the tool and call that caused it                              |
+| `usage`       | Cumulative usage and cost after a model call                                             |
+| `compaction`  | Context was archived; the archive ids are retrievable with `search_archive`              |
+| `guard`       | The failure guard stopped the run (repeated identical failures or denials)               |
+| `run-end`     | The run finished: outcome, reason, totals, taint, scrubbed final text, pending card id   |
+
+## What is real and what is simulated
+
+Real: the wire conversions (Anthropic Messages and OpenAI chat completions, both directions,
+tested against recorded payloads and round-trip properties); retry with exponential backoff, jitter
+and `Retry-After`; the loop, budgets, abort, taint, envelope, scrubbing, guard, pruning and
+compaction; the router and its health tracking; the MCP pool over real stdio child processes with
+the official SDK (tested against a fixture server); the path guard against real symlinks and
+directories; the file tools; `git` and `gh` argv construction and config scanning.
+
+Simulated or not exercised here:
+
+- All provider tests use `ScriptedProvider`, `ReplayProvider` or a fake egress port. Nothing in
+  the tests calls a model. Gate suites on scripted providers test the machinery, not model quality.
+- `DockerSandbox` builds the real `docker run` argv and is tested with a fake command runner. It
+  has not been run against a Docker daemon in this repository's tests.
+- `git`, `gh` and `exec.run` tests use a fake `CommandRunner` for argv and policy; a small set of
+  git tests run real `git` in a temp directory when the binary is present.
+- Memory, the egress port, the gateway and the approval port are ports: tests use fakes. The CLI
+  wires the real ones.
+- The pricing table is data, not a quote. Every entry is flagged `verify: true`, with its source
+  and as-of date. Verify each figure against the provider's pricing page before relying on it;
+  budget enforcement is only as good as these numbers. An unknown model fails loudly and is never
+  guessed.
+
+## Decisions
+
+- **The IR is the schemas package's `Message`.** Conversions are pure and lossless in both
+  directions. Taint is runtime state and never goes on the wire.
+- **Money is integer micro-dollars,** computed with bigint and rounded up, so a budget check is never
+  optimistic. Floats never touch a price.
+- **Tools declare an executor.** `vault` (gateway runs it), `local` (runtime runs it after
+  `authorize`), `internal` (only `search_archive`, a read of the run's own archive). A tool's own
+  `actionClass` is documentation; the gateway's catalog is authoritative.
+- **Untrusted by default for anything third-party.** MCP results, `gh`, `net.fetch` and files under
+  configured prefixes taint the run and reach the model only inside a nonce-marked envelope; marker
+  text inside content is defanged.
+- **The router is a pure function plus a circuit breaker.** `selectRoutes` returns an ordered list
+  and is table-tested. A task type can only raise the tier. Fallback moves toward more capable tiers.
+  Only `ProviderError` falls back; any other error is a bug and is not hidden behind another model.
+  The router keeps no per-employee state, so a graduation change applies on the next run.
+- **Exec is never silent.** Without a sandbox the call is presented to the gateway as
+  `exec.unsandboxed`, an unknown name, so it is irreversible and needs a card; the tool also refuses
+  to run on the host unless the gateway consumed a receipt for the call.
+- **Paths are canonicalised, never prefix-matched.** `..` is refused even when it would stay inside;
+  containment is checked on real paths with `path.relative`; case folding follows each root's real
+  filesystem behaviour; files open with `O_NOFOLLOW` and are re-checked through `/proc/self/fd`.
+- **MCP servers are third-party code.** Only allowlisted tools exist; the action class comes from the
+  operator's config and defaults to `irreversible`; credential-looking environment names are refused.
+- **The guard is conservative.** Three identical failures or five denials in a row stop the run with
+  reason `loop-guard` so the org layer can escalate instead of paying for more turns.
+- **Compaction is reversible.** Old turns move whole into an archive; `expandArchive` restores the
+  original conversation exactly; the model can pull details back with `search_archive`.
+- **Fail closed.** A throwing scrubber redacts everything; a bug in a provider fails the run; an
+  unreachable gateway stops the run.
+
+## Known gaps
+
+- No streaming: each model call is one request and one response.
+- Token counts for compaction and cost caps use a rough 4-characters-per-token estimate. Billing
+  uses the provider's reported usage.
+- The path guard cannot stop an attacker who can swap a directory for a symlink between the check
+  and the open. The container sandbox is the defence there. The `/proc` re-check is Linux only; the
+  guard has not been tested on Windows or macOS.
+- MCP: stdio transport only, tools only. No resources, prompts, sampling or list-changed handling.
+- No automatic provider-side prompt caching control; cache tokens are priced when reported.
+- `search_archive` ranks by keyword overlap, not embeddings.
+- Pricing is unverified (see above) and covers only the models listed in `src/cost/pricing.json`.
+
+## Running the tests
+
+```
+npm run typecheck -- runtime
+npx vitest run packages/runtime
+npx eslint packages/runtime && npx prettier --check packages/runtime
+```
+
+Tests are deterministic: scripted providers, injected clocks and ids, fake runners, no network. The
+MCP test starts a local fixture server (`test/fixtures/mcp-server.mjs`) as a child process.

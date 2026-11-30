@@ -106,7 +106,12 @@ const ResultSchema = z
 function oneLine(s: string, max: number): string {
   // eslint-disable-next-line no-control-regex -- stripping control characters is the point
   const flat = s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
-  return flat.replace(/\s+/g, " ").trim().slice(0, max);
+  // Format characters (bidi overrides, zero-width marks) can disguise text from a human reviewer.
+  return flat
+    .replace(/\p{Cf}+/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
 }
 
 const approxBytes = (b64: unknown): number =>
