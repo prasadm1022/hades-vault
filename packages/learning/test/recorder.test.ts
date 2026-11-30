@@ -1,7 +1,6 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AuditPort } from "@hades/schemas";
 import { afterEach, describe, expect, it } from "vitest";
 import { AesGcmCipher, TraceArchive, type CipherRef, type TraceCipher } from "../src/archive";
 import { TraceRecorder, toolStatus } from "../src/recorder";
@@ -11,6 +10,7 @@ import {
   KEY,
   PLANTED_PASSWORD,
   PLANTED_SECRET,
+  fakeAudit,
   fakeClock,
   fakeIds,
   makeScrub,
@@ -25,23 +25,6 @@ const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
-
-interface Audited {
-  actor: string;
-  action: string;
-  subject?: string;
-  data?: Record<string, unknown>;
-}
-const fakeAudit = (): AuditPort & { entries: Audited[] } => {
-  const entries: Audited[] = [];
-  return {
-    entries,
-    append: async (e) => {
-      entries.push(e);
-      return { seq: entries.length } as never;
-    },
-  };
-};
 
 /** Remembers everything it was asked to seal, so a test can see what would have reached disk. */
 const spyCipher = (inner: TraceCipher): TraceCipher & { plaintexts: string[] } => {

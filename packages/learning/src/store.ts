@@ -5,7 +5,7 @@ import { COLLECTIONS, COLLECTION_NAMES, type CollectionName } from "./records";
 
 /** Equality filter on top-level primitive fields. Undefined values are ignored. */
 export type Where<T> = Partial<{
-  [K in keyof T]: T[K] extends string | number | boolean ? T[K] : never;
+  [K in keyof T]: NonNullable<T[K]> extends string | number | boolean ? NonNullable<T[K]> : never;
 }>;
 
 export interface Collection<T extends { id: string }> {

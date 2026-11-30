@@ -1,4 +1,10 @@
-import { newId, type ClockPort, type IdPort, type Trace } from "@hades/schemas";
+import {
+  newId,
+  type ClockPort,
+  type IdPort,
+  type ProviderResponse,
+  type Trace,
+} from "@hades/schemas";
 
 /** Redacts secrets from text. The vault's scrubber is passed in by the caller; this package never sees a secret value. */
 export type Scrub = (text: string) => string;
@@ -109,3 +115,17 @@ export function isoWeekKey(d: Date): string {
 }
 
 export const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
+
+/** The text blocks of a model response, joined. Tool-use blocks are ignored. */
+export const textOf = (res: ProviderResponse): string =>
+  res.message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+
+/** The first JSON object in model output, allowing one fenced block. Throws when there is none. Model output is data: callers validate the result. */
+export function parseJsonObject(text: string): unknown {
+  const fence = /```(?:json)?\s*\n([\s\S]*?)\n?```/.exec(text);
+  const body = (fence?.[1] ?? text).trim();
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("no JSON object in model output");
+  return JSON.parse(body.slice(start, end + 1));
+}

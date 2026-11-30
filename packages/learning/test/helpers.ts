@@ -1,8 +1,11 @@
 import {
   Trace,
+  type AuditPort,
   type ClockPort,
   type IdPort,
+  type ModelPort,
   type ModelTier,
+  type ProviderRequest,
   type Taint,
   type TraceStep,
 } from "@hades/schemas";
@@ -221,4 +224,45 @@ export function makeTrace(over: Partial<Trace> & { tools?: string[] } = {}): Tra
     endedAt: T0,
     ...rest,
   });
+}
+
+export interface Audited {
+  actor: string;
+  action: string;
+  subject?: string;
+  data?: Record<string, unknown>;
+}
+
+export const fakeAudit = (): AuditPort & { entries: Audited[] } => {
+  const entries: Audited[] = [];
+  return {
+    entries,
+    append: async (e) => {
+      entries.push(e);
+      return { seq: entries.length } as never;
+    },
+  };
+};
+
+type Reply = string | Error | ((req: ProviderRequest) => string);
+
+/** A ModelPort that answers from a script (the last reply repeats) and records every call it gets. */
+export function scriptedModel(replies: Reply[], model = "judge-1") {
+  const calls: { req: ProviderRequest; ctx: Parameters<ModelPort["complete"]>[1] }[] = [];
+  let i = 0;
+  const port: ModelPort = {
+    async complete(req, ctx) {
+      calls.push({ req, ctx });
+      const r = replies[Math.min(i++, replies.length - 1)] ?? "";
+      if (r instanceof Error) throw r;
+      const text = typeof r === "function" ? r(req) : r;
+      return {
+        model,
+        message: { role: "assistant", content: [{ type: "text", text }] },
+        stopReason: "end_turn",
+        usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      };
+    },
+  };
+  return { port, calls };
 }
