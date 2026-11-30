@@ -47,6 +47,20 @@ export function dayBar(
   };
 }
 
+/** Any-interval AAPL bar: `ts` is the open time, `ms` the bar length. */
+export function mkBar(ts: string, ms: number, o: string, h: string, l: string, c: string, v = "1000000"): Bar {
+  const p = (s: string) => toUnits(s, AAPL_INST.priceScale);
+  return {
+    ts: iso(Date.parse(ts)),
+    closeTs: iso(Date.parse(ts) + ms),
+    open: p(o),
+    high: p(h),
+    low: p(l),
+    close: p(c),
+    volume: toUnits(v, AAPL_INST.qtyScale),
+  };
+}
+
 /**
  * A broker whose clock starts at 2024-01-02T00:00Z, just after a primer bar for 2024-01-01 that
  * gives the instrument a known price (a market order with no known price is rejected, by design).

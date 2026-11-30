@@ -331,6 +331,8 @@ export class EgressBroker implements EgressPort {
           : new EgressError("connection failed");
       }
 
+      // Defence in depth: the transport enforces the cap while reading; a fake or buggy one is checked here.
+      if (res.body.length > this.maxResponse) throw new EgressError("response too large");
       const loc = res.headers["location"];
       if (REDIRECTS.has(res.status) && loc !== undefined) {
         if (hops >= this.maxRedirects) throw new EgressError("too many redirects");

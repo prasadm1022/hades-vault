@@ -12,7 +12,6 @@ import {
   applyBps,
   divRound,
   floorToMultiple,
-  minBig,
   pow10,
 } from "./decimal";
 import { notionalMinor, type ResolvedInstrument } from "./types";
