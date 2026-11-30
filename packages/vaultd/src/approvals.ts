@@ -78,6 +78,11 @@ export interface ApprovalServiceOptions {
   maxTtlMs?: number;
   /** Action classes whose cards need two distinct approvers. Default none. */
   secondApproverFor?: ActionClass[];
+  /**
+   * Every approval, whatever the card asks for, needs a fresh presence proof. The daemon turns
+   * this on: approval happens only in the console, with a presence check. Denials never need one.
+   */
+  requireStepUpForAll?: boolean;
   /** Schedules the expiry check for `wait`; injectable for tests. */
   schedule?: (fn: () => void, ms: number) => { cancel(): void };
 }
@@ -324,7 +329,8 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       }
 
       if (r.approvals.includes(by)) throw new ApprovalError("this approver has already approved");
-      if (card.requires.stepUp) {
+      const stepUpNeeded = card.requires.stepUp || this.opts.requireStepUpForAll === true;
+      if (stepUpNeeded) {
         const v = await this.opts.presence.verify(by, input.stepUp);
         if (!v.ok) {
           await this.opts.audit.append({
@@ -359,7 +365,7 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
         actor: by,
         action: "approval.approved",
         subject: card.id,
-        data: { cardId: card.id, approvers: approvals, stepUp: card.requires.stepUp },
+        data: { cardId: card.id, approvers: approvals, stepUp: stepUpNeeded },
       });
       this.notify(next);
       return next;

@@ -1,4 +1,5 @@
 export { MemoryStore, Mutex, type Store } from "./store";
+export { SqliteStore, VAULTD_MIGRATIONS } from "./sqlite-store";
 export * from "./errors";
 export {
   narrow,
@@ -89,3 +90,43 @@ export {
   type TransportResponse,
 } from "./egress/transport";
 export { createVaultdCore, type VaultdCore, type VaultdCoreOptions } from "./core";
+export { keystorePassphraseVerifier } from "./passphrase";
+export {
+  startVaultd,
+  vaultSecretResolver,
+  systemClock,
+  randomIds,
+  type RunningVaultd,
+  type StartVaultdOptions,
+} from "./daemon";
+export {
+  API_VERSION,
+  ApiError,
+  CONSOLE_ROUTES,
+  RUNTIME_ROUTES,
+  DEFAULT_MAX_BODY_BYTES,
+  DEFAULT_MAX_WAIT_MS,
+  errorFromWire,
+  routePath,
+  statusForCode,
+  type Audience,
+  type ConsoleRoute,
+  type Endpoint,
+  type RuntimeRoute,
+  type WireError,
+} from "./api/protocol";
+export type { ConsoleApi, VaultPorts } from "./api/types";
+export {
+  AuditAppendInput,
+  createConsoleApi,
+  createRuntimeApi,
+  type RuntimeApiDeps,
+} from "./api/local";
+export {
+  VaultdServer,
+  type ListenSpec,
+  type ServerLimits,
+  type ServerOptions,
+  type ServerStats,
+} from "./api/server";
+export { ConsoleClient, VaultClient, type ClientOptions } from "./api/client";

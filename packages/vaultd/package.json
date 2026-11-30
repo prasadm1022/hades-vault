@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@hades/schemas": "*",
+    "@hades/vault": "*",
     "zod": "^4.6.7"
   }
 }

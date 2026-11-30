@@ -30,7 +30,10 @@ export interface VaultdCoreOptions {
   receiptKey?: Uint8Array;
   receiptTtlMs?: number;
   approvals?: Partial<
-    Pick<ApprovalServiceOptions, "defaultTtlMs" | "maxTtlMs" | "secondApproverFor" | "schedule">
+    Pick<
+      ApprovalServiceOptions,
+      "defaultTtlMs" | "maxTtlMs" | "secondApproverFor" | "schedule" | "requireStepUpForAll"
+    >
   >;
   egress?: Partial<
     Pick<
