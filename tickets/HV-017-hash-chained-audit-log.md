@@ -4,7 +4,7 @@ title: Hash-chained audit log
 phase: P1
 epic: vault
 area: packages/vault
-status: todo
+status: done
 priority: p0
 depends_on:
   - HV-014
@@ -18,7 +18,12 @@ Append-only audit entries chained by hash, with signed checkpoints and a verifie
 
 ## Acceptance criteria
 
-- [ ] Editing, deleting or reordering any entry is detected by `verifyChain`
-- [ ] Concurrent appends are serialised
-- [ ] Checkpoints signed with the audit key
-- [ ] Export to JSON lines
+- [x] Editing, deleting or reordering any entry is detected by `verifyChain`
+- [x] Concurrent appends are serialised
+- [x] Checkpoints signed with the audit key
+- [x] Export to JSON lines
+
+## Progress
+
+- 2026-11-30 in-progress
+- 2026-11-30 done: sealed hash chain, signed head and checkpoints, verifyChain tamper matrix, JSONL export
