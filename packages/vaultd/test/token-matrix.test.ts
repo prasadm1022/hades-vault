@@ -1,3 +1,4 @@
+import type { EgressRequest } from "@hades/schemas";
 import { describe, expect, it } from "vitest";
 import { grant, makeEnv, stepUp, type Env } from "./helpers";
 
@@ -173,7 +174,7 @@ const DOORS: Door[] = ["verify", "authorize", "invoke", "egress", "report"];
 /** "allowed" when the door let the token do its job, "refused" otherwise. */
 async function knock(env: Env, door: Door, token: string): Promise<"allowed" | "refused"> {
   const call = { id: "c", tool: "fs.read", args: { path: "/a" } };
-  const fetchArgs = {
+  const fetchArgs: EgressRequest = {
     method: "GET",
     url: "https://api.example.com/",
     headers: {},
