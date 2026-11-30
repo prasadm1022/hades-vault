@@ -189,9 +189,7 @@ export function taskPrompt(req: StageRequest): string {
   }
   if (req.priorEvidence.length) {
     lines.push("Evidence recorded so far (for context; this stage needs its own):");
-    lines.push(
-      ...req.priorEvidence.slice(-12).map((e) => `  - ${e.kind}: ${quoted(e.ref, 100)}`),
-    );
+    lines.push(...req.priorEvidence.slice(-12).map((e) => `  - ${e.kind}: ${quoted(e.ref, 100)}`));
   }
   if (req.approvedCardIds.length) {
     lines.push(

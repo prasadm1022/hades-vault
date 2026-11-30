@@ -115,11 +115,8 @@ export class ConflictResolver {
     const out: ApprovalCard[] = [];
     for (const ids of unresolvedTies) {
       const subjectId = groupKey(ids);
-      const open = this.deps.store.cardLinks
-        .list({ purpose: "conflict-tie", subjectId })
-        .find((l) => !l.appliedAt);
-      const existing = open ? await this.deps.approvals.get(open.id) : undefined;
-      if (existing && existing.status === "pending") {
+      const existing = await this.cards.openCard("conflict-tie", subjectId);
+      if (existing) {
         out.push(existing);
         continue;
       }

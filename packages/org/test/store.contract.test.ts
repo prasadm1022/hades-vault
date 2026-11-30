@@ -208,6 +208,7 @@ describe.each(factories)("OrgStore contract: %s", (_name, make) => {
       teamId: "team_1",
       stage: "build",
       status: "ready",
+      rev: 0,
       fixRounds: 1,
       history: [],
       findings: [],

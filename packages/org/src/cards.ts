@@ -71,6 +71,19 @@ export class OrgCards {
     return card;
   }
 
+  /**
+   * The card org already has open for this decision, so a second request does not ask the user
+   * twice: one a human can still answer, or one they approved that has not been applied yet. A
+   * denied or expired card is not reused; the caller asks again.
+   */
+  async openCard(purpose: CardPurpose, subjectId: string): Promise<ApprovalCard | undefined> {
+    const open = this.deps.store.cardLinks.list({ purpose, subjectId }).find((l) => !l.appliedAt);
+    const card = open ? await this.deps.approvals.get(open.id) : undefined;
+    if (!card) return undefined;
+    const live = Date.parse(card.expiresAt) > this.deps.clock.now().getTime();
+    return (card.status === "pending" && live) || card.status === "approved" ? card : undefined;
+  }
+
   /** Read the card's state. Throws on a card org did not create, a kind/tool/hash mismatch or reuse. */
   async resolve(cardId: string, purpose: CardPurpose): Promise<CardResolution> {
     const link = this.deps.store.cardLinks.get(cardId);

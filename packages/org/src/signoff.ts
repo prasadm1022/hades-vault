@@ -35,7 +35,8 @@ const kindCounts = (evidence: readonly Evidence[]): string => {
 export function signoffBundle(deps: OrgDeps, charter: Charter) {
   const tickets = deps.store.tickets.list({ charterId: charter.id });
   const live = tickets.filter((t) => t.status !== "cancelled");
-  const runs = live.map((t) => deps.store.sopRuns.get(t.id));
+  // Spend counts every ticket's runs, including work that was cancelled after it cost money.
+  const runs = tickets.map((t) => deps.store.sopRuns.get(t.id));
   const vetoes = tickets.flatMap((t) => deps.store.vetoes.list({ ticketId: t.id }));
   const evidence = live.flatMap((t) => t.evidence);
   const costMicros = runs.reduce(
@@ -58,6 +59,7 @@ export function signoffBundle(deps: OrgDeps, charter: Charter) {
       overrideCardId: v.overrideCardId ?? null,
     })),
     costMicros,
+    runTainted: runs.some((r) => r?.taint.tainted === true),
   };
   return {
     tickets,
@@ -104,16 +106,11 @@ export class SignOff {
         "invalid-state",
         `charter ${charterId} is not ready for sign-off: ${problems.join("; ")}`,
       );
-    const open = this.deps.store.cardLinks
-      .list({ purpose: "signoff", subjectId: charterId })
-      .find((l) => !l.appliedAt);
-    if (open) {
-      const existing = await this.deps.approvals.get(open.id);
-      if (existing && existing.status === "pending") return existing;
-    }
+    const open = await this.cards.openCard("signoff", charterId);
+    if (open) return open;
     const goal = this.deps.store.goals.require(charter.goalId);
     const b = signoffBundle(this.deps, charter);
-    const overridden = b.vetoes.filter((v) => v.status === "overridden").length;
+    const resolved = b.vetoes.filter((v) => v.status !== "active").length;
     const facts: Record<string, string> = {
       charter: charter.id,
       goal: goal.id,
@@ -121,8 +118,12 @@ export class SignOff {
       priority: String(charter.priority),
       "evidence digest": b.digest,
       spend: formatUsd(usd(BigInt(b.costMicros))),
-      vetoes: `${b.vetoes.length} raised, ${overridden} resolved`,
-      taint: goal.taint.tainted ? "tainted goal" : "clean",
+      vetoes: `${b.vetoes.length} raised, ${resolved} resolved`,
+      taint: goal.taint.tainted
+        ? "tainted goal"
+        : b.digestInput.runTainted
+          ? "tainted run (read content from outside)"
+          : "clean",
     };
     b.live.forEach((t, i) => {
       facts[`ticket ${i + 1}`] = ticketLine(t);

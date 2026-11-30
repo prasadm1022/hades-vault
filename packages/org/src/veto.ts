@@ -91,7 +91,7 @@ export class VetoDesk {
     if (veto.status !== "active") fail("invalid-state", `veto ${vetoId} is ${veto.status}`);
     const updated = this.deps.store.vetoes.put({
       ...veto,
-      status: "overridden",
+      status: "withdrawn",
       resolvedAt: nowIso(this.deps),
     });
     this.afterResolved(veto.ticketId);
@@ -103,13 +103,8 @@ export class VetoDesk {
   async requestOverride(vetoId: Id): Promise<ApprovalCard> {
     const veto = this.deps.store.vetoes.require(vetoId);
     if (veto.status !== "active") fail("invalid-state", `veto ${vetoId} is ${veto.status}`);
-    const open = this.deps.store.cardLinks
-      .list({ purpose: "veto-override", subjectId: vetoId })
-      .find((l) => !l.appliedAt);
-    if (open) {
-      const existing = await this.deps.approvals.get(open.id);
-      if (existing && existing.status === "pending") return existing;
-    }
+    const open = await this.cards.openCard("veto-override", vetoId);
+    if (open) return open;
     const ticket = this.deps.store.tickets.require(veto.ticketId);
     const charter = this.deps.store.charters.require(ticket.charterId);
     const by = this.deps.store.employees.require(veto.raisedBy);
@@ -188,7 +183,10 @@ export class VetoDesk {
   private afterResolved(ticketId: Id): void {
     const ticket = this.deps.store.tickets.get(ticketId);
     if (!ticket || ticket.status !== "blocked" || this.activeFor(ticketId).length > 0) return;
-    const hasRun = !!this.deps.store.sopRuns.get(ticketId);
+    const run = this.deps.store.sopRuns.get(ticketId);
+    // A run waiting on the user for another reason stays blocked; the veto was not why.
+    if (run?.status === "escalated") return;
+    const hasRun = !!run;
     this.deps.store.tickets.put({
       ...ticket,
       status: hasRun ? "in-progress" : "open",

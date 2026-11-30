@@ -103,7 +103,8 @@ export const Veto = z.object({
   department: DepartmentId,
   raisedBy: z.string(),
   reason: z.string().min(1),
-  status: z.enum(["active", "overridden"]),
+  /** `overridden` only ever comes from an approved veto-override card; the department's own retreat is `withdrawn`. */
+  status: z.enum(["active", "overridden", "withdrawn"]),
   overrideCardId: z.string().optional(),
   createdAt: IsoTimestamp,
   resolvedAt: IsoTimestamp.optional(),

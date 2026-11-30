@@ -1,10 +1,8 @@
 import {
-  CLEAN_TAINT,
   MAX_FIX_ROUNDS,
   Taint,
   mergeTaint,
   sha256Hex,
-  type ApprovalCard,
   type Evidence,
   type Id,
   type SopStage,
@@ -19,7 +17,6 @@ import type { OrgTicket, SopHistoryEntry, SopRunState } from "./model";
 import type { SopDefinition, SopRegistry } from "./sop-definition";
 import type { StageExecution, StageExecutor } from "./sop-executor";
 import {
-  SOP_STAGES,
   missingEvidence,
   nextStage,
   parseStageReport,
@@ -97,9 +94,15 @@ interface Judgement {
   breaches: StageReport["breaches"];
   pendingCardId?: string;
   interrupted?: boolean;
+  /** What the agent's own report said, when it gave one. Only this can count as a failed review. */
+  verdict?: StageReport["verdict"];
 }
 
-const empty = (outcome: Judgement["outcome"], summary: string, findings: string[] = []): Judgement => ({
+const empty = (
+  outcome: Judgement["outcome"],
+  summary: string,
+  findings: string[] = [],
+): Judgement => ({
   outcome,
   summary,
   findings,
@@ -124,7 +127,10 @@ function judge(
   switch (exec.outcome) {
     case "needs-approval":
       return exec.pendingCardId
-        ? { ...empty("needs-approval", `${stage} stopped for approval card ${exec.pendingCardId}`), pendingCardId: exec.pendingCardId }
+        ? {
+            ...empty("needs-approval", `${stage} stopped for approval card ${exec.pendingCardId}`),
+            pendingCardId: exec.pendingCardId,
+          }
         : empty("error", `${stage} stopped for approval without naming a card`, [
             "the run stopped for approval but named no card",
           ]);
@@ -165,7 +171,13 @@ function judge(
     const findings = report.findings.length
       ? report.findings
       : [`${stage} reported failure without findings`];
-    return { ...base, outcome: "fail", summary: `${stage} failed: ${findings[0]}`, findings };
+    return {
+      ...base,
+      outcome: "fail",
+      summary: `${stage} failed: ${findings[0]}`,
+      findings,
+      verdict: "fail",
+    };
   }
   const missing = missingEvidence(stage, ticket.department, evidence, def?.stages[stage]?.requires);
   if (missing.length > 0) {
@@ -177,9 +189,10 @@ function judge(
         `missing evidence: ${missing.map((anyOf) => anyOf.join(" or ")).join("; ")}`,
         ...report.findings,
       ],
+      verdict: "pass",
     };
   }
-  return { ...base, outcome: "pass", summary: `${stage} passed`, findings: [] };
+  return { ...base, outcome: "pass", summary: `${stage} passed`, findings: [], verdict: "pass" };
 }
 
 /**
@@ -450,7 +463,12 @@ export class SopEngine {
       return settled(true);
     }
     if (j.outcome === "pass") {
-      ({ state, ticket } = await this.advance(state, stage, { history, taint, evidence: j.evidence }, j));
+      ({ state, ticket } = await this.advance(
+        state,
+        stage,
+        { history, taint, evidence: j.evidence },
+        j,
+      ));
     } else {
       ({ state, ticket } = await this.applyFailure(state, def, {
         findings: j.findings,
@@ -474,27 +492,24 @@ export class SopEngine {
     const ticketId = state.ticketId;
     // The veto may have arrived while the agent was working. A pass cannot carry the ticket into
     // deliver then; the review runs again once the veto is resolved.
+    const common = { history: done.history, taint: done.taint, findings: [] };
     if (stage === "review" && this.opts.vetoes.activeFor(ticketId).length > 0) {
-      return this.commit(
-        state,
-        { status: "blocked-veto", findings: [], ...done },
-        { evidence: done.evidence },
-      );
+      return this.commit(state, { ...common, status: "blocked-veto" }, { evidence: done.evidence });
     }
     const next = nextStage(stage);
     if (next) {
       return this.commit(
         state,
-        { stage: next, status: "ready", findings: [], pendingCardId: undefined, ...done },
+        { ...common, stage: next, status: "ready", pendingCardId: undefined },
         { evidence: done.evidence },
       );
     }
     // Retro passed. Lessons go to the learning plane first, so a crash right here re-runs the retro
     // (and re-queues under keys the sink can drop) rather than losing them.
-    await this.queueLessons(state, j.lessons, done.taint);
+    await this.queueLessons(state, j.lessons, done);
     const out = this.commit(
       state,
-      { status: "completed", findings: [], pendingCardId: undefined, ...done },
+      { ...common, status: "completed", pendingCardId: undefined },
       { evidence: done.evidence },
     );
     logDecision(this.deps, {
@@ -564,11 +579,11 @@ export class SopEngine {
     if (culprit) {
       for (const b of a.j.breaches) await hr.recordGuardrailBreach(culprit, b.description);
     }
-    if (a.stage === "review" && a.builderId) {
+    // Only the reviewer's own verdict counts: a crashed or report-less review says nothing about
+    // the builder, and a guardrail breach has already retired them.
+    if (a.stage === "review" && a.builderId && a.j.breaches.length === 0) {
       if (a.j.outcome === "pass") hr.recordPassedReview(a.builderId);
-      else if (a.j.outcome === "fail" || a.j.outcome === "missing-evidence") {
-        await hr.recordFailedReview(a.builderId);
-      }
+      else if (a.j.verdict === "fail") await hr.recordFailedReview(a.builderId);
     }
   }
 
@@ -663,13 +678,8 @@ export class SopEngine {
   ): Promise<{ state: SopRunState; ticket: OrgTicket }> {
     const store = this.deps.store;
     const ticket = store.tickets.require(state.ticketId);
-    const open = store.cardLinks
-      .list({ purpose: "escalation", subjectId: state.ticketId })
-      .find((l) => !l.appliedAt);
-    const existing = open ? await this.deps.approvals.get(open.id) : undefined;
-    if (existing && existing.status === "pending") {
-      return this.commit(state, { escalationCardId: existing.id });
-    }
+    const existing = await this.cards.openCard("escalation", state.ticketId);
+    if (existing) return this.commit(state, { escalationCardId: existing.id });
     const charter = store.charters.require(state.charterId);
     const dept = DEPARTMENTS[ticket.department];
     const spent = state.history.reduce((n, h) => n + h.costMicros, 0);
@@ -711,7 +721,10 @@ export class SopEngine {
       reasons: state.findings.slice(-2),
       data: { cardId: card.id, stage: state.stage },
     });
-    await audit(this.deps, "sop.escalated", state.ticketId, { cardId: card.id, stage: state.stage });
+    await audit(this.deps, "sop.escalated", state.ticketId, {
+      cardId: card.id,
+      stage: state.stage,
+    });
     return this.commit(state, { escalationCardId: card.id });
   }
 
@@ -765,24 +778,25 @@ export class SopEngine {
   private async queueLessons(
     state: SopRunState,
     lessons: readonly string[],
-    taint: Taint,
+    done: { history: SopHistoryEntry[]; taint: Taint },
   ): Promise<void> {
     const sink = this.deps.lessons;
-    if (!sink || lessons.length === 0) return;
+    const last = done.history.at(-1);
+    const employeeId = state.builderId ?? last?.employeeId;
+    if (!sink || lessons.length === 0 || !employeeId) return;
     const ticket = this.deps.store.tickets.require(state.ticketId);
-    const last = state.history.at(-1);
     for (const text of lessons) {
       const lesson: LessonCandidate = {
         key: sha256Hex(`${state.ticketId}\n${text}`),
         ticketId: state.ticketId,
         charterId: state.charterId,
-        employeeId: state.builderId ?? last?.employeeId ?? state.teamId,
+        employeeId,
         taskType: ticket.taskType,
         text,
         runId: last?.runId,
         at: nowIso(this.deps),
-        tainted: taint.tainted,
-        taintSources: [...taint.sources],
+        tainted: done.taint.tainted,
+        taintSources: [...done.taint.sources],
       };
       try {
         await sink.queue(lesson);
@@ -836,7 +850,3 @@ export class SopEngine {
     });
   }
 }
-
-export { SOP_STAGES };
-export type { ApprovalCard };
-export { CLEAN_TAINT };

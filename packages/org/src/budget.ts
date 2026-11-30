@@ -197,13 +197,8 @@ export class BudgetManager {
     if (input.amountMicros <= 0n) fail("invalid-input", "increase must be positive");
     const env = this.require(input.scope, period);
     const subjectId = env.id;
-    const open = this.deps.store.cardLinks
-      .list({ purpose: "budget-increase", subjectId })
-      .find((l) => !l.appliedAt);
-    if (open) {
-      const existing = await this.deps.approvals.get(open.id);
-      if (existing && existing.status === "pending") return existing;
-    }
+    const open = await this.cards.openCard("budget-increase", subjectId);
+    if (open) return open;
     const alloc = assertUsdMicros(env.allocated, "allocated");
     return this.cards.create({
       purpose: "budget-increase",

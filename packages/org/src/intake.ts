@@ -188,13 +188,8 @@ export class GoalIntake {
     const goal = this.deps.store.goals.require(charter.goalId);
     if (goal.status !== "charter-proposed")
       fail("invalid-state", `goal ${goal.id} is ${goal.status}`);
-    const open = this.deps.store.cardLinks
-      .list({ purpose: "charter-confirm", subjectId: charterId })
-      .find((l) => !l.appliedAt);
-    if (open) {
-      const existing = await this.deps.approvals.get(open.id);
-      if (existing) return existing;
-    }
+    const open = await this.cards.openCard("charter-confirm", charterId);
+    if (open) return open;
     const routing = this.deps.store.decisions.list({ kind: "routing", subject: charterId }).at(-1);
     const unroutable = routing?.data.unroutable === true;
     const lead = DEPARTMENTS[charter.leadDepartment];
