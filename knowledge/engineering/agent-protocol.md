@@ -41,6 +41,10 @@ Errors in other packages while others are mid-edit are not yours.
 - One short line, conventional prefix, no body, no trailers (the script adds them). Commit after each ticket or solid chunk, at least every 20 minutes.
 - Do not push. The orchestrator pushes.
 
+## Secrets in fixtures
+
+Never write a complete provider-format token (Stripe, GitHub, Slack, AWS, Google, Anthropic, SendGrid, npm, PEM private key) as a literal in source, tests or docs. GitHub push protection rejects the whole push. Assemble it from parts at runtime (`["sk", "live", x].join("_")`). `npm run check:secrets` finds offenders. Do not rewrite history or use a bypass link.
+
 ## Dependencies
 
 Installed at the root: zod, hash-wasm, @modelcontextprotocol/sdk, yaml, semver, fast-check, vitest, tsx, typescript. Avoid new ones. If unavoidable: MIT, Apache-2.0, BSD or ISC only, installed with `flock /tmp/hv-npm.lock npm install <name> -w @hades/<pkg>`.

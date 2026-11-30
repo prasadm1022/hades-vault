@@ -60,6 +60,10 @@ Node 22, ESM only, TypeScript strict. `node:sqlite` for storage.
 8. Fail closed. No secret value in any log, error, trace or test snapshot.
 9. Trading is paper only. Nothing in this repo routes a live order.
 
+## No realistic secrets in the repo
+
+GitHub push protection blocks any push that contains a complete provider token, even a documentation example. Never write one as a single literal in source, tests, fixtures or docs (Stripe, GitHub, Slack, AWS, Google, Anthropic, SendGrid, npm, PEM private keys). Build it from parts at runtime, for example `["sk", "live", x].join("_")`. `npm run check:secrets` enforces this. Never rewrite pushed history and never use a push-protection bypass link; fix the file.
+
 ## Tickets and honesty
 
 Work from `tickets/`. Mark `done` only when every acceptance criterion is ticked and has a test or document behind it; otherwise `partial` and say what is missing in the ticket. Gate suites run on scripted providers, so they test the machinery and not model quality; say so in reports.
