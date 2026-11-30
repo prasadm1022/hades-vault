@@ -51,10 +51,17 @@ const ref = z
   .string()
   .regex(REF_RE, "invalid ref")
   .refine((s) => !s.startsWith("-"), "ref must not start with '-'");
-const name = z
-  .string()
-  .regex(NAME_RE, "invalid name")
-  .refine((s) => !s.startsWith("-") && !s.includes(".."), "invalid name");
+/** A plain branch or tag name, by the rules of `git check-ref-format`: it cannot be a flag or a path. */
+const isPlainName = (s: string): boolean =>
+  !s.startsWith("-") &&
+  !s.startsWith("/") &&
+  !s.endsWith("/") &&
+  !s.endsWith(".") &&
+  !s.endsWith(".lock") &&
+  !s.includes("..") &&
+  !s.includes("//") &&
+  !s.split("/").some((part) => part.startsWith("."));
+const name = z.string().regex(NAME_RE, "invalid name").refine(isPlainName, "invalid name");
 
 const Args = z.object({
   subcommand: z.enum(GIT_SUBCOMMANDS),
