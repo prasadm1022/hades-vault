@@ -14,3 +14,6 @@ export * from "./stats";
 export * from "./scorecard";
 export * from "./marketdata";
 export * from "./replay";
+export * from "./paperclock";
+export * from "./livegates";
+export * from "./settlement";

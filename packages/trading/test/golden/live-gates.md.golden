@@ -1,0 +1,18 @@
+# Live trading gate checklist
+
+> This report only reports. Nothing in this package can turn live trading on: the paper broker has no live mode and no function here changes any state. Meeting every gate makes live trading eligible for a human decision with an approval card in the vault console. It does not make that decision.
+
+- Evaluated at: 2024-04-15T12:00:00Z
+- Result: 3 of 6 gates are not met
+- Clean day: a session day is clean when: 1. the engine processed at least one market-data step that day; 2. no order reached the book without a risk-gate receipt; 3. no expected bar was missing from the feed; 4. the kill switch did not fire; 5. the books reconciled against the fills at the end of the day. The daily loss halt and rejected orders are limits working, not failures.
+
+| Gate | Status | Detail | Evidence |
+| --- | --- | --- | --- |
+| 30 consecutive clean paper trading days | NOT MET | 9 consecutive clean days now (longest 20); 29 clean and 1 not clean of 30 session days; 30 needed. | `paper-clock:sha256:67b043b5665dc74b251640aac408dac9c3f8d5aba77a83b9d0e5de02fd43e229`, `paper-days:2024-01-22..2024-01-30` |
+| Compliance sign-off | met | Signed off by Carol Compliance (Head of Compliance) at 2024-04-10T09:00:00Z. | `doc:compliance-memo-2024-04-10` |
+| Jurisdiction check | met | Permitted in DE, checked by Carol Compliance at 2024-04-10T09:30:00Z. | `doc:jurisdiction-DE-2024-04` |
+| External review | NOT MET | no external review was supplied | none |
+| Trade-only keys declared | NOT MET | 1 of 1 declared key(s) can do more than trade (withdrawal enabled, no trade scope, or a scope other than read and trade). | `ticket:HV-777` |
+| Named second approver | met | Approved by Bob Approver, a different person from Alice Requester, at 2024-04-14T08:00:00Z. | `card:approval-0042` |
+
+Evidence references are pointers. They are not fetched or followed here.

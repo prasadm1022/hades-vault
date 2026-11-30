@@ -323,6 +323,8 @@ export function reconcile(
     qty.set(f.symbol, (qty.get(f.symbol) ?? 0n) + (f.side === "buy" ? f.qty : -f.qty));
   }
   const snap = p.snapshot();
+  // A position the books hold but no fill explains is a mismatch too, not something to skip.
+  for (const pos of snap.positions) if (!qty.has(pos.symbol)) qty.set(pos.symbol, 0n);
   if (cash !== snap.cash) problems.push(`cash ${snap.cash} != ledger ${cash}`);
   if (fees !== snap.fees) problems.push(`fees ${snap.fees} != ledger ${fees}`);
   for (const [s, q] of qty) {

@@ -6,6 +6,7 @@ import {
   toUnits,
   type Bar,
   type ClosedTrade,
+  type PaperDayFactsInput,
   type PaperBrokerConfig,
 } from "../src/index";
 
@@ -184,5 +185,16 @@ export const brokerConfig = (over: Partial<PaperBrokerConfig> = {}): PaperBroker
   risk: LOOSE_RISK,
   costs: FREE,
   seed: 1,
+  ...over,
+});
+
+/** Facts for one clean paper session day; `over` breaks exactly the rule a test is about. */
+export const facts = (day: string, over: Partial<PaperDayFactsInput> = {}): PaperDayFactsInput => ({
+  day,
+  steps: 390,
+  dataGaps: 0,
+  riskGateBypasses: 0,
+  killEvents: 0,
+  reconciled: true,
   ...over,
 });
