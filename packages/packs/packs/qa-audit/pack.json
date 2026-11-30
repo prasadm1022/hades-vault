@@ -1,0 +1,10 @@
+{
+  "id": "qa-audit",
+  "department": "qa-audit",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Internal audit, evaluation re-runs and ledger audit for the QA and Audit department, which holds a veto. The audit checks are fixed code in the vault that no agent can change.",
+  "roles": ["auditor"],
+  "sops": ["internal-audit", "eval-rerun", "ledger-audit"],
+  "skills": ["audit-run", "eval-rerun", "ledger-audit"]
+}

@@ -82,7 +82,12 @@ const TOOL_LIST: Tool[] = [
       "Propose a goal to Hades as a DRAFT. It starts nothing: a person reviews it in the vault " +
       "console and confirms a charter there. You cannot confirm, approve or sign off.",
     inputSchema: schemaOf(SubmitArgs),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   },
   {
     name: "goal_status",
@@ -92,7 +97,8 @@ const TOOL_LIST: Tool[] = [
   },
   {
     name: "list_charters",
-    description: "List charters (id, title, status, priority, department) of goals you submitted. Read only.",
+    description:
+      "List charters (id, title, status, priority, department) of goals you submitted. Read only.",
     inputSchema: schemaOf(ListArgs),
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
@@ -150,13 +156,23 @@ export function createIntakeServer(api: IntakeApi, opts: IntakeServerOptions = {
     const a = SubmitArgs.safeParse(raw);
     if (!a.success) return refuse(`invalid arguments: ${fields(a.error)}`);
     // Counted before the first await, so parallel calls cannot slip past the cap.
-    if (submitted >= maxSubmissions) return refuse("this connection has reached its limit of draft goals");
+    if (submitted >= maxSubmissions)
+      return refuse("this connection has reached its limit of draft goals");
     submitted++;
     const made = Goal.safeParse(
-      await api.submitGoal({ text: a.data.text, source: "coding-agent", taint: CODING_AGENT_TAINT }),
+      await api.submitGoal({
+        text: a.data.text,
+        source: "coding-agent",
+        taint: CODING_AGENT_TAINT,
+      }),
     );
     // A wiring mistake must not look like success: only a tainted coding-agent draft is a draft here.
-    if (!made.success || made.data.status !== "draft" || made.data.source !== "coding-agent" || !made.data.taint.tainted)
+    if (
+      !made.success ||
+      made.data.status !== "draft" ||
+      made.data.source !== "coding-agent" ||
+      !made.data.taint.tainted
+    )
       return refuse("intake did not record a draft; ask the person to check the vault console");
     return ok({
       goalId: made.data.id,
@@ -186,7 +202,10 @@ export function createIntakeServer(api: IntakeApi, opts: IntakeServerOptions = {
     const limit = a.data.limit ?? 20;
     if (a.data.goalId && !(await visibleGoal(a.data.goalId))) return ok({ charters: [] });
     // Ask for more than `limit`: the goals this channel may not see are filtered out afterwards.
-    const all = await api.listCharters({ ...(a.data.goalId ? { goalId: a.data.goalId } : {}), limit: 200 });
+    const all = await api.listCharters({
+      ...(a.data.goalId ? { goalId: a.data.goalId } : {}),
+      limit: 200,
+    });
     const out: Record<string, unknown>[] = [];
     const seen = new Map<string, boolean>();
     for (const raw of all) {

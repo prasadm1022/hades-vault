@@ -1,0 +1,37 @@
+{
+  "id": "internal-audit",
+  "title": "Internal audit",
+  "version": "0.1.0",
+  "department": "qa-audit",
+  "taskTypes": ["*", "qa-audit.internal-audit", "qa-audit.quality-check"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the period and what is in scope. The four audit checks always all run."
+    },
+    "plan": {
+      "instructions": "List the records the findings will concern and who owns them.",
+      "roles": ["auditor"]
+    },
+    "build": {
+      "instructions": "Use the audit-run skill. The checks are fixed code in the vault: run them and report the result as it is. You cannot change, skip or add a check.",
+      "roles": ["auditor"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "The checks are deterministic: run the audit tool a second time on the same data and compare. Report both runs. A difference is itself a finding.",
+      "roles": ["auditor"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Compare the report with the tool output: nothing softened, every failing or erroring check present, no secret value in the text.",
+      "roles": ["tester"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the audit result first. A failing check is a failing audit and blocks a release; this department can veto, and only the CEO can override.",
+      "roles": ["auditor"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

@@ -553,3 +553,48 @@ describe("maintenance pipelines", () => {
     );
   });
 });
+
+describe("QA and audit guardrails", () => {
+  const AUDIT_TOOLS = ["audit.eval-rerun", "audit.ledger", "audit.report", "audit.run"];
+
+  it("no role or skill anywhere has an audit tool beyond the four, so none can edit a check", () => {
+    const tools = [
+      ...allRoles().flatMap(({ role }) => toolsOf(role.defaultGrants)),
+      ...allSkills().flatMap((s) => s.skill.manifest.requires.tools),
+    ].filter((t) => t.startsWith("audit."));
+    expect(tools.length).toBeGreaterThan(0);
+    for (const t of tools) {
+      expect(AUDIT_TOOLS, t).toContain(t);
+      expect(t).not.toMatch(
+        /edit|config|define|disable|skip|waive|override|register|remove|delete/,
+      );
+    }
+  });
+
+  it("the auditor reads, runs the fixed checks and writes reports, nothing else", () => {
+    const auditor = pack("qa-audit")!.roles.find((r) => r.id === "auditor")!;
+    expect(toolsOf(auditor.defaultGrants).sort()).toEqual([
+      "audit.eval-rerun",
+      "audit.ledger",
+      "audit.report",
+      "audit.run",
+      "fs.read",
+    ]);
+    for (const g of auditor.defaultGrants.filter((x) => x.classes.includes("write-local"))) {
+      expect(["audit.report", "audit.eval-rerun"]).toContain(g.tool);
+    }
+    expect(DEPARTMENTS["qa-audit"].hasVeto).toBe(true);
+  });
+
+  it("the skills name the four checks and say a failing check fails the audit", () => {
+    const skill = pack("qa-audit")!.skills.find((s) => s.skill.manifest.name === "audit-run")!;
+    for (const word of [/hash chain/i, /receipt/i, /budget envelope/i, /ledger balances/i]) {
+      expect(skill.skill.body).toMatch(word);
+    }
+    expect(skill.skill.body).toMatch(/no way to change, skip or add a check/i);
+    expect(skill.skill.body).toMatch(/failing check is a failing audit/i);
+    const sop = pack("qa-audit")!.sops.find((s) => s.id === "internal-audit")!;
+    expect(sop.stages.deliver?.instructions).toMatch(/blocks a release/i);
+    expect(sop.stages.verify?.instructions).toMatch(/deterministic/i);
+  });
+});

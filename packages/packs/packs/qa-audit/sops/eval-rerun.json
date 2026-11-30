@@ -1,0 +1,33 @@
+{
+  "id": "eval-rerun",
+  "title": "Evaluation re-run",
+  "version": "0.1.0",
+  "department": "qa-audit",
+  "taskTypes": ["qa-audit.eval-rerun"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the suites and their stored baselines."
+    },
+    "build": {
+      "instructions": "Use the eval-rerun skill. Say for each suite whether it runs on a scripted model, which tests machinery, or on a real one.",
+      "roles": ["auditor"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Re-run once more and confirm the result matches the first re-run. Report pass rates, regressions and cost.",
+      "roles": ["auditor"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Check that no suite, baseline or grader was changed to make a result match.",
+      "roles": ["tester"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver regressions first, then improvements and cost.",
+      "roles": ["auditor"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

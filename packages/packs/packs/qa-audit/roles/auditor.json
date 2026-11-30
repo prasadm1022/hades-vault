@@ -1,0 +1,31 @@
+{
+  "id": "auditor",
+  "title": "Auditor",
+  "department": "qa-audit",
+  "team": "audit",
+  "description": "Runs the vault's fixed audit checks, re-runs evaluation suites and audits the ledger, read-only. Independent of the teams it audits. Has no tool that edits, skips or adds a check.",
+  "defaultSkills": ["audit-run", "eval-rerun", "ledger-audit"],
+  "defaultGrants": [
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "audit.run",
+      "classes": ["read"]
+    },
+    {
+      "tool": "audit.ledger",
+      "classes": ["read"]
+    },
+    {
+      "tool": "audit.eval-rerun",
+      "classes": ["read", "write-local"]
+    },
+    {
+      "tool": "audit.report",
+      "classes": ["read", "write-local"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

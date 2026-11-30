@@ -1,0 +1,33 @@
+{
+  "id": "ledger-audit",
+  "title": "Ledger audit",
+  "version": "0.1.0",
+  "department": "qa-audit",
+  "taskTypes": ["qa-audit.ledger-audit"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the period and the currencies. The audit is read-only."
+    },
+    "build": {
+      "instructions": "Use the ledger-audit skill. Read-only: corrections are made by Finance with new entries.",
+      "roles": ["auditor"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Re-read the trial balance and re-count the findings against the entries. Report the counts.",
+      "roles": ["auditor"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Check each finding names its entries and states its amounts in minor units.",
+      "roles": ["tester"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the findings in order of size, with questions for the books' owner.",
+      "roles": ["auditor"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

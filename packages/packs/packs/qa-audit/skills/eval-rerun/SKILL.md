@@ -1,6 +1,6 @@
 ---
 name: eval-rerun
-description: Re-run the evaluation and gate suites against stored baselines and report what regressed, what improved and what changed in cost. Use before a release or after a change to skills, prompts or models, when someone must check the numbers independently.
+description: Re-run the evaluation and gate suites against stored baselines and report what regressed, what improved and what changed in cost. Use when a release is near, or skills, prompts or models have changed, and someone other than the author must check the numbers.
 license: MIT
 version: 0.1.0
 requires:
