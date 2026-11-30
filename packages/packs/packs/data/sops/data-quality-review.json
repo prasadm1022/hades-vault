@@ -1,0 +1,33 @@
+{
+  "id": "data-quality-review",
+  "title": "Data quality review",
+  "version": "0.1.0",
+  "department": "data",
+  "taskTypes": ["data.pipeline", "data.quality-check"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the dataset, its owner and what it is used for. The use decides which problems matter."
+    },
+    "build": {
+      "instructions": "Use the data-quality-check skill: profile and check, then rank the problems with counts and keys, never values.",
+      "roles": ["data-analyst"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Re-run the checks that found blocking or serious problems and confirm the counts. Report the checks run and their results.",
+      "roles": ["data-analyst"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Check the verdict follows from the counts and that no value of a personal field appears in the report.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the verdict (fit, fit with limits or not fit) and what the owner should check. This review fixes nothing.",
+      "roles": ["data-analyst"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

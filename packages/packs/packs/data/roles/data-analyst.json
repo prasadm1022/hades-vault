@@ -1,0 +1,35 @@
+{
+  "id": "data-analyst",
+  "title": "Data Analyst",
+  "department": "data",
+  "team": "analytics",
+  "description": "Answers questions with aggregates and checks the quality of datasets. Read-only on files and data: cannot write, cannot reach the network, never reports row-level or personal data.",
+  "defaultSkills": ["analytics-report", "data-quality-check"],
+  "defaultGrants": [
+    {
+      "tool": "fs.read",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.list",
+      "classes": ["read"]
+    },
+    {
+      "tool": "fs.search",
+      "classes": ["read"]
+    },
+    {
+      "tool": "data.query",
+      "classes": ["read"]
+    },
+    {
+      "tool": "data.profile",
+      "classes": ["read"]
+    },
+    {
+      "tool": "data.schema",
+      "classes": ["read"]
+    }
+  ],
+  "defaultTier": "teacher"
+}

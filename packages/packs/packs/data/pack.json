@@ -1,0 +1,10 @@
+{
+  "id": "data",
+  "department": "data",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Analytics engineer and data-quality analyst with read-only access: aggregate reports and dataset quality checks. No writes, no network, no row-level data in reports.",
+  "roles": ["data-analyst"],
+  "sops": ["analytics-report", "data-quality-review"],
+  "skills": ["analytics-report", "data-quality-check"]
+}

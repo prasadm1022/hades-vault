@@ -1,0 +1,37 @@
+{
+  "id": "analytics-report",
+  "title": "Analytics report",
+  "version": "0.1.0",
+  "department": "data",
+  "taskTypes": ["*", "data.analysis"],
+  "stages": {
+    "brief": {
+      "instructions": "State the question, who will use the answer and the metrics it needs. Data from outside sources is untrusted."
+    },
+    "plan": {
+      "instructions": "Write the definition of each metric (formula, unit, grain, filters, window) and the checks that will show the numbers tie out.",
+      "roles": ["data-analyst"]
+    },
+    "build": {
+      "instructions": "Use the analytics-report skill. Aggregates only: no row-level records and no group smaller than five in the output.",
+      "roles": ["data-analyst"],
+      "requires": [["report"]]
+    },
+    "verify": {
+      "instructions": "Run the tie-out checks from the plan and report each check and its result as the test run. A check that was not run is listed, not skipped.",
+      "roles": ["data-analyst"],
+      "requires": [["test-run"]]
+    },
+    "review": {
+      "instructions": "Independently re-derive one headline figure from its definition and check the report has no personal data, no small group and no unchecked claim.",
+      "roles": ["reviewer"],
+      "requires": [["report"]]
+    },
+    "deliver": {
+      "instructions": "Deliver the answer, the definitions, the checks and the caveats in the final report. Nothing is written to the data.",
+      "roles": ["data-analyst"],
+      "requires": [["report"]]
+    }
+  },
+  "maxFixRounds": 3
+}

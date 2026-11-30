@@ -598,3 +598,34 @@ describe("QA and audit guardrails", () => {
     expect(sop.stages.verify?.instructions).toMatch(/deterministic/i);
   });
 });
+
+describe("data and analytics guardrails", () => {
+  const data = () => pack("data")!;
+
+  it("the role and both skills can only read", () => {
+    for (const r of data().roles) {
+      for (const g of r.defaultGrants) {
+        expect(g.classes, `${r.id} ${g.tool}`).toEqual(["read"]);
+        expect(g.tool).toMatch(/^(fs\.(read|list|search)|data\.(query|profile|schema))$/);
+      }
+    }
+    for (const s of data().skills) {
+      const m = s.skill.manifest;
+      expect(m.requires.classes, m.name).toEqual(["read"]);
+      expect(m.requires.hosts, m.name).toEqual([]);
+      expect(m.requires.tools.join(" "), m.name).not.toMatch(/write|edit|delete|net\./);
+    }
+  });
+
+  it("reports hold aggregates only: no rows, no identifiers, no small groups", () => {
+    for (const s of data().skills) {
+      expect(s.skill.body, s.skill.manifest.name).toMatch(/fewer than 5/i);
+      expect(s.skill.body, s.skill.manifest.name).toMatch(/Privacy rules/);
+    }
+    const analytics = data().skills.find((s) => s.skill.manifest.name === "analytics-report")!;
+    expect(analytics.skill.body).toMatch(/never pull or print row-level records/i);
+    expect(
+      data().sops.find((s) => s.id === "analytics-report")?.stages.build?.instructions,
+    ).toMatch(/no row-level records/i);
+  });
+});
