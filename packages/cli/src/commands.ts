@@ -1,0 +1,36 @@
+import type { CommandSpec } from "./command";
+import { demoCommand } from "./demo";
+import { doctorCommand, initCommand } from "./cmd/init";
+import { auditCommand, killCommand, skillsCommand } from "./cmd/misc";
+import { consoleCommand, vaultCommand } from "./cmd/vault";
+import {
+  approveCommand,
+  budgetCommand,
+  denyCommand,
+  employeesCommand,
+  goalCommand,
+  inboxCommand,
+  runCommand,
+  statusCommand,
+  teamsCommand,
+} from "./cmd/work";
+
+export const COMMANDS: CommandSpec[] = [
+  initCommand,
+  doctorCommand,
+  vaultCommand,
+  consoleCommand,
+  goalCommand,
+  inboxCommand,
+  approveCommand,
+  denyCommand,
+  statusCommand,
+  employeesCommand,
+  teamsCommand,
+  skillsCommand,
+  auditCommand,
+  budgetCommand,
+  killCommand,
+  runCommand,
+  demoCommand,
+];
