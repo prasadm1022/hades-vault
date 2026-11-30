@@ -1,0 +1,167 @@
+{
+  "_provenance": "Hand-written to the public Anthropic Messages API reference (POST /v1/messages). Not captured from live calls: no key or network was available when this was written. Re-record with RecordingProvider before relying on field-level fidelity.",
+  "requestGolden": {
+    "model": "claude-example-model",
+    "max_tokens": 1024,
+    "system": "You are a careful assistant.",
+    "messages": [
+      {
+        "role": "user",
+        "content": [{ "type": "text", "text": "Read README.md and summarise it." }]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          { "type": "text", "text": "Reading it." },
+          {
+            "type": "tool_use",
+            "id": "toolu_01",
+            "name": "fs__read",
+            "input": { "path": "README.md" }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [{ "type": "tool_result", "tool_use_id": "toolu_01", "content": "# Title" }]
+      }
+    ],
+    "tools": [
+      {
+        "name": "fs__read",
+        "description": "Read a file.",
+        "input_schema": {
+          "type": "object",
+          "properties": { "path": { "type": "string" } },
+          "required": ["path"]
+        }
+      },
+      {
+        "name": "git",
+        "description": "Run git.",
+        "input_schema": { "type": "object", "properties": {} }
+      }
+    ],
+    "temperature": 0.2,
+    "stop_sequences": ["END"]
+  },
+  "text": {
+    "id": "msg_01XFDUDYJgAACzvnptvVoYEL",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [{ "type": "text", "text": "Hello! How can I help?" }],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": {
+      "input_tokens": 12,
+      "output_tokens": 9,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "service_tier": "standard"
+    }
+  },
+  "toolUse": {
+    "id": "msg_01Aq9w938a90dw8q",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [
+      { "type": "text", "text": "I'll read the file." },
+      {
+        "type": "tool_use",
+        "id": "toolu_01A09q90qw90lq917835lq9",
+        "name": "fs__read",
+        "input": { "path": "README.md" }
+      }
+    ],
+    "stop_reason": "tool_use",
+    "stop_sequence": null,
+    "usage": {
+      "input_tokens": 2095,
+      "output_tokens": 84,
+      "cache_creation_input_tokens": 1500,
+      "cache_read_input_tokens": 400
+    }
+  },
+  "parallelTools": {
+    "id": "msg_02",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [
+      { "type": "tool_use", "id": "toolu_a", "name": "fs__read", "input": { "path": "a.txt" } },
+      { "type": "tool_use", "id": "toolu_b", "name": "git", "input": { "subcommand": "status" } }
+    ],
+    "stop_reason": "tool_use",
+    "stop_sequence": null,
+    "usage": { "input_tokens": 10, "output_tokens": 20 }
+  },
+  "thinking": {
+    "id": "msg_03",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [
+      { "type": "thinking", "thinking": "Let me think.", "signature": "EqQBCgIYAhIM" },
+      { "type": "text", "text": "Answer." }
+    ],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": { "input_tokens": 5, "output_tokens": 7 }
+  },
+  "maxTokens": {
+    "id": "msg_04",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [{ "type": "text", "text": "The answer is cut o" }],
+    "stop_reason": "max_tokens",
+    "stop_sequence": null,
+    "usage": { "input_tokens": 5, "output_tokens": 1024 }
+  },
+  "stopSequence": {
+    "id": "msg_05",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [{ "type": "text", "text": "one two" }],
+    "stop_reason": "stop_sequence",
+    "stop_sequence": "END",
+    "usage": { "input_tokens": 5, "output_tokens": 3 }
+  },
+  "refusal": {
+    "id": "msg_06",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [{ "type": "text", "text": "I can't help with that." }],
+    "stop_reason": "refusal",
+    "stop_sequence": null,
+    "usage": { "input_tokens": 5, "output_tokens": 6 }
+  },
+  "unknownStop": {
+    "id": "msg_07",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-example-model",
+    "content": [],
+    "stop_reason": "something_new",
+    "usage": { "input_tokens": 1, "output_tokens": 0 }
+  },
+  "errorRateLimit": {
+    "type": "error",
+    "error": {
+      "type": "rate_limit_error",
+      "message": "Number of request tokens has exceeded your per-minute rate limit"
+    }
+  },
+  "errorOverloaded": {
+    "type": "error",
+    "error": { "type": "overloaded_error", "message": "Overloaded" }
+  },
+  "errorInvalid": {
+    "type": "error",
+    "error": { "type": "invalid_request_error", "message": "max_tokens: Field required" }
+  }
+}

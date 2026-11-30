@@ -219,9 +219,9 @@
       "outputPerMTok": 0,
       "cacheReadPerMTok": 0,
       "cacheWritePerMTok": 0,
-      "source": "local: deterministic test provider, no cost",
+      "source": "local: deterministic test provider, zero by definition (no provider page to check)",
       "asOf": "2026-11-29",
-      "verify": false
+      "verify": true
     }
   ]
 }

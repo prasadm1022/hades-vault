@@ -1,0 +1,194 @@
+{
+  "_provenance": "Hand-written to the public OpenAI chat-completions reference (POST /v1/chat/completions) and the variants vLLM and llama.cpp emit. Not captured from live calls: no key or network was available when this was written. Re-record with RecordingProvider before relying on field-level fidelity.",
+  "requestGolden": {
+    "model": "local-model",
+    "messages": [
+      { "role": "system", "content": "You are a careful assistant." },
+      { "role": "user", "content": "Read README.md and summarise it." },
+      {
+        "role": "assistant",
+        "content": "Reading it.",
+        "tool_calls": [
+          {
+            "id": "toolu_01",
+            "type": "function",
+            "function": { "name": "fs__read", "arguments": "{\"path\":\"README.md\"}" }
+          }
+        ]
+      },
+      { "role": "tool", "tool_call_id": "toolu_01", "content": "# Title" }
+    ],
+    "max_tokens": 1024,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "fs__read",
+          "description": "Read a file.",
+          "parameters": {
+            "type": "object",
+            "properties": { "path": { "type": "string" } },
+            "required": ["path"]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "git",
+          "description": "Run git.",
+          "parameters": { "type": "object", "properties": {} }
+        }
+      }
+    ],
+    "temperature": 0.2,
+    "stop": ["END"]
+  },
+  "text": {
+    "id": "chatcmpl-123",
+    "object": "chat.completion",
+    "created": 1700000000,
+    "model": "local-model",
+    "choices": [
+      {
+        "index": 0,
+        "message": { "role": "assistant", "content": "Hello! How can I help?" },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": { "prompt_tokens": 12, "completion_tokens": 9, "total_tokens": 21 }
+  },
+  "toolCalls": {
+    "id": "chatcmpl-124",
+    "object": "chat.completion",
+    "created": 1700000001,
+    "model": "local-model",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_a",
+              "type": "function",
+              "function": { "name": "fs__read", "arguments": "{\"path\": \"a.txt\"}" }
+            },
+            {
+              "id": "call_b",
+              "type": "function",
+              "function": { "name": "git", "arguments": "{\"subcommand\":\"status\"}" }
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 2095,
+      "completion_tokens": 84,
+      "total_tokens": 2179,
+      "prompt_tokens_details": { "cached_tokens": 400 }
+    }
+  },
+  "stopWithToolCalls": {
+    "id": "chatcmpl-125",
+    "object": "chat.completion",
+    "model": "local-model",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            { "id": "call_c", "type": "function", "function": { "name": "git", "arguments": "{}" } }
+          ]
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": { "prompt_tokens": 3, "completion_tokens": 4 }
+  },
+  "badArguments": {
+    "id": "chatcmpl-126",
+    "object": "chat.completion",
+    "model": "local-model",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_d",
+              "type": "function",
+              "function": { "name": "git", "arguments": "{\"subcommand\": \"sta" }
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    ],
+    "usage": { "prompt_tokens": 3, "completion_tokens": 4 }
+  },
+  "length": {
+    "id": "chatcmpl-127",
+    "object": "chat.completion",
+    "model": "local-model",
+    "choices": [
+      {
+        "index": 0,
+        "message": { "role": "assistant", "content": "cut o" },
+        "finish_reason": "length"
+      }
+    ],
+    "usage": { "prompt_tokens": 5, "completion_tokens": 1024 }
+  },
+  "contentFilter": {
+    "id": "chatcmpl-128",
+    "object": "chat.completion",
+    "model": "local-model",
+    "choices": [
+      {
+        "index": 0,
+        "message": { "role": "assistant", "content": null },
+        "finish_reason": "content_filter"
+      }
+    ],
+    "usage": { "prompt_tokens": 5, "completion_tokens": 0 }
+  },
+  "noUsage": {
+    "id": "chatcmpl-129",
+    "object": "chat.completion",
+    "model": "local-model",
+    "choices": [
+      { "index": 0, "message": { "role": "assistant", "content": "ok" }, "finish_reason": "stop" }
+    ]
+  },
+  "unknownFinish": {
+    "id": "chatcmpl-130",
+    "object": "chat.completion",
+    "model": "local-model",
+    "choices": [
+      { "index": 0, "message": { "role": "assistant", "content": "ok" }, "finish_reason": "weird" }
+    ],
+    "usage": { "prompt_tokens": 1, "completion_tokens": 1 }
+  },
+  "errorRateLimit": {
+    "error": {
+      "message": "Rate limit reached",
+      "type": "rate_limit_error",
+      "code": "rate_limit_exceeded"
+    }
+  },
+  "errorInvalid": {
+    "error": {
+      "message": "Invalid parameter: messages",
+      "type": "invalid_request_error",
+      "code": "invalid_value"
+    }
+  }
+}
