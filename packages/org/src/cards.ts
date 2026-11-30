@@ -21,6 +21,14 @@ export interface NewOrgCard {
   payload?: Record<string, unknown>;
 }
 
+/** A decision by nobody, by org itself or by the requester is not a human decision. */
+export function assertHumanDecision(card: ApprovalCard): void {
+  const by = (card.decidedBy ?? "").split(",").map((x) => x.trim());
+  if (by.some((b) => !b || b === card.requestedBy || b === "org")) {
+    fail("card-not-approved", `card ${card.id} was not decided by a human`);
+  }
+}
+
 export type CardResolution =
   | { outcome: "pending"; link: CardLink; card: ApprovalCard }
   | { outcome: "approved" | "denied" | "expired"; link: CardLink; card: ApprovalCard };
@@ -76,12 +84,13 @@ export class OrgCards {
     }
     const expired = Date.parse(card.expiresAt) <= this.deps.clock.now().getTime();
     switch (card.status) {
-      case "approved": // Only a human decision counts, and only one made before expiry.
-      {
+      case "approved": {
+        // Only a human decision counts, and only one made before expiry.
         const decidedInTime = card.decidedAt
           ? Date.parse(card.decidedAt) <= Date.parse(card.expiresAt)
           : !expired;
-        if (!card.decidedBy || !decidedInTime) return { outcome: "expired", link, card };
+        if (!decidedInTime) return { outcome: "expired", link, card };
+        assertHumanDecision(card);
         return { outcome: "approved", link, card };
       }
       case "pending":

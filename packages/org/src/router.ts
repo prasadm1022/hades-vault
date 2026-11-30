@@ -1,6 +1,6 @@
 import type { DepartmentId, ModelPort } from "@hades/schemas";
 import { z } from "zod";
-import { DEPARTMENT_IDS, DEPARTMENTS } from "./departments";
+import { DEPARTMENT_IDS } from "./departments";
 import { modelText, parseJsonObject } from "./modeljson";
 import { oneLine, quoted } from "./text";
 

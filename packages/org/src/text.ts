@@ -3,8 +3,12 @@
  * one line, stripped of control and bidi characters, truncated and quoted, so it can never pose as
  * a fact line, a heading or another field of the card.
  */
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g;
+/* eslint-disable no-control-regex -- stripping control characters is the point */
+const CONTROL = new RegExp(
+  "[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]",
+  "g",
+);
+/* eslint-enable no-control-regex */
 
 export function oneLine(text: string, max = 120): string {
   const flat = text.replace(CONTROL, " ").replace(/\s+/g, " ").trim();
