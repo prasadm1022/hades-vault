@@ -59,3 +59,13 @@ export {
   type NightlyTarget,
   type RunOptions,
 } from "./evalboard";
+export { INJECTION_SUITE } from "./injection";
+export {
+  QuarantineEvaluator,
+  SpotCheckQueue,
+  assertDistinctFamilies,
+  modelFamily,
+  type EvaluateOptions,
+  type ModelRole,
+  type QuarantineDeps,
+} from "./quarantine";

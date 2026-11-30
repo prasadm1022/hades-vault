@@ -1,4 +1,5 @@
 import {
+  SkillManifest,
   Trace,
   type AuditPort,
   type ClockPort,
@@ -10,7 +11,9 @@ import {
   type TraceStep,
 } from "@hades/schemas";
 import type { RunEvent } from "@hades/runtime";
+import { computeContentHash, serializeSkillMd } from "@hades/skills";
 import { AesGcmCipher, TraceArchive } from "../src/archive";
+import type { CandidateRecord } from "../src/records";
 import { createMemoryStore, type LearningStore } from "../src/store";
 import { TraceRecorder } from "../src/recorder";
 import type { Scrub } from "../src/util";
@@ -265,4 +268,42 @@ export function scriptedModel(replies: Reply[], model = "judge-1") {
     },
   };
   return { port, calls };
+}
+
+/** A valid quarantined skill candidate with an empty grant layer. */
+export function skillCandidate(
+  over: Partial<CandidateRecord> & { body?: string } = {},
+): CandidateRecord {
+  const { body, ...rest } = over;
+  const manifest = SkillManifest.parse({
+    name: "lint-fix-abc12345",
+    description: "Routine distilled from 3 successful runs.",
+    version: "0.1.0",
+    license: "MIT",
+    taskTypes: ["software-development.lint-fix"],
+  });
+  const skillMd = serializeSkillMd(manifest, body ?? "# Lint fix\n\n1. `fs.read`\n2. `fs.edit`\n");
+  return {
+    id: "cand_000001",
+    kind: "skill",
+    taskType: "software-development.lint-fix",
+    name: manifest.name,
+    level: "quarantine",
+    status: "quarantine",
+    clusterKey: "c".repeat(64),
+    signature: ["fs.read", "fs.edit"],
+    sourceTraceIds: ["trace_a", "trace_b", "trace_c"],
+    employeeIds: ["emp_1", "emp_2", "emp_3"],
+    manifest,
+    skillMd,
+    contentHash: computeContentHash([
+      { path: "SKILL.md", bytes: new TextEncoder().encode(skillMd) },
+    ]),
+    grantLayer: [],
+    scan: { decision: "allow", rules: [] },
+    omittedFragments: 0,
+    createdAt: T0,
+    updatedAt: T0,
+    ...rest,
+  };
 }
