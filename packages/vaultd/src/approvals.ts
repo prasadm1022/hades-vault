@@ -7,8 +7,10 @@
  *   CLI side. Approving a card that needs step-up requires a fresh presence proof; a card that
  *   needs a second approver needs two distinct humans; the requester can never decide its own card.
  * - Cards for tool calls are created only through `requestForCall`, which restates the call from
- *   vaultd's catalog and the exact structured arguments. `request` (the port) refuses cards that
- *   name a tool or an args hash, so an agent cannot dress up a bad call with its own wording.
+ *   vaultd's catalog and the exact structured arguments. `request` (the port) refuses
+ *   `reserved-action` cards, so an agent cannot dress up a bad call with its own wording. Its
+ *   decision cards may carry a pseudo-tool binding for their creator, but `redeem` and
+ *   `findLiveForCall` look only at gateway tool cards, so such a binding never becomes a receipt.
  * - Cards expire to deny. Expiry is applied lazily on every read and by `sweep()`.
  */
 import {
@@ -28,6 +30,7 @@ import {
 import { z } from "zod";
 import { renderFact, type ToolCatalog } from "./catalog";
 import { ApprovalError, StepUpError } from "./errors";
+import { isValidToolName } from "./grants";
 import type { ReceiptBook } from "./receipts";
 import type { PresenceVerifier } from "./stepup";
 import { Mutex, type Store } from "./store";
@@ -117,13 +120,35 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
 
   // ------------------------------------------------------------ creation
 
-  /** Port entry point, for non-tool cards (charters, sign-off, budgets). */
+  /**
+   * Port entry point, for decision cards (charter, sign-off, budget, veto override, new
+   * department, ...). Two kinds of card exist and they never mix:
+   *
+   * - Gateway tool cards (`reserved-action`) are created only by `requestForCall`, restated from
+   *   the catalog and bound to `hashArgs(tool, args)`. They are the only cards `redeem` turns into
+   *   a receipt. The port cannot create one.
+   * - Decision cards come through here. They may carry a decision binding: a pseudo-tool name and
+   *   the hash of the state the human is shown, so their creator can prove, when it applies the
+   *   decision, that nothing changed since (org does this). vaultd stores the binding and hands it
+   *   back; it never means "an external write was approved", because `redeem` refuses every card
+   *   that is not a gateway tool card. A binding may not name a tool the catalog knows, so a
+   *   decision card cannot pose as the card of a real gateway tool.
+   */
   async request(input: z.input<typeof PortCardInput>): Promise<ApprovalCard> {
     const p = PortCardInput.safeParse(input);
     if (!p.success) throw new ApprovalError("invalid card");
     const c = p.data;
-    if (c.kind === "reserved-action" || c.tool !== undefined || c.argsHash !== undefined) {
+    if (c.kind === "reserved-action") {
       throw new ApprovalError("tool-call cards are created by the gateway only");
+    }
+    if ((c.tool === undefined) !== (c.argsHash === undefined)) {
+      throw new ApprovalError("a decision binding needs both a name and a hash");
+    }
+    if (c.tool !== undefined) {
+      if (!isValidToolName(c.tool)) throw new ApprovalError("invalid decision binding");
+      if (this.opts.catalog.has(c.tool)) {
+        throw new ApprovalError("a decision card cannot name a gateway tool");
+      }
     }
     const reserved = c.actionClass !== undefined && isReserved(c.actionClass);
     return this.create({
@@ -405,6 +430,9 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       if (card.status !== "approved") return fail(`card is ${card.status}`);
       if (!card.tool || !card.argsHash || !card.actionClass)
         return fail("card is not bound to a tool call");
+      // A decision card's binding is its creator's own; only a card the gateway built from the
+      // catalog may become a receipt, whatever tool and hash a decision card names.
+      if (card.kind !== "reserved-action") return fail("card is a decision card, not a tool call");
       if (card.tool !== tool) return fail("card is for a different tool");
       let h: string;
       try {
@@ -440,6 +468,7 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     const cards = await this.list();
     return cards.find(
       (c) =>
+        c.kind === "reserved-action" &&
         c.requestedBy === requestedBy &&
         c.tool === tool &&
         c.argsHash === argsHash &&

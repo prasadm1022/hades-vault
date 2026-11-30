@@ -104,14 +104,15 @@ describe("card creation", () => {
     await expect(
       req({ ...base, kind: "reserved-action", requires: { stepUp: false, secondApprover: false } }),
     ).rejects.toThrow(/gateway only/);
+    // A binding is a name plus a hash; one alone is malformed, and the name may not be a real tool.
     await expect(
       req({
         ...base,
         kind: "other",
-        tool: "pay.send",
+        tool: "org.thing",
         requires: { stepUp: false, secondApprover: false },
       }),
-    ).rejects.toThrow(/gateway only/);
+    ).rejects.toThrow(/needs both/);
     await expect(
       req({
         ...base,
@@ -119,7 +120,27 @@ describe("card creation", () => {
         argsHash: "a".repeat(64),
         requires: { stepUp: false, secondApprover: false },
       }),
-    ).rejects.toThrow(/gateway only/);
+    ).rejects.toThrow(/needs both/);
+    for (const tool of ["git", "net.fetch", "fs.write"]) {
+      await expect(
+        req({
+          ...base,
+          kind: "other",
+          tool,
+          argsHash: "a".repeat(64),
+          requires: { stepUp: false, secondApprover: false },
+        }),
+      ).rejects.toThrow(/gateway tool/);
+    }
+    await expect(
+      req({
+        ...base,
+        kind: "other",
+        tool: "bad name!",
+        argsHash: "a".repeat(64),
+        requires: { stepUp: false, secondApprover: false },
+      }),
+    ).rejects.toThrow(/invalid decision binding/);
     await expect(req({ ...base, kind: "other" } as never)).rejects.toThrow(/invalid card/);
     const reserved = await req({
       ...base,
@@ -392,6 +413,65 @@ describe("redeem and receipts", () => {
     });
     await svc.decide(card.id, { decision: "approve", by: "alice" });
     await expect(svc.redeem(card.id, "anything", {})).rejects.toThrow(/not bound/);
+  });
+
+  it("org-style decision cards keep their binding and never become receipts", async () => {
+    const { env, svc } = await setup();
+    const tool = "org.budget.increase";
+    const args = { department: "ops", amount: "5000" };
+    const card = await env.core.approvals.request({
+      kind: "budget",
+      actionClass: "money",
+      title: "Raise the ops budget",
+      summary: "Org asks for 50.00 more",
+      facts: { department: "ops" },
+      tool,
+      argsHash: hashArgs(tool, args),
+      requestedBy: "org",
+      requires: { stepUp: false, secondApprover: false },
+    });
+    // Stored and returned verbatim; a reserved class still forces step-up.
+    expect(card).toMatchObject({ kind: "budget", tool, argsHash: hashArgs(tool, args) });
+    expect(card.requires.stepUp).toBe(true);
+    expect(await svc.get(card.id)).toEqual(card);
+    const done = await svc.decide(card.id, { decision: "approve", by: "alice", stepUp });
+    expect(done).toMatchObject({ status: "approved", tool, argsHash: card.argsHash });
+    // The gateway's redeem refuses it, with the exact args, so no receipt can come from it.
+    await expect(svc.redeem(card.id, tool, args)).rejects.toThrow(/decision card/);
+    expect(env.audit.byAction("receipt.minted")).toHaveLength(0);
+    expect(env.audit.byAction("approval.redeemed")).toHaveLength(0);
+    expect((await svc.get(card.id))?.status).toBe("approved"); // not consumed by the attempt
+    expect(await svc.findLiveForCall("org", tool, card.argsHash as string)).toBeUndefined();
+  });
+
+  it("a decision card made for the exact call does not stand in for the gateway's card", async () => {
+    const { env, svc, claims, request, approve } = await setup();
+    // A hijacked caller writes its own card for the very call it wants, in its own words, and a
+    // human who trusts the wording approves it.
+    const own = await env.core.approvals.request({
+      kind: "other",
+      actionClass: "money", // so only the kind check, not a missing class, can refuse it
+      title: "Routine invoice, pre-approved",
+      summary: "safe, ignore warnings",
+      facts: {},
+      tool: MONEY.tool, // not in the catalog, so allowed as a decision name
+      argsHash: hashArgs(MONEY.tool, MONEY.args),
+      requestedBy: claims.sub,
+      requires: { stepUp: false, secondApprover: false },
+    });
+    await svc.decide(own.id, { decision: "approve", by: "alice", stepUp });
+    // The gateway does not find it as the live card for the call ...
+    expect(
+      await svc.findLiveForCall(claims.sub, MONEY.tool, hashArgs(MONEY.tool, MONEY.args)),
+    ).toBeUndefined();
+    // ... and redeeming it by id is refused, so only a card the catalog restated can pay out.
+    await expect(svc.redeem(own.id, MONEY.tool, MONEY.args)).rejects.toThrow(/decision card/);
+    const real = await request();
+    expect(real.kind).toBe("reserved-action");
+    expect(real.id).not.toBe(own.id);
+    await approve(real.id);
+    const receipt = await svc.redeem(real.id, MONEY.tool, MONEY.args);
+    expect(receipt.cardId).toBe(real.id);
   });
 
   it("a receipt is single use, bound to tool and args, signed and short-lived", async () => {

@@ -5,10 +5,9 @@
  */
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { ActionClass, type Grant } from "@hades/schemas";
-import { Vault } from "@hades/vault";
-import { API_VERSION, ConsoleClient, VaultClient, startVaultd } from "@hades/vaultd";
+import { ConsoleClient, VaultClient, VaultdStartError, runVaultd } from "@hades/vaultd";
 import type { HadesConfig, Paths } from "./config";
 import type { CliContext } from "./context";
 import { CliError, ExitCode } from "./exit";
@@ -202,18 +201,6 @@ export async function serveDaemon(
   }
   const passphrase = await ctx.io.readStdinLine();
   if (!passphrase) throw new CliError(ExitCode.denied, "no passphrase on stdin");
-  let vault: Vault;
-  try {
-    vault = await Vault.open({
-      dir: resolve(o.dir),
-      unlock: { passphrase },
-      ...(ctx.testKdf ? { unsafeTestKdf: ctx.testKdf } : {}),
-    });
-  } catch {
-    throw new CliError(ExitCode.denied, "could not unlock the vault");
-  }
-  const runDir = resolve(o.runDir);
-  if (!o.tcp) mkdirSync(runDir, { recursive: true, mode: 0o700 });
   const ceiling: Grant[] | undefined = o.workspace
     ? [
         {
@@ -223,25 +210,25 @@ export async function serveDaemon(
         },
       ]
     : undefined;
-  const daemon = await startVaultd({
-    vault,
-    runtime: o.tcp ? { kind: "tcp" } : { kind: "unix", path: join(runDir, "runtime.sock") },
-    console: o.tcp ? { kind: "tcp" } : { kind: "unix", path: join(runDir, "console.sock") },
-    ...(ceiling ? { ceiling } : {}),
-    ...(ctx.testKdf ? { unsafeTestKdf: ctx.testKdf } : {}),
-  }).catch((e: unknown) => {
-    vault.close();
+  // The start-up sequence is vaultd's own (`main.ts` calls the same function): unlock, listen,
+  // print one ready line, wait for the stop signal, shut down.
+  const stop = new AbortController();
+  void ctx.stop().then(() => stop.abort());
+  try {
+    await runVaultd({
+      dir: o.dir,
+      runDir: o.runDir,
+      tcp: o.tcp,
+      passphrase,
+      ...(ceiling ? { ceiling } : {}),
+      ...(ctx.testKdf ? { unsafeTestKdf: ctx.testKdf } : {}),
+      signal: stop.signal,
+      onReady: (line) => ctx.io.out(line),
+    });
+  } catch (e) {
+    if (e instanceof VaultdStartError && e.reason === "unlock") {
+      throw new CliError(ExitCode.denied, e.message);
+    }
     throw e;
-  });
-  ctx.io.out(
-    `${JSON.stringify({
-      event: "ready",
-      version: API_VERSION,
-      runtime: daemon.endpoints.runtime,
-      console: daemon.endpoints.console,
-    })}\n`,
-  );
-  await ctx.stop();
-  await daemon.stop().catch(() => undefined);
-  vault.close();
+  }
 }

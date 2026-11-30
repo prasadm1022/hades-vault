@@ -14,6 +14,7 @@ Status: pre-release, no external security review. Do not describe it as producti
 import {
   // The assembled daemon (needs an unlocked @hades/vault `Vault`)
   startVaultd, // persistent store + vault audit/scrubber/secrets + sockets
+  runVaultd, // the whole process start-up: unlock, listen, one ready line, wait, stop (main.ts and the CLI call it)
   // Clients, for the processes that talk to it
   VaultClient, // implements AuditPort, ApprovalPort, TokenIssuerPort, GatewayPort, EgressPort
   ConsoleClient, // decide, clearTaint, kill switch: the vault console only
@@ -36,6 +37,11 @@ world), `ApprovalService` (cards), `ReceiptBook` (single-use, HMAC-signed, bound
 matching, consumed receipt.
 
 ### The process
+
+`main.ts` is only argv, stdin, signals and exit codes; the start-up sequence is `runVaultd` (it opens
+the vault, makes the `0700` socket directory, listens, hands the ready line to `onReady`, waits for an
+`AbortSignal`, then stops and closes). Failures are a `VaultdStartError` with fixed text and a
+`reason` of `unlock` or `start`. `hades vault serve` calls the same function.
 
 ```
 node --import tsx packages/vaultd/src/main.ts --dir <vault dir> [--run-dir <dir>] [--tcp]
@@ -93,6 +99,13 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
 
 - **Classes come from vaultd.** The tool catalog, not the runtime's `ToolSpec.actionClass`, decides
   what a call is. Unknown tools are `irreversible`, so they always need a card.
+- **Two kinds of card, never mixed.** Gateway tool cards (`reserved-action`) come only from
+  `requestForCall`, restated from the catalog and bound to `hashArgs(tool, args)`; the port cannot
+  create one. Decision cards (charter, sign-off, budget, veto override, ...) come through the port and
+  may carry a binding (a pseudo-tool name plus the hash of the state shown) for their creator, such as
+  org, to re-check when it applies the decision. A binding may not name a catalog tool, and `redeem`
+  and `findLiveForCall` look only at gateway cards, so no decision card, whatever it names and
+  whoever approved it, can become a receipt or stand in for the gateway's own card.
 - **Receipts never leave.** The gateway mints and consumes receipts itself; callers only name an
   approved card. The runtime port's `redeem` always refuses.
 - **Keys are per process.** Signing and receipt keys are generated at start and never written

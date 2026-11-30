@@ -128,20 +128,18 @@ is no candidate skill, because the learning plane is not in this package.
 
 ## Decisions
 
-- **The daemon is the CLI.** One installed file, no second entry point. vaultd's own `main.ts` runs on
-  import and cannot be bundled, so `vault serve` repeats its few lines (open, listen, print one line,
-  wait for a signal); keep them in step.
+- **The daemon is the CLI.** One installed file, no second entry point. `vault serve` calls vaultd's
+  `runVaultd`, the same start-up sequence its own `main.ts` runs, so there is nothing to keep in step.
 - **Human-only is a terminal.** Approvals, kill-switch resets and budgets read the secret from a TTY
   and refuse a pipe, so a script or an agent's shell cannot drive them. The passphrase is still the
   real proof; the terminal rule only stops accidents and unattended callers. `audit verify` and the
   vault commands accept `--passphrase-stdin`, which is how a script hands over a passphrase it knows.
 - **A goal with no terminal is tainted** (`cli:no-terminal`), so a coding agent's shell cannot launder
   a goal into a clean console goal. The charter card says so and its runs lose every reserved action.
-- **org's cards carry their binding as facts.** org binds each card to a pseudo-tool and
-  `hashArgs(tool, args)`. vaultd's approval port refuses a card that names a tool or hash, because
-  those are the gateway's own. `orgApprovalPort` moves the two values into the first two facts
-  (`binding tool`, `binding hash`) and puts them back when org reads the card. org still re-hashes its
-  stored state when it applies a decision; the vault just does not know the binding as a field.
+- **org's cards go to vaultd as they are.** org binds each card to a pseudo-tool name and
+  `hashArgs(tool, args)` of the state it is about. vaultd's approval port stores that binding on
+  decision cards and never turns it into a receipt (`redeem` takes only gateway tool cards), so the
+  CLI passes the port through. org still re-hashes its stored state when it applies a decision.
 - **Errors say what this repository wrote.** Library errors with safe messages are shown; anything
   else is "unexpected failure" (`HADES_DEBUG=1` prints a scrubbed stack).
 

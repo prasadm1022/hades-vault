@@ -99,6 +99,7 @@ export {
   type RunningVaultd,
   type StartVaultdOptions,
 } from "./daemon";
+export { runVaultd, VaultdStartError, type RunVaultdOptions } from "./run";
 export {
   API_VERSION,
   ApiError,

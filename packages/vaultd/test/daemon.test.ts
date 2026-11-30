@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLEAN_TAINT } from "@hades/schemas";
@@ -7,8 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ConsoleClient,
   keystorePassphraseVerifier,
+  runVaultd,
   startVaultd,
   VaultClient,
+  type Endpoint,
   type RunningVaultd,
 } from "../src/index";
 import { FakeClock, FakeDns, FakeTransport, grant, reply } from "./helpers";
@@ -227,5 +229,73 @@ describe("vaultd on a real vault", () => {
     expect(vault.audit.verifyChain().ok).toBe(true);
     runtime.close();
     ui.close();
+  });
+});
+
+describe("runVaultd (the start-up sequence behind main.ts and `hades vault serve`)", () => {
+  const runOnce = (over: Partial<Parameters<typeof runVaultd>[0]> = {}) => {
+    const stop = new AbortController();
+    const lines: string[] = [];
+    let ready!: () => void;
+    const seen = new Promise<void>((r) => (ready = r));
+    const finished = runVaultd({
+      dir: join(dir, "vault"),
+      runDir: join(dir, "run"),
+      passphrase: PASS,
+      unsafeTestKdf: unsafeTestKdfParams,
+      signal: stop.signal,
+      onReady: (l) => {
+        lines.push(l);
+        ready();
+      },
+      ...over,
+    });
+    finished.then(ready, ready); // `seen` settles on a failed start too
+    return { stop, lines, seen, finished };
+  };
+
+  it("reports one ready line, serves both listeners, and stops and closes on abort", async () => {
+    vault.close(); // runVaultd opens the vault itself
+    const r = runOnce();
+    await r.seen;
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]!.endsWith("\n")).toBe(true);
+    const ready = JSON.parse(r.lines[0]!) as { event: string; version: string; runtime: Endpoint };
+    expect(ready).toMatchObject({ event: "ready", version: "v1" });
+    await expect(new VaultClient(ready.runtime).list()).resolves.toEqual([]);
+    r.stop.abort();
+    await r.finished;
+    await expect(new VaultClient(ready.runtime).list()).rejects.toBeDefined();
+    // The vault was closed by runVaultd, so the directory can be opened again right away.
+    vault = (await Vault.open({ dir: join(dir, "vault"), unlock: { passphrase: PASS }, ...kdf }))!;
+  });
+
+  it("fails with fixed texts: wrong passphrase, and a socket directory it cannot use", async () => {
+    vault.close();
+    const bad = runOnce({ passphrase: "not the passphrase" });
+    await expect(bad.finished).rejects.toMatchObject({
+      name: "VaultdStartError",
+      reason: "unlock",
+      message: "could not unlock the vault",
+    });
+    expect(bad.lines).toEqual([]);
+    // A file where the run directory should be: no sockets, a fixed message, nothing leaked.
+    writeFileSync(join(dir, "blocker"), "x");
+    const blocked = runOnce({ runDir: join(dir, "blocker", "run") });
+    await expect(blocked.finished).rejects.toMatchObject({
+      reason: "start",
+      message: "could not start",
+    });
+    vault = (await Vault.open({ dir: join(dir, "vault"), unlock: { passphrase: PASS }, ...kdf }))!;
+  });
+
+  it("an already-aborted signal still starts, reports and stops cleanly", async () => {
+    vault.close();
+    const stop = new AbortController();
+    stop.abort();
+    const r = runOnce({ signal: stop.signal });
+    await r.finished;
+    expect(r.lines).toHaveLength(1);
+    vault = (await Vault.open({ dir: join(dir, "vault"), unlock: { passphrase: PASS }, ...kdf }))!;
   });
 });

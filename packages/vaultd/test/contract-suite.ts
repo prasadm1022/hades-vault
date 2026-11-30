@@ -3,7 +3,7 @@
  * (HV-026). Whatever a caller can observe through the five ports and the console API must be
  * the same on both sides: results, error codes, audit entries, and what is refused.
  */
-import { CLEAN_TAINT, type CapabilityClaims, type Grant } from "@hades/schemas";
+import { CLEAN_TAINT, hashArgs, type CapabilityClaims, type Grant } from "@hades/schemas";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiptCoverage, VaultdError } from "../src/index";
 import type { Harness } from "./harness";
@@ -334,7 +334,8 @@ export function runContract(make: () => Promise<Harness>): void {
     it("the runtime cannot create a tool card, weaken a requirement or decide anything", async () => {
       for (const bad of [
         note({ kind: "reserved-action" }),
-        note({ tool: "pay.send", argsHash: "a".repeat(64), actionClass: "money" }),
+        note({ tool: "git", argsHash: "a".repeat(64), actionClass: "money" }),
+        note({ tool: "org.charter.confirm" }), // a binding is a name and a hash
         { ...note(), requires: undefined },
         { title: "no other fields" },
       ]) {
@@ -349,6 +350,19 @@ export function runContract(make: () => Promise<Harness>): void {
       await expect(h.ports.approvals.redeem("card_x", "pay.send", {})).rejects.toMatchObject({
         code: "approval",
       });
+    });
+
+    it("a decision card keeps its binding over the wire and can never be redeemed", async () => {
+      const tool = "org.charter.confirm";
+      const argsHash = hashArgs(tool, { charter: "c1" });
+      const card = await h.ports.approvals.request(note({ tool, argsHash }));
+      expect(card).toMatchObject({ kind: "charter", tool, argsHash });
+      expect(await h.ports.approvals.get(card.id)).toEqual(card);
+      await h.console.decide(card.id, { decision: "approve", by: "alice", stepUp });
+      // The runtime facade has no redeem, and the gateway's own redeem refuses a decision card.
+      await expect(
+        h.ports.approvals.redeem(card.id, tool, { charter: "c1" }),
+      ).rejects.toMatchObject({ code: "approval" });
     });
 
     it("an unanswered card expires to deny, and a waiter is told", async () => {

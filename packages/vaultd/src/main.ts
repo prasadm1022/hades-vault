@@ -11,21 +11,19 @@
  * for the vault console. Over TCP (where Unix sockets are unavailable) that line also carries
  * the two bearer secrets, so stdout must be a pipe to the parent. SIGTERM and SIGINT stop it
  * cleanly. Any startup failure prints one fixed-text JSON line to stderr and exits 1.
+ *
+ * This file is only argv, stdin, signals and exit codes; the start-up sequence is `runVaultd`.
  */
-import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { Vault } from "@hades/vault";
-import { API_VERSION } from "./api/protocol";
-import type { ListenSpec } from "./api/server";
-import { startVaultd } from "./daemon";
+import { runVaultd, VaultdStartError } from "./run";
 
 const die = (message: string): never => {
   process.stderr.write(`${JSON.stringify({ event: "error", message })}\n`);
   process.exit(1);
 };
 
-function parseArgs(argv: string[]): { dir: string; runDir: string; tcp: boolean } {
+function parseArgs(argv: string[]): { dir: string; runDir?: string; tcp: boolean } {
   let dir: string | undefined;
   let runDir: string | undefined;
   let tcp = false;
@@ -37,7 +35,7 @@ function parseArgs(argv: string[]): { dir: string; runDir: string; tcp: boolean 
     else return die("unknown argument");
   }
   if (!dir) return die("--dir <vault directory> is required");
-  return { dir: resolve(dir), runDir: resolve(runDir ?? join(dir, "run")), tcp };
+  return { dir: resolve(dir), ...(runDir ? { runDir: resolve(runDir) } : {}), tcp };
 }
 
 async function readPassphrase(): Promise<string> {
@@ -53,51 +51,23 @@ async function readPassphrase(): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  const { dir, runDir, tcp } = parseArgs(process.argv.slice(2));
+  const args = parseArgs(process.argv.slice(2));
   const passphrase = await readPassphrase();
-  let vault: Vault;
+  const stop = new AbortController();
+  process.on("SIGTERM", () => stop.abort());
+  process.on("SIGINT", () => stop.abort());
   try {
-    vault = await Vault.open({ dir, unlock: { passphrase } });
-  } catch {
-    return die("could not unlock the vault");
-  }
-  const runtime: ListenSpec = tcp
-    ? { kind: "tcp" }
-    : { kind: "unix", path: join(runDir, "runtime.sock") };
-  const consoleSpec: ListenSpec = tcp
-    ? { kind: "tcp" }
-    : { kind: "unix", path: join(runDir, "console.sock") };
-  if (!tcp) mkdirSync(runDir, { recursive: true, mode: 0o700 });
-  let daemon;
-  try {
-    daemon = await startVaultd({ vault, runtime, console: consoleSpec });
+    // Parent gone (stdin closed after the passphrase): keep running; it is stopped by signal.
+    await runVaultd({
+      ...args,
+      passphrase,
+      signal: stop.signal,
+      onReady: (line) => void process.stdout.write(line),
+    });
   } catch (e) {
-    vault.close();
-    return die(e instanceof Error && /^vaultd:/.test(e.message) ? e.message : "could not start");
+    return die(e instanceof VaultdStartError ? e.message : "unexpected error");
   }
-  let stopping = false;
-  const stop = (): void => {
-    if (stopping) return;
-    stopping = true;
-    daemon
-      .stop()
-      .catch(() => undefined)
-      .finally(() => {
-        vault.close();
-        process.exit(0);
-      });
-  };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
-  // Parent gone (stdin closed after the passphrase): keep running; it is stopped by signal.
-  process.stdout.write(
-    `${JSON.stringify({
-      event: "ready",
-      version: API_VERSION,
-      runtime: daemon.endpoints.runtime,
-      console: daemon.endpoints.console,
-    })}\n`,
-  );
+  process.exit(0);
 }
 
 // Fail closed: an unexpected error ends the process rather than leaving it half-working.

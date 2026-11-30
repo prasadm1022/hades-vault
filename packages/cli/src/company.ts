@@ -6,9 +6,7 @@
  */
 import type {
   AgentRunnerPort,
-  ApprovalCard,
   ApprovalPort,
-  NewApprovalCard,
   AuditPort,
   ModelPort,
   TokenIssuerPort,
@@ -48,47 +46,6 @@ export interface CompanyPorts {
   model?: ModelPort;
 }
 
-const BIND_TOOL = "binding tool";
-const BIND_HASH = "binding hash";
-
-/**
- * org binds every card to a pseudo-tool name and `hashArgs(tool, args)` of the stored state it is
- * about. vaultd's approval port refuses any card that names a tool or an args hash, because those
- * are the gateway's own: that is what stops a runtime dressing up a bad call. So the binding
- * travels as two facts (first, so the vault's 32-fact limit never cuts them), and is put back on
- * the card when org reads it. org still re-hashes its stored state when it applies a decision, so a
- * state change after the card was shown is still refused. What is lost: the vault does not know the
- * binding as a field. Gateway cards pass through untouched.
- */
-export function orgApprovalPort(inner: ApprovalPort): ApprovalPort {
-  const restore = <T extends ApprovalCard | undefined>(c: T): T => {
-    if (!c || c.kind === "reserved-action") return c;
-    const tool = c.facts[BIND_TOOL];
-    const hash = c.facts[BIND_HASH];
-    if (!tool || !hash) return c;
-    const { [BIND_TOOL]: _t, [BIND_HASH]: _h, ...facts } = c.facts;
-    return { ...c, tool, argsHash: hash, facts };
-  };
-  return {
-    request: async (card) => {
-      const { tool, argsHash, ...rest } = card;
-      const bound: NewApprovalCard = {
-        ...rest,
-        facts: {
-          ...(tool ? { [BIND_TOOL]: tool } : {}),
-          ...(argsHash ? { [BIND_HASH]: argsHash } : {}),
-          ...rest.facts,
-        },
-      };
-      return restore(await inner.request(bound));
-    },
-    get: async (id) => restore(await inner.get(id)),
-    list: async (f) => (await inner.list(f)).map((c) => restore(c)),
-    wait: async (id, o) => restore(await inner.wait(id, o)),
-    redeem: (c, t, a) => inner.redeem(c, t, a),
-  };
-}
-
 export function openCompany(
   ctx: Pick<CliContext, "now">,
   paths: Pick<Paths, "orgDb">,
@@ -100,7 +57,7 @@ export function openCompany(
     store,
     clock: { now: ctx.now },
     ids: { next: (prefix) => newId(prefix, ctx.now()) },
-    approvals: orgApprovalPort(ports.approvals),
+    approvals: ports.approvals,
     audit: ports.audit,
     ...(ports.tokens ? { tokens: ports.tokens } : {}),
     ...(ports.runner ? { runner: ports.runner } : {}),
