@@ -43,3 +43,19 @@ export {
 } from "./lessons";
 export { RunReviewer, heuristicDrafts, type PriceFn, type ReviewerDeps } from "./reviewer";
 export { Distiller, candidateFiles, type DistillResult, type DistillerDeps } from "./distiller";
+export {
+  EvalBoard,
+  MIN_LABELLED_CASES,
+  REGRESSION_DROP_BP,
+  candidateSubject,
+  employeeSubject,
+  noteSubject,
+  type BrainContext,
+  type CheckInput,
+  type EvalBoardDeps,
+  type EvalRunResult,
+  type NewCase,
+  type NightlyOutcome,
+  type NightlyTarget,
+  type RunOptions,
+} from "./evalboard";
