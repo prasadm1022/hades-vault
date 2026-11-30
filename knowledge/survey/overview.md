@@ -21,12 +21,12 @@ Under the company sits the trust kernel. A separate vault process (`vaultd`) hol
 
 All 94 repositories are forks of public projects, read through the GitHub API. The license column below is what each repository declares at its root.
 
-| License group        | Repos | Detail                                                       |
-| -------------------- | ----- | ------------------------------------------------------------ |
-| Permissive           | 74    | 45 Apache-2.0, 29 MIT                                        |
-| Copyleft             | 12    | 6 AGPL-3.0, 5 GPL-3.0, 1 LGPL-2.1                            |
-| Custom or no license | 8     | 4 custom license text, 4 with no license found at the root   |
-| **Total**            | 94    |                                                              |
+| License group        | Repos | Detail                                                     |
+| -------------------- | ----- | ---------------------------------------------------------- |
+| Permissive           | 74    | 45 Apache-2.0, 29 MIT                                      |
+| Copyleft             | 12    | 6 AGPL-3.0, 5 GPL-3.0, 1 LGPL-2.1                          |
+| Custom or no license | 8     | 4 custom license text, 4 with no license found at the root |
+| **Total**            | 94    |                                                            |
 
 Of the 94, 40 scored 3 or more for fit and feed the plan; the other 54 contribute ideas at most. Six are off-scope (scored 0 to 2) and nothing from them is used. A second pass re-checked the repositories that first scored 4 or 5 and lowered several. For example paperclip fell from 4 to 3 because its budget code is tied to its own server.
 

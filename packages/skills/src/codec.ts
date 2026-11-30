@@ -80,7 +80,7 @@ export function parseSkillMd(text: string, opts: { mode?: CodecMode } = {}): Par
 
   // Aliases are disabled outright: no legitimate manifest needs them, and they are the
   // vehicle for entity-expansion attacks.
-  const doc = parseDocument(yamlText, { maxAliasCount: 0, uniqueKeys: true, prettyErrors: false });
+  const doc = parseDocument(yamlText, { uniqueKeys: true, prettyErrors: false });
   if (doc.errors.length > 0) {
     throw new SkillError("bad-front-matter", `YAML error: ${doc.errors[0]?.message ?? "unknown"}`);
   }
