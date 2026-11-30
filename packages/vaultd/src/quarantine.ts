@@ -176,8 +176,11 @@ function stripFence(s: string): string {
 export function findFreeText(schema: unknown, path = "$", out: string[] = []): string[] {
   if (schema === null || typeof schema !== "object") return out;
   const s = schema as Record<string, unknown>;
+  // zod emits `type: ["string", "null"]` for nullable strings and simple unions, so a type
+  // list counts too: a nullable free-text field is still free text.
+  const isString = Array.isArray(s.type) ? s.type.includes("string") : s.type === "string";
   if (
-    s.type === "string" &&
+    isString &&
     s.enum === undefined &&
     s.const === undefined &&
     s.pattern === undefined &&
