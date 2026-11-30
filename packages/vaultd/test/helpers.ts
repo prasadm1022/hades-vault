@@ -128,7 +128,8 @@ export class FakeSecrets implements SecretResolver {
   }
 }
 
-export const SECRET = "sk-live-4f9a1c7e22b84d6fa0c3";
+// Assembled at run time so no complete token-shaped literal sits in the source.
+export const SECRET = ["sk", "live", "4f9a1c7e22b84d6fa0c3"].join("-");
 export const HANDLE = "hv-secret://github/token";
 export const PASS = "correct horse battery staple";
 

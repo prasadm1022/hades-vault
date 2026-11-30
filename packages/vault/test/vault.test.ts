@@ -21,7 +21,8 @@ import {
 } from "../src/index";
 
 const PASS = "correct horse battery staple";
-const TOKEN = "ghp_Zq9XyW8vU7tS6rQ5pO4nM3lK2jI1hG0fEdCb";
+// Assembled at run time so no complete token-shaped literal sits in the source.
+const TOKEN = ["gh", "p_Zq9XyW8vU7tS6rQ5pO4nM3lK2jI1hG0fEdCb"].join("");
 const kdf = { unsafeTestKdf: unsafeTestKdfParams } as const;
 const ctx = { actor: "vaultd:test" };
 

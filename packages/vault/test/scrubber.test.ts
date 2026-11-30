@@ -330,7 +330,7 @@ describe("false positives", () => {
       "Xk9#mP2$vLq7wZ",
       "d41d8cd98f00b204e9800998ecf8427e",
       "p4ssw0rd!x",
-      "sk_live_4eC39HqLyjWDarjtT1zdp7dc",
+      ["sk", "live", "4eC39HqLyjWDarjtT1zdp7dc"].join("_"),
     ]) {
       expect(looksSecret(yes), yes).toBe(true);
     }

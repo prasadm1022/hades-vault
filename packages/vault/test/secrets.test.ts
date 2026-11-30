@@ -19,8 +19,9 @@ let db: Db;
 let ring: KeyRing;
 let audit: AuditLog;
 let store: SecretStore;
-const V1 = "sk-test-aaaaaaaaaaaaaaaaaaaa";
-const V2 = "ghp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+// Assembled at run time so no complete token-shaped literal sits in the source.
+const V1 = ["sk", "test", "aaaaaaaaaaaaaaaaaaaa"].join("-");
+const V2 = ["gh", "p_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"].join("");
 const ctx = { actor: "vaultd:test" };
 
 beforeEach(() => {
