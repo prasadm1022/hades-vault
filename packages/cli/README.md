@@ -82,7 +82,7 @@ hades (this program)                        vaultd = `hades vault serve`, detach
 - **The company is org over one SQLite file** (`<home>/org.sqlite`), with vaultd's real ports for
   approvals, audit and tokens. `reconcile` applies every card the vault has decided and org has not
   applied, wherever the person decided it: this terminal, the web console, or the clock. Commands
-  that talk to vaultd (`approve`, `deny`, `status`, `run`, `console`) do it first. A confirmed charter
+  that look or decide (`status`, `run`, `approve`, `deny`, and each decision made in `console`) do it. A confirmed charter
   becomes active and is broken into tickets there.
 - **`run` parks inside the run.** The runner is given the approval port, so a stage that hits a card
   waits for you in the same run (`hades approve <card>` in another terminal), then retries the call.
@@ -98,7 +98,7 @@ hades (this program)                        vaultd = `hades vault serve`, detach
 | Approving, resetting the kill switch and setting a budget need a person at a terminal; no flag pipes one in | `commands.test.ts`, `e2e.test.ts` |
 | A goal typed with no terminal is tainted; goals are always the console source                               | `commands.test.ts`                |
 | Engaging the kill switch needs no proof; resetting it does                                                  | `commands.test.ts`, `e2e.test.ts` |
-| The agent-running process is given the runtime endpoint only                                                | `vaultctl.ts` (`connect`), `run`  |
+| The agent-running process is given the runtime endpoint only                                                | `commands.test.ts` (endpoints)    |
 | vaultd is a separate detached process; the passphrase only ever travels on a pipe                           | `e2e.test.ts`                     |
 | The demo opens no network socket, needs no key, and deletes its vault, even when a step fails               | `demo.test.ts`                    |
 | One bundled file runs from an empty directory                                                               | `bundle.test.ts`                  |
