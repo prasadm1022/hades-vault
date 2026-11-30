@@ -98,3 +98,4 @@ export {
   type ReviewChoice,
   type RunInput as GraduationRunInput,
 } from "./graduation";
+export { StrategyNotes, type Proposal, type ProposalResult, type StrategyDeps } from "./strategy";
