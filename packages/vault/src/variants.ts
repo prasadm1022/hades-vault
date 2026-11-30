@@ -96,8 +96,10 @@ export function secretVariants(value: string): string[] {
   const json = JSON.stringify(value).slice(1, -1);
   if (json !== value) add(json);
   add(json.replace(/\//g, "\\/"));
-  // eslint-disable-next-line no-control-regex -- the escape is for non-ASCII only
-  const ascii = json.replace(/[^\u0000-\u007f]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  const ascii = json.replace(
+    /[\u0080-\uffff]/g,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
   if (ascii !== json) add(ascii);
 
   return [...out];
