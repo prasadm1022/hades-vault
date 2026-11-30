@@ -127,7 +127,7 @@ const refuse = (message: string): CallToolResult => ({
 });
 
 // eslint-disable-next-line no-control-regex -- stripping control characters is the point
-const CONTROLS = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g;
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
 const oneLine = (s: string, max: number): string => s.replace(CONTROLS, " ").trim().slice(0, max);
 
 /** Names of the fields that failed, never their values. */

@@ -311,7 +311,10 @@ describe("list_charters", () => {
       goal("goal_console", { source: "console", taint: { tainted: false, sources: [] } }),
     );
     api.charters = [
-      charter("ch_1", "goal_a", { title: "First‮\nline", deadline: "2026-12-31T00:00:00.000Z" }),
+      charter("ch_1", "goal_a", {
+        title: "First\u202e\nline",
+        deadline: "2026-12-31T00:00:00.000Z",
+      }),
       charter("ch_2", "goal_console", { title: "Secret console plan" }),
       charter("ch_3", "goal_b"),
       charter("ch_4", "goal_unknown"),
@@ -335,7 +338,8 @@ describe("list_charters", () => {
     ]);
     expect(text(r)).not.toMatch(/PRIVATE|999900|Secret console/);
     // No control or bidi characters survive in a title.
-    expect(/[\u0000-\u001f‮]/.test(rows(r)[0]?.title ?? "")).toBe(false);
+    // eslint-disable-next-line no-control-regex -- looking for control characters is the point
+    expect(/[\u0000-\u001f\u202e]/.test(rows(r)[0]?.title ?? "")).toBe(false);
   });
 
   it("filters by goal, and gives an empty list for a goal it may not see", async () => {
