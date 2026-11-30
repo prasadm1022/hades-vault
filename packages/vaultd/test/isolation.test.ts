@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KeyObject } from "node:crypto";
@@ -75,15 +75,12 @@ describe("the runtime-side client", () => {
 
 describe("the package index", () => {
   it("never loads @hades/vault when it is imported (only startVaultd and the verifier do, lazily)", () => {
-    const offenders: string[] = [];
-    const walk = (dir: string): void => {
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name);
-        if (e.isDirectory()) walk(p);
-        else if (p.endsWith(".ts") && imports(p).includes("@hades/vault")) offenders.push(p);
-      }
-    };
-    walk(SRC);
-    expect(offenders).toEqual([]);
+    // Everything reachable from index.ts by a value import. main.ts, the process entry, is
+    // not exported and may import the vault directly.
+    const g = graph(join(SRC, "index.ts"));
+    expect(g.files.size).toBeGreaterThan(20);
+    expect([...g.files].some((f) => f.endsWith("main.ts"))).toBe(false);
+    expect(g.external.has("@hades/vault")).toBe(false);
+    expect(g.external.has("node:sqlite")).toBe(false);
   });
 });

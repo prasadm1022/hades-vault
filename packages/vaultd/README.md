@@ -1,0 +1,138 @@
+# @hades/vaultd
+
+The trusted process of the trust kernel. `vaultd` holds every key and makes every decision that
+matters: it issues and checks capability tokens, classifies tool calls, mints and consumes
+single-use receipts, runs approval cards, tracks taint, brokers outbound HTTP with credentials
+injected at the last hop, and owns the kill switch. The agent runtime is a client of it and never
+holds a secret, a signing key or a receipt key.
+
+Status: pre-release, no external security review. Do not describe it as production-ready.
+
+## Public API
+
+```ts
+import {
+  // The assembled daemon (needs an unlocked @hades/vault `Vault`)
+  startVaultd, // persistent store + vault audit/scrubber/secrets + sockets
+  // Clients, for the processes that talk to it
+  VaultClient, // implements AuditPort, ApprovalPort, TokenIssuerPort, GatewayPort, EgressPort
+  ConsoleClient, // decide, clearTaint, kill switch: the vault console only
+  // Building blocks, for tests and for other wirings
+  createVaultdCore, // every service from injected ports
+  createRuntimeApi,
+  createConsoleApi, // the two API surfaces, in process
+  VaultdServer, // the HTTP server for those surfaces
+  SqliteStore,
+  MemoryStore, // the `Store` implementations
+} from "@hades/vaultd";
+```
+
+Services in the core: `TokenService` (ed25519 tokens, revocation, epochs), `narrow` and the grant
+helpers (intersection of layers), `ToolCatalog` (vaultd's own table of what each tool does to the
+world), `ApprovalService` (cards), `ReceiptBook` (single-use, HMAC-signed, bound to
+`hashArgs(tool, args)`), `StepUpVerifier` (passphrase or RFC 6238 TOTP, rate limit, lockout),
+`KillSwitch`, `TaintTracker`, `RunCounters`, `EgressBroker`, `Gateway` and `QuarantinedReader`.
+`receiptCoverage(auditEntries)` checks that every external write in a log has exactly one
+matching, consumed receipt.
+
+### The process
+
+```
+node --import tsx packages/vaultd/src/main.ts --dir <vault dir> [--run-dir <dir>] [--tcp]
+```
+
+The passphrase is the first line of stdin (never argv or the environment). When the listeners are
+up, one JSON line goes to stdout: `{"event":"ready","version":"v1","runtime":<endpoint>,"console":<endpoint>}`.
+The parent (the CLI) gives the **runtime endpoint** to the agent process and keeps the **console
+endpoint** for the vault console. SIGTERM stops it cleanly and removes the sockets. Failures print
+one fixed-text JSON line on stderr and exit 1.
+
+### Wire protocol (v1)
+
+HTTP/1.1 with JSON bodies, over a Unix domain socket (`0600`, in a `0700` directory vaultd checks) or,
+where sockets are unavailable, loopback TCP with `Authorization: Bearer <secret>` (a fresh 256-bit
+secret per listener and start). Every call is `POST /v1/<route>` with a JSON object, and answers
+`{"ok":true,"result":...}` or `{"ok":false,"error":{"code","message"}}`.
+
+| Listener                          | Routes                                                                                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| runtime (given to the agent side) | `audit/append`, `approvals/{request,get,list,wait}`, `tokens/{issue,revoke,kill-all}`, `gateway/{invoke,authorize,report}`, `egress/fetch`, `GET health` |
+| console (separate socket/secret)  | `/v1/console/` + `approvals/{get,list,wait,digest,decide}`, `taint/clear`, `kill/{state,all,reset}`                                                      |
+
+The runtime listener has no route that decides, redeems, clears taint or resets the switch: those
+paths answer 404 there (tested). Every approval over the console needs a fresh presence proof
+(`requireStepUpForAll`), whatever the card asks for; denials need none.
+
+Requests are checked in order and fail closed at the first problem: transport credentials (TCP:
+bearer secret, `Host`, no `Origin`), method and exact path, content type, body size (default 2 MiB,
+also for chunked bodies), UTF-8 and JSON, JSON safety (depth 32, no `__proto__`), the route's zod
+envelope, then the owning service's own zod schema (`TokenRequestSchema`, `ToolCall`, the egress
+args, the card input). Payloads are deliberately validated by the service, not by the wire layer,
+so a refusal has the same code in process and over the socket and a malformed tool call is audited
+by the gateway instead of vanishing at the door. Replies are validated by the clients too.
+Errors cross the wire as `{code, message}` and are rebuilt as the same classes (`TokenError`,
+`ApprovalError`, `StepUpError`, ...). Anything that is not a vaultd error becomes `internal error`.
+
+## What is real and what is simulated
+
+Real, and covered by tests: token signing and verification, narrowing (with fast-check properties),
+the receipt book, approval cards with expiry, second approver and step-up, TOTP against the RFC 6238
+vectors, lockout and rate limits (persisted), the kill switch, the egress broker (address
+classification, one resolution per hop, redirect re-validation, size and time limits, a transport
+that connects to the validated address, exercised against a real loopback server), the gateway
+matrix (action class x taint x approval x grant, with the audit entry), taint, the quarantined
+reader's schema and length checks, the SQLite store, the HTTP server and clients on real Unix and
+TCP sockets, and the daemon as a real child process on a real vault (production key derivation).
+
+Simulated: the egress tests use a fake resolver and transport (nothing leaves the machine); the
+reader is tested against a scripted model, so they show the machinery works and say nothing about
+model quality; the passphrase check in most daemon tests uses the vault's test-strength KDF.
+Windows has not been run: the loopback-TCP path is exercised on Linux only.
+
+## Decisions
+
+- **Classes come from vaultd.** The tool catalog, not the runtime's `ToolSpec.actionClass`, decides
+  what a call is. Unknown tools are `irreversible`, so they always need a card.
+- **Receipts never leave.** The gateway mints and consumes receipts itself; callers only name an
+  approved card. The runtime port's `redeem` always refuses.
+- **Keys are per process.** Signing and receipt keys are generated at start and never written
+  down, so a restart invalidates every token and receipt (fail closed). Cards, taint, counters,
+  revocations, step-up lockouts and the kill switch persist.
+- **Two listeners.** The console is a different socket (and secret over TCP), not a different
+  route on the runtime's. A grant ceiling configured in vaultd (`ceiling`) is intersected into
+  every token request, so a compromised caller cannot ask for more than the user allows.
+- **Runtime audit entries are namespaced** (`actor` `runtime:<x>`, `action` `runtime.<x>`) so they
+  cannot pass for vaultd's own records such as `gateway.allow` or `kill.reset`.
+- **Presence checks are serialised and persisted**, so parallel guesses are judged against one
+  failure count and a crash is not a way to reset a lockout or replay a TOTP code.
+- **The passphrase check** tries the passphrase against the keystore's wrapped key (Argon2id plus an
+  AEAD tag check) and discards the key. There is no string comparison to time.
+
+## Known gaps
+
+- `vaultd_kv` rows (card titles and facts, receipt ids and signatures, taint labels, counters) are
+  **plaintext in `vault.sqlite`**: `@hades/vault` does not expose a field cipher. They hold no
+  secret value, signing key or token. Wants a `vault.cipher(domain)` accessor.
+- The package index also exports the server and key-holding classes, so a runtime that imports
+  `VaultClient` loads (but never runs) them. `test/isolation.test.ts` pins the client's own import
+  graph and that `@hades/vault` is only loaded lazily; a true client-only entry needs a package split.
+- Unix sockets are protected by directory permissions only (no peer-credential check). The `--tcp`
+  secrets are printed to stdout for the parent. The daemon does not notice its parent dying.
+- No rate limit on `audit/append` or other runtime calls beyond connection, header and body limits;
+  malformed requests are counted in `server.stats()` but not audited (a flood would flood the log).
+- No TOTP enrolment storage: pass `core.stepUp.totpSecret` to `startVaultd`. Key rotation is
+  supported by `TokenService` (`verifyKeys`) but not wired to a persisted key.
+- The second approver is whoever the console says it is (`by`); there is no user directory.
+- Nothing runs `receiptCoverage` on a schedule.
+- The egress transport and system DNS resolver have only been run against loopback.
+
+## Tests
+
+```
+npm run typecheck -- vaultd
+npx vitest run packages/vaultd
+```
+
+`contract-suite.ts` is the port contract: `contract.test.ts` runs it in process, over a Unix socket
+and over loopback TCP. `server.test.ts` is the hostile side of the socket. `main.test.ts` starts the
+real daemon as a child process with the production key-derivation settings (about three seconds).
