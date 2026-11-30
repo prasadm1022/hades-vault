@@ -26,7 +26,11 @@ export type OpenAIMessage =
   | {
       role: "assistant";
       content: string | TextPart[] | null;
-      tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+      tool_calls?: {
+        id: string;
+        type: "function";
+        function: { name: string; arguments: string };
+      }[];
     }
   | { role: "tool"; tool_call_id: string; content: string };
 
@@ -46,16 +50,23 @@ export interface OpenAIRequestBody {
 export const INVALID_ARGS_KEY = "__invalid_json_arguments";
 
 const texts = (blocks: ContentBlock[]): TextPart[] =>
-  blocks.filter((b): b is Extract<ContentBlock, { type: "text" }> => b.type === "text").map((b) => ({ type: "text", text: b.text }));
+  blocks
+    .filter((b): b is Extract<ContentBlock, { type: "text" }> => b.type === "text")
+    .map((b) => ({ type: "text", text: b.text }));
 
-const packText = (parts: TextPart[]): string | TextPart[] => (parts.length === 1 ? parts[0]!.text : parts);
+const packText = (parts: TextPart[]): string | TextPart[] =>
+  parts.length === 1 ? parts[0]!.text : parts;
 
-export function messagesToOpenAI(msgs: readonly Message[], codec = new ToolNameCodec()): OpenAIMessage[] {
+export function messagesToOpenAI(
+  msgs: readonly Message[],
+  codec = new ToolNameCodec(),
+): OpenAIMessage[] {
   const out: OpenAIMessage[] = [];
   for (const m of msgs) {
     if (m.role === "user") {
       for (const b of m.content)
-        if (b.type === "tool_result") out.push({ role: "tool", tool_call_id: b.toolUseId, content: b.content });
+        if (b.type === "tool_result")
+          out.push({ role: "tool", tool_call_id: b.toolUseId, content: b.content });
       const t = texts(m.content);
       if (t.length) out.push({ role: "user", content: packText(t) });
     } else {
@@ -91,7 +102,11 @@ const WireMessage = z.discriminatedUnion("role", [
   z.object({ role: z.literal("developer"), content: WireContent }).loose(),
   z.object({ role: z.literal("user"), content: WireContent }).loose(),
   z
-    .object({ role: z.literal("assistant"), content: WireContent, tool_calls: z.array(WireToolCall).nullish() })
+    .object({
+      role: z.literal("assistant"),
+      content: WireContent,
+      tool_calls: z.array(WireToolCall).nullish(),
+    })
     .loose(),
   z.object({ role: z.literal("tool"), tool_call_id: z.string(), content: WireContent }).loose(),
 ]);
@@ -99,7 +114,9 @@ const WireMessage = z.discriminatedUnion("role", [
 const contentTexts = (c: z.infer<typeof WireContent>): ContentBlock[] => {
   if (c === null || c === undefined) return [];
   if (typeof c === "string") return c.length ? [{ type: "text", text: c }] : [];
-  return c.filter((p) => p.type === "text" && typeof p.text === "string").map((p) => ({ type: "text", text: p.text! }));
+  return c
+    .filter((p) => p.type === "text" && typeof p.text === "string")
+    .map((p) => ({ type: "text", text: p.text! }));
 };
 
 const joinText = (c: z.infer<typeof WireContent>): string =>
@@ -133,7 +150,12 @@ export function messagesFromOpenAI(
       continue;
     }
     if (m.role === "tool") {
-      const block: ContentBlock = { type: "tool_result", toolUseId: m.tool_call_id, content: joinText(m.content), isError: false };
+      const block: ContentBlock = {
+        type: "tool_result",
+        toolUseId: m.tool_call_id,
+        content: joinText(m.content),
+        isError: false,
+      };
       const last = messages.at(-1);
       if (openToolTurn && last) last.content.push(block);
       else messages.push({ role: "user", content: [block] });
@@ -151,7 +173,12 @@ export function messagesFromOpenAI(
     openToolTurn = false;
     const blocks: ContentBlock[] = contentTexts(m.content);
     for (const tc of m.tool_calls ?? [])
-      blocks.push({ type: "tool_use", id: tc.id, name: codec.decode(tc.function.name), input: parseArgs(tc.function.arguments) });
+      blocks.push({
+        type: "tool_use",
+        id: tc.id,
+        name: codec.decode(tc.function.name),
+        input: parseArgs(tc.function.arguments),
+      });
     messages.push({ role: "assistant", content: blocks });
   }
   return system === undefined ? { messages } : { system, messages };
@@ -166,7 +193,11 @@ export function requestToOpenAI(req: ProviderRequest): OpenAIRequestBody {
   if (req.tools?.length)
     body.tools = req.tools.map((t) => ({
       type: "function",
-      function: { name: codec.encode(t.name), description: t.description, parameters: t.inputSchema },
+      function: {
+        name: codec.encode(t.name),
+        description: t.description,
+        parameters: t.inputSchema,
+      },
     }));
   if (req.temperature !== undefined) body.temperature = req.temperature;
   if (req.stopSequences?.length) body.stop = req.stopSequences;
@@ -181,7 +212,10 @@ const FINISH: Record<string, StopReason> = {
   content_filter: "refusal",
 };
 
-export function stopReasonFromOpenAI(f: string | null | undefined, hasToolCalls: boolean): StopReason {
+export function stopReasonFromOpenAI(
+  f: string | null | undefined,
+  hasToolCalls: boolean,
+): StopReason {
   // Some servers report "stop" even when they returned tool calls.
   if (hasToolCalls) return "tool_use";
   const r = f ? FINISH[f] : undefined;
@@ -193,14 +227,22 @@ export const OpenAIUsageSchema = z
   .object({
     prompt_tokens: z.int().nonnegative(),
     completion_tokens: z.int().nonnegative(),
-    prompt_tokens_details: z.object({ cached_tokens: z.int().nonnegative().nullish() }).loose().nullish(),
+    prompt_tokens_details: z
+      .object({ cached_tokens: z.int().nonnegative().nullish() })
+      .loose()
+      .nullish(),
   })
   .loose();
 
 export function usageFromOpenAI(u: z.infer<typeof OpenAIUsageSchema> | null | undefined): Usage {
   if (!u) return { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
   const cached = Math.min(u.prompt_tokens, u.prompt_tokens_details?.cached_tokens ?? 0);
-  return { inputTokens: u.prompt_tokens - cached, outputTokens: u.completion_tokens, cacheReadTokens: cached, cacheWriteTokens: 0 };
+  return {
+    inputTokens: u.prompt_tokens - cached,
+    outputTokens: u.completion_tokens,
+    cacheReadTokens: cached,
+    cacheWriteTokens: 0,
+  };
 }
 
 export function usageToOpenAI(u: Usage) {
@@ -220,7 +262,11 @@ export const OpenAIResponseSchema = z
         z
           .object({
             message: z
-              .object({ role: z.literal("assistant"), content: WireContent, tool_calls: z.array(WireToolCall).nullish() })
+              .object({
+                role: z.literal("assistant"),
+                content: WireContent,
+                tool_calls: z.array(WireToolCall).nullish(),
+              })
               .loose(),
             finish_reason: z.string().nullish(),
           })
@@ -239,7 +285,10 @@ export function responseFromOpenAI(raw: unknown, codec = new ToolNameCodec()): P
   return {
     model: r.model,
     message: msg,
-    stopReason: stopReasonFromOpenAI(choice.finish_reason, (choice.message.tool_calls ?? []).length > 0),
+    stopReason: stopReasonFromOpenAI(
+      choice.finish_reason,
+      (choice.message.tool_calls ?? []).length > 0,
+    ),
     usage: usageFromOpenAI(r.usage),
   };
 }
@@ -253,7 +302,11 @@ const FINISH_TO_WIRE: Record<StopReason, string> = {
 };
 
 /** The inverse, used by the fake server in tests and by recorded fixtures. */
-export function responseToOpenAI(res: ProviderResponse, codec = new ToolNameCodec(), id = "chatcmpl-fixture") {
+export function responseToOpenAI(
+  res: ProviderResponse,
+  codec = new ToolNameCodec(),
+  id = "chatcmpl-fixture",
+) {
   const [message] = messagesToOpenAI([res.message], codec);
   return {
     id,

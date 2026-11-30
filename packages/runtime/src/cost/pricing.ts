@@ -31,7 +31,9 @@ export class UnknownModelPriceError extends Error {
     readonly provider: string,
     readonly model: string,
   ) {
-    super(`no price for ${provider}/${model}; add it to the pricing table (prices are never guessed)`);
+    super(
+      `no price for ${provider}/${model}; add it to the pricing table (prices are never guessed)`,
+    );
   }
 }
 
@@ -60,8 +62,13 @@ export class PricingTable {
   /** A new table with extra or overriding entries (e.g. a self-hosted model at its real cost). */
   with(entries: PriceEntry[]): PricingTable {
     const merged = new Map(this.byKey);
-    for (const e of entries.map((x) => PriceEntry.parse(x))) merged.set(`${e.provider}/${e.model}`, e);
-    return new PricingTable({ currency: "USD", unit: "micro-dollars per million tokens", prices: [...merged.values()] });
+    for (const e of entries.map((x) => PriceEntry.parse(x)))
+      merged.set(`${e.provider}/${e.model}`, e);
+    return new PricingTable({
+      currency: "USD",
+      unit: "micro-dollars per million tokens",
+      prices: [...merged.values()],
+    });
   }
 
   has(provider: string, model: string): boolean {
@@ -87,7 +94,8 @@ export class PricingTable {
       BigInt(usage.cacheReadTokens) * BigInt(e.cacheReadPerMTok) +
       BigInt(usage.cacheWriteTokens) * BigInt(e.cacheWritePerMTok);
     const micros = ceilDiv(total, MILLION);
-    if (micros > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("cost exceeds safe integer range");
+    if (micros > BigInt(Number.MAX_SAFE_INTEGER))
+      throw new RangeError("cost exceeds safe integer range");
     return Number(micros);
   }
 }
@@ -99,4 +107,9 @@ export const addUsage = (a: Usage, b: Usage): Usage => ({
   cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
 });
 
-export const ZERO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+export const ZERO_USAGE: Usage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+};

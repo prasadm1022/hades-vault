@@ -41,7 +41,9 @@ export class ProviderError extends Error {
     retryAfterMs?: number;
     retryable?: boolean;
   }) {
-    super(`${opts.providerId}: ${opts.kind}${opts.status ? ` (${opts.status})` : ""}: ${opts.message}`);
+    super(
+      `${opts.providerId}: ${opts.kind}${opts.status ? ` (${opts.status})` : ""}: ${opts.message}`,
+    );
     this.kind = opts.kind;
     this.providerId = opts.providerId;
     if (opts.status !== undefined) this.status = opts.status;

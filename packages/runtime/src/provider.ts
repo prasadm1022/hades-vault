@@ -50,7 +50,10 @@ export interface RetryOptions {
  */
 export async function withRetry<T>(
   fn: (attempt: number) => Promise<T>,
-  opts: RetryOptions & { signal?: AbortSignal; onRetry?: (e: ProviderError, delayMs: number) => void } = {},
+  opts: RetryOptions & {
+    signal?: AbortSignal;
+    onRetry?: (e: ProviderError, delayMs: number) => void;
+  } = {},
 ): Promise<T> {
   const maxAttempts = opts.maxAttempts ?? 4;
   const base = opts.baseDelayMs ?? 500;

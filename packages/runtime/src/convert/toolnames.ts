@@ -22,7 +22,9 @@ export class ToolNameCodec {
     const wire = name.replace(/\./g, "__");
     const prior = this.fromWire.get(wire);
     if (prior !== undefined && prior !== name) {
-      throw new Error(`tool name collision on the wire: "${prior}" and "${name}" both encode to "${wire}"`);
+      throw new Error(
+        `tool name collision on the wire: "${prior}" and "${name}" both encode to "${wire}"`,
+      );
     }
     this.toWire.set(name, wire);
     this.fromWire.set(wire, name);

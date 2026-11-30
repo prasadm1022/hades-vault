@@ -153,7 +153,11 @@ export const RUN_EVENT_TYPES: readonly RunEventType[] = [
 ];
 
 /** Event payload without the envelope fields the runner fills in. */
-export type RunEventInput = RunEvent extends infer E ? (E extends RunEvent ? Omit<E, "runId" | "seq" | "at"> : never) : never;
+export type RunEventInput = RunEvent extends infer E
+  ? E extends RunEvent
+    ? Omit<E, "runId" | "seq" | "at">
+    : never
+  : never;
 
 export interface RunEventSink {
   /** Must not throw; a throwing sink is caught and ignored so it cannot break a run. */

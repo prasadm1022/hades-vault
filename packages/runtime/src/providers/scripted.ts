@@ -85,7 +85,9 @@ export class ScriptedProvider implements Provider {
     let step = this.steps[index];
     if (step === undefined) {
       if (strict || this.steps.length === 0)
-        throw new ScriptMismatchError(`script exhausted: request #${index + 1} has no scripted turn`);
+        throw new ScriptMismatchError(
+          `script exhausted: request #${index + 1} has no scripted turn`,
+        );
       step = this.steps[this.steps.length - 1]!;
     } else this.cursor++;
     const turn = typeof step === "function" ? step(req, index) : step;
@@ -108,10 +110,19 @@ export class ScriptedProvider implements Provider {
         ...(turn.error.status !== undefined ? { status: turn.error.status } : {}),
       });
     const content: ContentBlock[] = [];
-    for (const t of turn.text === undefined ? [] : Array.isArray(turn.text) ? turn.text : [turn.text])
+    for (const t of turn.text === undefined
+      ? []
+      : Array.isArray(turn.text)
+        ? turn.text
+        : [turn.text])
       content.push({ type: "text", text: t });
     (turn.toolUses ?? []).forEach((u, i) =>
-      content.push({ type: "tool_use", id: u.id ?? `toolu_s${index + 1}_${i + 1}`, name: u.name, input: u.input ?? {} }),
+      content.push({
+        type: "tool_use",
+        id: u.id ?? `toolu_s${index + 1}_${i + 1}`,
+        name: u.name,
+        input: u.input ?? {},
+      }),
     );
     return {
       model: this.o.model ?? req.model ?? "scripted-model",
@@ -125,7 +136,8 @@ export class ScriptedProvider implements Provider {
     const fail = (why: string) => {
       throw new ScriptMismatchError(`request #${index + 1}: ${why}`);
     };
-    if (e.model !== undefined && req.model !== e.model) fail(`expected model ${e.model}, got ${req.model}`);
+    if (e.model !== undefined && req.model !== e.model)
+      fail(`expected model ${e.model}, got ${req.model}`);
     for (const t of e.toolsInclude ?? [])
       if (!(req.tools ?? []).some((s) => s.name === t)) fail(`expected tool ${t} to be offered`);
     if (e.lastUserIncludes !== undefined && !lastUserText(req).includes(e.lastUserIncludes))

@@ -28,7 +28,12 @@ export class OpenAICompatibleProvider implements Provider {
       headers: { ...this.o.headers },
       ...(this.o.auth === false
         ? {}
-        : { auth: { handle: this.o.secretHandle ?? `hv-secret://llm/${this.id}`, scheme: "bearer" as const } }),
+        : {
+            auth: {
+              handle: this.o.secretHandle ?? `hv-secret://llm/${this.id}`,
+              scheme: "bearer" as const,
+            },
+          }),
       token: opts.token,
       ...(this.o.timeoutMs ? { timeoutMs: this.o.timeoutMs } : {}),
       ...(this.o.retry ? { retry: this.o.retry } : {}),

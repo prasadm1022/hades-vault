@@ -70,7 +70,12 @@ export async function postJson(opts: {
       try {
         return JSON.parse(res.body) as unknown;
       } catch {
-        throw new ProviderError({ kind: "bad_response", providerId, status: res.status, message: "response is not JSON" });
+        throw new ProviderError({
+          kind: "bad_response",
+          providerId,
+          status: res.status,
+          message: "response is not JSON",
+        });
       }
     },
     { ...opts.retry, ...(opts.signal ? { signal: opts.signal } : {}) },
@@ -80,9 +85,16 @@ export async function postJson(opts: {
 /** Extract `error.type` / `error.message` from an API error body, clipped. */
 function describeErrorBody(body: string): string {
   try {
-    const j = JSON.parse(body) as { error?: { type?: unknown; message?: unknown; code?: unknown } | string };
+    const j = JSON.parse(body) as {
+      error?: { type?: unknown; message?: unknown; code?: unknown } | string;
+    };
     if (typeof j.error === "string") return clip(j.error);
-    const type = typeof j.error?.type === "string" ? j.error.type : typeof j.error?.code === "string" ? j.error.code : "error";
+    const type =
+      typeof j.error?.type === "string"
+        ? j.error.type
+        : typeof j.error?.code === "string"
+          ? j.error.code
+          : "error";
     const msg = typeof j.error?.message === "string" ? j.error.message : "";
     return clip(`${type}${msg ? `: ${msg}` : ""}`);
   } catch {

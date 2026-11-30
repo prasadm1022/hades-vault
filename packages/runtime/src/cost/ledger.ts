@@ -12,7 +12,8 @@ export interface SpendRecord {
 }
 
 const assertMicros = (n: number): void => {
-  if (!Number.isSafeInteger(n) || n < 0) throw new RangeError(`usdMicros must be a non-negative safe integer, got ${n}`);
+  if (!Number.isSafeInteger(n) || n < 0)
+    throw new RangeError(`usdMicros must be a non-negative safe integer, got ${n}`);
 };
 
 /** "YYYY-MM" in UTC. Months are bucketed in UTC so totals do not depend on the host timezone. */
@@ -50,10 +51,17 @@ export class SpendLedger {
     return this.run.get(runId) ?? 0;
   }
   byEmployee(employeeId: string, month?: string): number {
-    return (month ? this.employeeMonth.get(`${employeeId}@${month}`) : this.employee.get(employeeId)) ?? 0;
+    return (
+      (month ? this.employeeMonth.get(`${employeeId}@${month}`) : this.employee.get(employeeId)) ??
+      0
+    );
   }
   byDepartment(departmentId: string, month?: string): number {
-    return (month ? this.departmentMonth.get(`${departmentId}@${month}`) : this.department.get(departmentId)) ?? 0;
+    return (
+      (month
+        ? this.departmentMonth.get(`${departmentId}@${month}`)
+        : this.department.get(departmentId)) ?? 0
+    );
   }
   byMonth(month: string): number {
     return this.month.get(month) ?? 0;
@@ -72,7 +80,11 @@ export function monthBounds(d: Date): { start: Date; end: Date } {
  * projected = spent * monthLength / elapsed, in integer math (rounded up). At the very start of a
  * month (elapsed < minElapsedMs) the projection is just `spent`, to avoid dividing by ~0.
  */
-export function projectMonthEnd(spentMicros: number, now: Date, minElapsedMs = 60 * 60 * 1000): number {
+export function projectMonthEnd(
+  spentMicros: number,
+  now: Date,
+  minElapsedMs = 60 * 60 * 1000,
+): number {
   assertMicros(spentMicros);
   const { start, end } = monthBounds(now);
   const elapsed = BigInt(Math.max(0, now.getTime() - start.getTime()));

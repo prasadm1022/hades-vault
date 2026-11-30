@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { type Grant, type Taint, type ToolCall, ToolSpec as ToolSpecSchema, type ToolSpec } from "@hades/schemas";
+import {
+  type Grant,
+  type Taint,
+  type ToolCall,
+  ToolSpec as ToolSpecSchema,
+  type ToolSpec,
+} from "@hades/schemas";
 import type { ContextArchive } from "../compaction";
 
 /** What a locally executed tool gets besides its arguments. */
@@ -7,6 +13,8 @@ export interface ToolContext {
   runId: string;
   employeeId: string;
   call: ToolCall;
+  /** The tool name the gateway authorized this call under (differs from `call.tool` for exec). */
+  authorizedTool: string;
   /** Effective constraints from the gateway's `allow` decision. Tools must enforce them. */
   constraints: Grant["constraints"];
   /** Set when the gateway consumed a receipt for this exact call (an approved external write). */
@@ -36,6 +44,23 @@ interface ToolBase {
 /** Executed in the runtime after `gateway.authorize` allows it. */
 export interface LocalTool extends ToolBase {
   executor: "local";
+  /**
+   * The name to present to the gateway when it differs from the model-facing name. Used so a tool
+   * can pick the stricter catalog entry for a given call (exec without a sandbox is authorized as
+   * `exec.unsandboxed`, which the catalog does not know and therefore treats as irreversible).
+   * Must be deterministic for the same args, because receipts bind to the authorized name.
+   */
+  gatewayName?: (args: Record<string, unknown>) => string | Promise<string>;
+  execute(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolExecResult>;
+}
+
+/**
+ * Executed in-process with no gateway round trip: it only reads state the model already holds
+ * (its own archived transcript) and has no side effects. Everything with a side effect is local
+ * or vault-side and goes through the gateway.
+ */
+export interface InternalTool extends ToolBase {
+  executor: "internal";
   execute(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolExecResult>;
 }
 
@@ -44,7 +69,7 @@ export interface VaultTool extends ToolBase {
   executor: "vault";
 }
 
-export type RegisteredTool = LocalTool | VaultTool;
+export type RegisteredTool = LocalTool | VaultTool | InternalTool;
 
 export class ToolRegistry {
   private readonly tools = new Map<string, RegisteredTool>();
@@ -55,7 +80,8 @@ export class ToolRegistry {
 
   register(tool: RegisteredTool): this {
     ToolSpecSchema.parse(tool.spec);
-    if (this.tools.has(tool.spec.name)) throw new Error(`tool already registered: ${tool.spec.name}`);
+    if (this.tools.has(tool.spec.name))
+      throw new Error(`tool already registered: ${tool.spec.name}`);
     this.tools.set(tool.spec.name, tool);
     return this;
   }

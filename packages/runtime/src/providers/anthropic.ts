@@ -24,7 +24,11 @@ export class AnthropicProvider implements Provider {
       url: `${base}/v1/messages`,
       body: requestToAnthropic(req),
       headers: { "anthropic-version": ANTHROPIC_VERSION, ...this.o.headers },
-      auth: { handle: this.o.secretHandle ?? `hv-secret://llm/${this.id}`, scheme: "header", header: "x-api-key" },
+      auth: {
+        handle: this.o.secretHandle ?? `hv-secret://llm/${this.id}`,
+        scheme: "header",
+        header: "x-api-key",
+      },
       token: opts.token,
       ...(this.o.timeoutMs ? { timeoutMs: this.o.timeoutMs } : {}),
       ...(this.o.retry ? { retry: this.o.retry } : {}),

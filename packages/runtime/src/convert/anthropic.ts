@@ -127,7 +127,10 @@ function blockToWire(b: ContentBlock, codec: ToolNameCodec): AnthropicContentBlo
   }
 }
 
-export function messagesToAnthropic(msgs: readonly Message[], codec = new ToolNameCodec()): AnthropicMessage[] {
+export function messagesToAnthropic(
+  msgs: readonly Message[],
+  codec = new ToolNameCodec(),
+): AnthropicMessage[] {
   return msgs.map((m) => ({ role: m.role, content: m.content.map((b) => blockToWire(b, codec)) }));
 }
 
@@ -147,15 +150,23 @@ function blockFromWire(raw: unknown, codec: ToolNameCodec): ContentBlock | undef
   return undefined;
 }
 
-export function messagesFromAnthropic(msgs: readonly unknown[], codec = new ToolNameCodec()): Message[] {
+export function messagesFromAnthropic(
+  msgs: readonly unknown[],
+  codec = new ToolNameCodec(),
+): Message[] {
   return msgs.map((raw) => {
     const m = z
-      .object({ role: z.enum(["user", "assistant"]), content: z.union([z.string(), z.array(z.unknown())]) })
+      .object({
+        role: z.enum(["user", "assistant"]),
+        content: z.union([z.string(), z.array(z.unknown())]),
+      })
       .parse(raw);
     const content =
       typeof m.content === "string"
         ? [{ type: "text" as const, text: m.content }]
-        : m.content.map((b) => blockFromWire(b, codec)).filter((b): b is ContentBlock => b !== undefined);
+        : m.content
+            .map((b) => blockFromWire(b, codec))
+            .filter((b): b is ContentBlock => b !== undefined);
     return { role: m.role, content };
   });
 }
@@ -197,7 +208,11 @@ export function responseFromAnthropic(raw: unknown, codec = new ToolNameCodec())
 }
 
 /** The inverse, used by fake servers and recorded fixtures. */
-export function responseToAnthropic(res: ProviderResponse, codec = new ToolNameCodec(), id = "msg_fixture") {
+export function responseToAnthropic(
+  res: ProviderResponse,
+  codec = new ToolNameCodec(),
+  id = "msg_fixture",
+) {
   return {
     id,
     type: "message" as const,
