@@ -114,6 +114,7 @@ export class FakeAudit implements AuditPort {
 
 export class FakeTokens implements TokenIssuerPort {
   readonly issued: TokenRequest[] = [];
+  readonly revoked: string[] = [];
   async issue(req: TokenRequest) {
     this.issued.push(req);
     return {
@@ -132,7 +133,9 @@ export class FakeTokens implements TokenIssuerPort {
       },
     };
   }
-  async revoke(): Promise<void> {}
+  async revoke(jti: string): Promise<void> {
+    this.revoked.push(jti);
+  }
   async killAll(): Promise<void> {}
 }
 

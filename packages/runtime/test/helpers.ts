@@ -144,8 +144,24 @@ export class FakeApprovals implements ApprovalPort {
   async redeem(): Promise<never> {
     throw new Error("the runtime must never redeem a card; the gateway does");
   }
+  private readonly waitStarted = new Map<string, { promise: Promise<void>; resolve: () => void }>();
+  private starter(id: string) {
+    let s = this.waitStarted.get(id);
+    if (!s) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => (resolve = r));
+      s = { promise, resolve };
+      this.waitStarted.set(id, s);
+    }
+    return s;
+  }
+  /** Resolves once the runtime is blocked in `wait(id)`; no polling, no sleeping. */
+  whenWaiting(id: string): Promise<void> {
+    return this.starter(id).promise;
+  }
   wait(id: string, opts?: { signal?: AbortSignal }): Promise<ApprovalCard> {
     this.waited.push(id);
+    this.starter(id).resolve();
     const done = this.decisions.get(id);
     if (done) return Promise.resolve(card({ id, status: done }));
     return new Promise<ApprovalCard>((resolve, reject) => {
