@@ -4,7 +4,7 @@ title: Software Development pack
 phase: P2
 epic: packs
 area: packages/packs
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-048
@@ -30,3 +30,7 @@ Role templates, SOPs and skills for feature and maintenance teams: TDD, debuggin
 - [ ] Every skill passes the validator, scanner and license check
 - [ ] Skills declare the tools and classes they need
 - [ ] Pipelines are data the SOP engine can run
+
+## Progress
+
+- 2026-11-30 in-progress

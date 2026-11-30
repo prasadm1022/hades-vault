@@ -4,7 +4,7 @@ title: hades CLI
 phase: P2
 epic: interfaces
 area: packages/cli
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-026
@@ -23,3 +23,7 @@ gate: P2
 - [ ] Every command has `--json`
 - [ ] Exit codes are documented
 - [ ] Bundled into one file by `npm run build`
+
+## Progress
+
+- 2026-11-30 in-progress

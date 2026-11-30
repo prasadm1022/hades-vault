@@ -4,7 +4,7 @@ title: Approval console
 phase: P2
 epic: interfaces
 area: packages/console
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-020
@@ -22,3 +22,7 @@ A local web console served by vaultd: inbox of approval cards, charter confirmat
 - [ ] CSRF protection and a strict content security policy
 - [ ] Approvals work only with step-up when the card requires it
 - [ ] Keyboard accessible
+
+## Progress
+
+- 2026-11-30 in-progress
