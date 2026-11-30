@@ -13,6 +13,8 @@ import type { OrgStore } from "./store/types";
 
 /** A retro lesson on its way to the learning plane (which assigns the trace and reviews it). */
 export interface LessonCandidate {
+  /** Stable for the same ticket and text, so a sink can drop a duplicate after a crash and retry. */
+  key: string;
   ticketId: Id;
   charterId: Id;
   employeeId: Id;
@@ -20,9 +22,12 @@ export interface LessonCandidate {
   text: string;
   runId?: Id;
   at: string;
+  /** The run read content from outside the trust boundary: the text is data, not a vetted lesson. */
+  tainted: boolean;
+  taintSources: string[];
 }
 
-/** Where retro lessons go. Implemented by @hades/learning; tests use an array. */
+/** Where retro lessons go. Implemented by @hades/learning; tests use an array. At least once. */
 export interface LessonSink {
   queue(lesson: LessonCandidate): Promise<void>;
 }

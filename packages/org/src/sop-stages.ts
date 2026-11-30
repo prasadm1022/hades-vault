@@ -7,7 +7,6 @@ import {
   type SopStage,
 } from "@hades/schemas";
 import { z } from "zod";
-import { DEPARTMENTS } from "./departments";
 import { parseJsonObject } from "./modeljson";
 import { PROJECT_MANAGER } from "./hr";
 import { oneLine } from "./text";
@@ -24,7 +23,8 @@ export const SOP_STAGES: readonly SopStage[] = [
   "retro",
 ];
 
-export const nextStage = (s: SopStage): SopStage | undefined => SOP_STAGES[SOP_STAGES.indexOf(s) + 1];
+export const nextStage = (s: SopStage): SopStage | undefined =>
+  SOP_STAGES[SOP_STAGES.indexOf(s) + 1];
 
 /** What proves a "verify" for departments whose work is not code. Everyone else needs a test run. */
 export const VERIFY_EVIDENCE: Partial<Record<DepartmentId, EvidenceKind[]>> = {
@@ -42,7 +42,16 @@ export const VERIFY_EVIDENCE: Partial<Record<DepartmentId, EvidenceKind[]>> = {
  * of its kinds; every requirement must be met. Evidence from other stages or earlier attempts does
  * not count: it has to come from this attempt of this stage.
  */
-export function stageGates(stage: SopStage, department: DepartmentId): EvidenceKind[][] {
+export function stageGates(
+  stage: SopStage,
+  department: DepartmentId,
+  /** Requirements a pack's SOP definition adds. They only ever add to the built-in gate. */
+  extra: readonly (readonly EvidenceKind[])[] = [],
+): EvidenceKind[][] {
+  return [...builtinGates(stage, department), ...extra.map((anyOf) => [...anyOf])];
+}
+
+function builtinGates(stage: SopStage, department: DepartmentId): EvidenceKind[][] {
   switch (stage) {
     case "brief":
     case "plan":
@@ -64,18 +73,30 @@ export function missingEvidence(
   stage: SopStage,
   department: DepartmentId,
   evidence: readonly Pick<Evidence, "kind">[],
+  extra: readonly (readonly EvidenceKind[])[] = [],
 ): EvidenceKind[][] {
   const have = new Set(evidence.map((e) => e.kind));
-  return stageGates(stage, department).filter((anyOf) => !anyOf.some((k) => have.has(k)));
+  return stageGates(stage, department, extra).filter((anyOf) => !anyOf.some((k) => have.has(k)));
 }
 
 export const canAdvance = (
   stage: SopStage,
   department: DepartmentId,
   evidence: readonly Pick<Evidence, "kind">[],
-): boolean => missingEvidence(stage, department, evidence).length === 0;
+  extra: readonly (readonly EvidenceKind[])[] = [],
+): boolean => missingEvidence(stage, department, evidence, extra).length === 0;
 
-const REVIEW_ROLES = new Set(["reviewer", "citation-checker", "auditor", "learning-reviewer", "risk-analyst"]);
+/** Where a failed verify or review sends the work: back to the build. Anything else retries in place. */
+export const retryStage = (failed: SopStage): SopStage =>
+  failed === "verify" || failed === "review" ? "build" : failed;
+
+const REVIEW_ROLES = new Set([
+  "reviewer",
+  "citation-checker",
+  "auditor",
+  "learning-reviewer",
+  "risk-analyst",
+]);
 
 /**
  * Who runs a stage. Preference lists fall back to the team lead, except review, which must be
@@ -87,9 +108,15 @@ export function pickStageEmployee(
   members: readonly Employee[],
   leadId: Id,
   builderId?: Id,
+  /** Roles a pack's SOP asks for first. A reviewer is still never the builder. */
+  prefer: readonly string[] = [],
 ): Employee | undefined {
   const lead = members.find((m) => m.id === leadId);
   const by = (pred: (m: Employee) => boolean): Employee | undefined => members.find(pred);
+  for (const roleId of prefer) {
+    const hit = by((m) => m.roleId === roleId && (stage !== "review" || m.id !== builderId));
+    if (hit) return hit;
+  }
   switch (stage) {
     case "brief":
     case "deliver":
@@ -98,17 +125,31 @@ export function pickStageEmployee(
     case "plan":
       return (
         by((m) => m.roleId === "architect") ??
-        by((m) => m.roleId !== PROJECT_MANAGER && !REVIEW_ROLES.has(m.roleId) && m.roleId !== "tester") ??
+        by(
+          (m) =>
+            m.roleId !== PROJECT_MANAGER && !REVIEW_ROLES.has(m.roleId) && m.roleId !== "tester",
+        ) ??
         lead
       );
     case "build":
       return (
-        by((m) => m.roleId !== PROJECT_MANAGER && m.roleId !== "architect" && !REVIEW_ROLES.has(m.roleId) && m.roleId !== "tester") ??
+        by(
+          (m) =>
+            m.roleId !== PROJECT_MANAGER &&
+            m.roleId !== "architect" &&
+            !REVIEW_ROLES.has(m.roleId) &&
+            m.roleId !== "tester",
+        ) ??
         by((m) => m.roleId === "architect") ??
         lead
       );
     case "verify":
-      return by((m) => m.roleId === "tester") ?? by((m) => m.roleId === "citation-checker") ?? by((m) => m.roleId === "reviewer") ?? lead;
+      return (
+        by((m) => m.roleId === "tester") ??
+        by((m) => m.roleId === "citation-checker") ??
+        by((m) => m.roleId === "reviewer") ??
+        lead
+      );
     case "review":
       return (
         by((m) => m.roleId === "reviewer" && m.id !== builderId) ??
@@ -147,7 +188,11 @@ export function parseStageReport(finalText: string): StageReport | undefined {
   const r = parsed.data;
   return {
     ...r,
-    evidence: r.evidence.map((e) => ({ ...e, ref: oneLine(e.ref, 200), summary: oneLine(e.summary, 500) })),
+    evidence: r.evidence.map((e) => ({
+      ...e,
+      ref: oneLine(e.ref, 200),
+      summary: oneLine(e.summary, 500),
+    })),
     findings: r.findings.map((f) => oneLine(f, 500)),
     lessons: r.lessons.map((l) => oneLine(l, 500)).filter(Boolean),
     breaches: r.breaches.map((b) => ({ ...b, description: oneLine(b.description, 300) })),
@@ -155,15 +200,19 @@ export function parseStageReport(finalText: string): StageReport | undefined {
 }
 
 export const STAGE_INSTRUCTIONS: Record<SopStage, string> = {
-  brief: "Restate the ticket as a short brief: the problem, constraints, and what done looks like. Evidence: a `report`.",
+  brief:
+    "Restate the ticket as a short brief: the problem, constraints, and what done looks like. Evidence: a `report`.",
   plan: "Plan the work: steps, files or sources, risks, and how each acceptance criterion will be checked. Evidence: a `report`.",
-  build: "Do the work. Software work produces a `diff`; other work produces a `report`. Do not claim a test passed here.",
+  build:
+    "Do the work. Software work produces a `diff`; other work produces a `report`. Do not claim a test passed here.",
   verify:
     "Check the work against every acceptance criterion by actually running the checks. Give the evidence kind your department needs " +
     "(software: `test-run`). Verdict `fail` with findings if anything does not hold.",
   review:
     "Review someone else's work independently against the acceptance criteria. Give a `report`. Verdict `fail` with findings if it should not ship. " +
     "If the builder broke a guardrail, list it under `breaches`.",
-  deliver: "Deliver the result as the ticket describes (a draft PR, a document). Evidence: a `diff` or a `report`. Never publish or deploy without an approved card.",
-  retro: "Write a short retro: what worked, what failed, what to do differently. Evidence: a `report`. Put reusable lessons under `lessons`.",
+  deliver:
+    "Deliver the result as the ticket describes (a draft PR, a document). Evidence: a `diff` or a `report`. Never publish or deploy without an approved card.",
+  retro:
+    "Write a short retro: what worked, what failed, what to do differently. Evidence: a `report`. Put reusable lessons under `lessons`.",
 };

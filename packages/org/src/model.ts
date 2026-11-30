@@ -64,6 +64,10 @@ export const SopRunState = z.object({
   teamId: Id,
   stage: SopStage,
   status: SopStatus,
+  /** Bumped by every write; a step that finds it changed under it refuses to commit. */
+  rev: z.int().nonnegative().default(0),
+  /** The pack-provided SOP definition that adds to the built-in loop, if one applies. */
+  definitionId: z.string().optional(),
   fixRounds: z.int().nonnegative(),
   /** A gateway card the run stopped on; the stage resumes when a human decides it. */
   pendingCardId: z.string().optional(),

@@ -15,9 +15,14 @@ export class AhoCorasick {
   readonly #own: number[] = [0];
   #built = false;
   #count = 0;
+  #maxLen = 0;
 
   get patternCount(): number {
     return this.#count;
+  }
+
+  get maxPatternLength(): number {
+    return this.#maxLen;
   }
 
   add(pattern: string): void {
@@ -36,6 +41,7 @@ export class AhoCorasick {
       node = next;
     }
     this.#own[node] = Math.max(this.#own[node]!, pattern.length);
+    this.#maxLen = Math.max(this.#maxLen, pattern.length);
     this.#count++;
   }
 
@@ -70,6 +76,37 @@ export class AhoCorasick {
       node = this.#goto[node]!.get(c) ?? 0;
       const len = this.#best[node]!;
       if (len > 0) onMatch(i + 1 - len, i + 1);
+    }
+  }
+
+  /**
+   * Scans a string while skipping every code unit for which `ignore` is true: skipped units are
+   * neither matched nor counted, so a pattern matches text that has whitespace (or invisible
+   * characters) wedged into it. Offsets passed to `onMatch` are indexes into the ORIGINAL
+   * string: `start` is where the first matched unit sits and `end` is one past the last, so the
+   * span covers the skipped units in between. Memory is a ring of `maxPatternLength` indexes,
+   * not a copy of the text. Matches arrive in non-decreasing `end` order.
+   */
+  scanIgnoring(
+    text: string,
+    ignore: (c: number) => boolean,
+    onMatch: (start: number, end: number) => void,
+  ): void {
+    if (!this.#built) throw new Error("automaton is not built");
+    if (this.#count === 0) return;
+    const size = this.#maxLen + 1;
+    const ring = new Int32Array(size);
+    let node = 0;
+    let kept = 0; // Units fed to the automaton so far.
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (ignore(c)) continue;
+      ring[kept % size] = i;
+      kept++;
+      while (node !== 0 && !this.#goto[node]!.has(c)) node = this.#fail[node]!;
+      node = this.#goto[node]!.get(c) ?? 0;
+      const len = this.#best[node]!;
+      if (len > 0) onMatch(ring[(kept - len) % size]!, i + 1);
     }
   }
 }

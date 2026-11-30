@@ -13,13 +13,14 @@ export function isIgnorable(c: number): boolean {
     (c >= 9 && c <= 13) ||
     c === 32 ||
     c === 0xa0 ||
+    c === 0xad || // soft hyphen
+    c === 0x34f ||
+    c === 0x61c ||
     c === 0x1680 ||
-    (c >= 0x2000 && c <= 0x200d) ||
-    c === 0x2028 ||
-    c === 0x2029 ||
-    c === 0x202f ||
-    c === 0x205f ||
-    c === 0x2060 ||
+    c === 0x180e ||
+    (c >= 0x2000 && c <= 0x200f) || // spaces, zero-width characters, direction marks
+    (c >= 0x2028 && c <= 0x202f) || // line/paragraph separators, bidi controls, narrow nbsp
+    (c >= 0x205f && c <= 0x206f) || // medium space, word joiner, invisible operators
     c === 0x3000 ||
     c === 0xfeff
   );
@@ -62,14 +63,22 @@ export function secretVariants(value: string): string[] {
   }
 
   // URL encoding: the usual encodeURIComponent, lowercase hex digits, RFC 3986 strict (also
-  // escapes !'()*), form style (+ for space), and every byte percent-encoded.
-  const uri = encodeURIComponent(value);
-  const strict = uri.replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  if (uri !== value) {
-    add(uri);
-    add(uri.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()));
-    add(strict);
-    add(uri.replace(/%20/g, "+"));
+  // escapes !'()*), form style (+ for space), twice-encoded, and every byte percent-encoded.
+  let uri = value;
+  try {
+    uri = encodeURIComponent(value); // Throws on a lone surrogate; the byte forms below still apply.
+  } catch {
+    // keep `uri === value`
+  }
+  // Variants equal to the raw value are harmless: the set de-duplicates them.
+  add(uri);
+  add(uri.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()));
+  add(uri.replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`));
+  add(uri.replace(/%20/g, "+"));
+  try {
+    add(encodeURIComponent(uri)); // Encoded twice, as a redirect URL inside a query string.
+  } catch {
+    // unreachable for a string that encoded once; kept so tracking can never throw
   }
   const everyByte = [...bytes]
     .map((b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`)
@@ -82,9 +91,14 @@ export function secretVariants(value: string): string[] {
   add(hex);
   add(hex.toUpperCase());
 
-  // How it appears inside a JSON string (quotes, backslashes, control and non-ASCII characters).
+  // How it appears inside a JSON string: quotes, backslashes and control characters escaped
+  // (JSON.stringify), `/` escaped as some encoders do, and non-ASCII as \uXXXX (Python's default).
   const json = JSON.stringify(value).slice(1, -1);
   if (json !== value) add(json);
+  add(json.replace(/\//g, "\\/"));
+  // eslint-disable-next-line no-control-regex -- the escape is for non-ASCII only
+  const ascii = json.replace(/[^\u0000-\u007f]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  if (ascii !== json) add(ascii);
 
   return [...out];
 }
