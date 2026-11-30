@@ -113,7 +113,7 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
   // ------------------------------------------------------------ creation
 
   /** Port entry point, for non-tool cards (charters, sign-off, budgets). */
-  async request(input: z.input<typeof NewApprovalCard>): Promise<ApprovalCard> {
+  async request(input: z.input<typeof PortCardInput>): Promise<ApprovalCard> {
     const p = PortCardInput.safeParse(input);
     if (!p.success) throw new ApprovalError("invalid card");
     const c = p.data;
@@ -482,4 +482,32 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       text: lines.join("\n"),
     };
   }
+}
+
+/**
+ * What the runtime side gets: the port minus anything that decides. `redeem` is gateway-internal
+ * (the gateway mints and consumes receipts itself), so the facade refuses it. The object has no
+ * `decide` at all, so no code path from the runtime can approve a card.
+ */
+export function approvalPortFacade(svc: ApprovalService): ApprovalPort {
+  return {
+    request: (c) => svc.request(c),
+    get: (id) => svc.get(id),
+    list: (f) => svc.list(f),
+    wait: (id, o) => svc.wait(id, o),
+    redeem: () => Promise.reject(new ApprovalError("redeem is internal to the gateway")),
+  };
+}
+
+/** What the console and CLI get: deciding and taint clearing, nothing else. */
+export function approvalDeciderFacade(
+  svc: ApprovalService,
+): ApprovalDecider & Pick<ApprovalPort, "get" | "list" | "wait"> {
+  return {
+    decide: (id, input) => svc.decide(id, input),
+    clearTaint: (run, by, proof) => svc.clearTaint(run, by, proof),
+    get: (id) => svc.get(id),
+    list: (f) => svc.list(f),
+    wait: (id, o) => svc.wait(id, o),
+  };
 }

@@ -38,9 +38,10 @@ export interface QuarantinedResult<T> {
   source: string;
 }
 
-// eslint-disable-next-line no-control-regex -- stripping control characters is the point
+/* eslint-disable no-control-regex -- stripping control characters is the point */
 const CONTROL =
   /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
+/* eslint-enable no-control-regex */
 const FENCE = "<<<UNTRUSTED_TEXT";
 
 export class QuarantinedReader {

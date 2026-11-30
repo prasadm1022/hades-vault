@@ -58,6 +58,8 @@ export {
 export { ReceiptBook, type ReceiptBookOptions } from "./receipts";
 export {
   ApprovalService,
+  approvalPortFacade,
+  approvalDeciderFacade,
   DEFAULT_CARD_TTL_MS,
   WEEKLY_CARD_TARGET,
   type ApprovalDecider,
