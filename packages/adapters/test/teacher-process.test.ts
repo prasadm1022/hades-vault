@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { locateCli, runProcess, type ProcessOptions } from "../src/index";
-import { fileAppears, isAlive, readJson, useTempDirs } from "./teacher-helpers";
+import { fileAppears, readJson, useTempDirs, waitDead } from "./teacher-helpers";
 
 const tmp = useTempDirs();
 const NODE = process.execPath;
@@ -163,8 +163,8 @@ describe("process cleanup", () => {
     expect(r.timedOut).toBe(true);
     expect(r.aborted).toBe(false);
     const { pid, helper } = pidsOf(pids);
-    expect(isAlive(pid)).toBe(false);
-    expect(isAlive(helper)).toBe(false);
+    expect(await waitDead(pid)).toBe(true);
+    expect(await waitDead(helper)).toBe(true);
   });
 
   it("an abort stops the child and the helper, and says so", async () => {
@@ -176,8 +176,8 @@ describe("process cleanup", () => {
     const r = await running;
     expect(r).toMatchObject({ aborted: true, timedOut: false });
     const { pid, helper } = pidsOf(pids);
-    expect(isAlive(pid)).toBe(false);
-    expect(isAlive(helper)).toBe(false);
+    expect(await waitDead(pid)).toBe(true);
+    expect(await waitDead(helper)).toBe(true);
   });
 
   it("a run that is already aborted never starts", async () => {
@@ -212,8 +212,8 @@ describe("process cleanup", () => {
     expect(r.aborted).toBe(true);
     expect(r.signal).toBe("SIGKILL");
     const { pid, helper } = pidsOf(pids);
-    expect(isAlive(pid)).toBe(false);
-    expect(isAlive(helper)).toBe(false);
+    expect(await waitDead(pid)).toBe(true);
+    expect(await waitDead(helper)).toBe(true);
   });
 
   it("a helper left holding the pipes after a normal exit is killed, and the run still ends", async () => {
@@ -227,7 +227,7 @@ process.exit(0);
 `;
     const r = await runProcess(opts({ script, argv: [pids] }));
     expect(r).toMatchObject({ code: 0, stdout: "done", timedOut: false, aborted: false });
-    expect(isAlive(pidsOf(pids).helper)).toBe(false);
+    expect(await waitDead(pidsOf(pids).helper)).toBe(true);
   });
 
   it("an abort after the child already exited changes nothing", async () => {

@@ -25,10 +25,10 @@ import {
 import {
   fileAppears,
   installFakeClis,
-  isAlive,
   readJson,
   runInput,
   useTempDirs,
+  waitDead,
 } from "./teacher-helpers";
 
 const tmp = useTempDirs();
@@ -544,8 +544,8 @@ describe("timeout and abort", () => {
     expect(res).toMatchObject({ outcome: "failure" });
     expect(res.finalText).toContain("timed out");
     const p = readJson<{ pid: number; helper: number }>(pids);
-    expect(isAlive(p.pid)).toBe(false);
-    expect(isAlive(p.helper)).toBe(false);
+    expect(await waitDead(p.pid)).toBe(true);
+    expect(await waitDead(p.helper)).toBe(true);
   });
 
   it("an abort ends the run as aborted and leaves nothing running", async () => {
@@ -557,8 +557,8 @@ describe("timeout and abort", () => {
     const res = await running;
     expect(res).toMatchObject({ outcome: "aborted", finalText: "" });
     const p = readJson<{ pid: number; helper: number }>(pids);
-    expect(isAlive(p.pid)).toBe(false);
-    expect(isAlive(p.helper)).toBe(false);
+    expect(await waitDead(p.pid)).toBe(true);
+    expect(await waitDead(p.helper)).toBe(true);
   });
 
   it("an abort reaches a CLI that ignores SIGTERM", async () => {
@@ -569,8 +569,8 @@ describe("timeout and abort", () => {
     ac.abort();
     expect((await running).outcome).toBe("aborted");
     const p = readJson<{ pid: number; helper: number }>(pids);
-    expect(isAlive(p.pid)).toBe(false);
-    expect(isAlive(p.helper)).toBe(false);
+    expect(await waitDead(p.pid)).toBe(true);
+    expect(await waitDead(p.helper)).toBe(true);
   });
 
   it("a run that is already aborted never starts the CLI", async () => {

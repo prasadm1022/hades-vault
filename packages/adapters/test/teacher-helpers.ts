@@ -59,6 +59,19 @@ export function isAlive(pid: number): boolean {
   }
 }
 
+/**
+ * Wait for a process to be gone. A signal is delivered a moment after `kill` returns, so checking
+ * at once can race the kernel; this polls every few milliseconds for up to two seconds.
+ */
+export async function waitDead(pid: number, timeoutMs = 2000): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+  while (isAlive(pid)) {
+    if (Date.now() > until) return false;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  return true;
+}
+
 export const readJson = <T = Record<string, unknown>>(path: string): T =>
   JSON.parse(readFileSync(path, "utf8")) as T;
 
