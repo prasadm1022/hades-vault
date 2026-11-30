@@ -16,3 +16,26 @@ export {
   type IntakeServerOptions,
   type IntakeToolName,
 } from "./intake/server";
+
+export { locateCli, type LocateOptions } from "./teacher/locate";
+export { runProcess, type ProcessOptions, type ProcessResult } from "./teacher/process";
+export {
+  PROFILES,
+  TEACHER_PROVIDERS,
+  claudeCode,
+  codex,
+  microsToUsdString,
+  qoder,
+  usdToMicros,
+  type Invocation,
+  type ParsedOutput,
+  type TeacherProfile,
+  type TeacherProvider,
+  type TeacherRequest,
+} from "./teacher/profiles";
+export {
+  TeacherRunner,
+  type RecordingDecisionLike,
+  type TeacherRunRecord,
+  type TeacherRunnerOptions,
+} from "./teacher/runner";
