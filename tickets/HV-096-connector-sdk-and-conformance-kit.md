@@ -27,7 +27,7 @@ A connector interface (auth by handle, rate limits, retries, idempotency keys, p
 
 ## Notes
 
-- Code: `packages/connectors/src` (SDK: `connector.ts`, `http.ts`, `retry.ts`, `rate-limit.ts`, `pagination.ts`, `tools.ts`; reference: `reference/http-json.ts`; kit: `testing/`). Tests: `packages/connectors/test` (185 tests across the package, 10 files' worth of cases: `reference.test.ts` runs every conformance case against the reference with nothing skipped).
+- Code: `packages/connectors/src` (SDK: `connector.ts`, `http.ts`, `retry.ts`, `rate-limit.ts`, `pagination.ts`, `tools.ts`; reference: `reference/http-json.ts`; kit: `testing/`). Tests: `packages/connectors/test` (185 tests across five files; `reference.test.ts` runs every conformance case against the reference with nothing skipped).
 - Reference passes the suite (core and HTTP groups). The suite is proved to have teeth: `mutants.test.ts` runs twelve broken variants and requires the right case to fail for each.
 - Idempotency: refused at `BaseConnector` (before input validation, nothing happens) and again in `EgressHttp` for any method but GET and HEAD; conformance checks a write repeated with one key takes effect once and that a retried write reuses its key.
 - Network: `http.ts` is the only file that builds an egress request; `boundary.test.ts` scans production source for network modules, HTTP libraries, `fetch`, `require` and dynamic imports; the conformance tripwire blocks global `fetch` and `net.Socket.connect` while a call runs.
