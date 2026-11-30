@@ -373,7 +373,6 @@ export async function compactMessages(
   const preferred = n - keepRecent;
   let cut =
     pick(target, preferred) ?? pick(o.budgetTokens, preferred) ?? pick(o.budgetTokens, n - 1);
-  let fits = cut !== undefined;
   if (cut === undefined) cut = cuts[cuts.length - 1] as number; // best effort: archive as much as possible
 
   const archived = messages.slice(start, cut);
@@ -392,7 +391,7 @@ export async function compactMessages(
   const stub = buildStub(ids, summary, o.archive.taintOf(ids));
   const out = [head, stub, ...messages.slice(cut)];
   const after = total(out);
-  fits = after <= o.budgetTokens;
+  const fits = after <= o.budgetTokens;
   return {
     messages: out,
     compacted: true,

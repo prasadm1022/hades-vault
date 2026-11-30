@@ -405,6 +405,7 @@ export function createFsTools(opts: FsToolOptions = {}): LocalTool[] {
         // The final segment never goes through guard.resolve, so it is checked here.
         if (!name || name === "." || name === "..")
           throw new PathDeniedError("path must name a file");
+        // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
         if (/[\u0000-\u001f\u007f]/.test(full))
           throw new PathDeniedError("path contains control characters");
         const parent = await guard.resolve(dirname(full));

@@ -55,7 +55,7 @@ export class SandboxPolicy {
     let mode: SandboxMode;
     if (!this.adapter) mode = { mode: "ask-first", reason: "no sandbox is configured" };
     else {
-      let ok = false;
+      let ok: boolean;
       try {
         ok = await this.adapter.available();
       } catch {
