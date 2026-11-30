@@ -21,6 +21,12 @@ const SHAPES: readonly RegExp[] = [
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   // sk-... style keys (OpenAI, Anthropic and compatible providers).
   /\bsk-[A-Za-z0-9_-]{16,}/g,
+  // Stripe keys (secret, restricted, publishable; live and test).
+  /\b[spr]k_(?:live|test)_[A-Za-z0-9]{10,}/g,
+  // Google API keys.
+  /\bAIza[0-9A-Za-z_-]{30,}/g,
+  // SendGrid keys.
+  /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g,
   // GitHub tokens.
   /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/g,

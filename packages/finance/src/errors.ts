@@ -24,7 +24,9 @@ export type LedgerErrorCode =
   | "BAD_REVERSAL"
   | "CORRUPT"
   | "SNAPSHOT_INVALID"
-  | "SNAPSHOT_TAMPERED";
+  | "SNAPSHOT_TAMPERED"
+  | "TOTAL_MISMATCH"
+  | "DRAFT_TAMPERED";
 
 export class LedgerError extends Error {
   readonly code: LedgerErrorCode;

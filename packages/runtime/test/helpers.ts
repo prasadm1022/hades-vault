@@ -312,6 +312,7 @@ export function fakeTokens() {
     anthropic: ["sk", "ant", "api03", fake(40)].join("-"),
     openai: ["sk", fake(40)].join("-"),
     google: ["AI", "za", fake(35)].join(""),
+    sendgrid: ["SG", fake(22), fake(43)].join("."),
     jwt: ["eyJ" + fake(12), "eyJ" + fake(12), fake(20)].join("."),
     pem: ["-----BEGIN ", "PRIVATE KEY-----\n", fake(64), "\n-----END ", "PRIVATE KEY-----"].join(
       "",
