@@ -211,45 +211,57 @@ export const EntryBodySchema = z.strictObject({
 });
 export type EntryBody = z.infer<typeof EntryBodySchema>;
 
-const base = { seq: z.int().min(1), at: IsoTimestamp, prevHash: Sha256Hex, hash: Sha256Hex };
-
-export const LedgerRecordSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    ...base,
+const bodies = {
+  currency: z.strictObject({
     type: z.literal("currency"),
     code: CurrencyCode,
     scale: z.int().min(0).max(36),
   }),
-  z.strictObject({ ...base, type: z.literal("account"), account: AccountSchema }),
-  z.strictObject({
-    ...base,
+  account: z.strictObject({ type: z.literal("account"), account: AccountSchema }),
+  status: z.strictObject({
     type: z.literal("account-status"),
     id: AccountId,
     active: z.boolean(),
   }),
-  z.strictObject({ ...base, type: z.literal("entry"), entry: EntryBodySchema }),
-  z.strictObject({
-    ...base,
+  entry: z.strictObject({ type: z.literal("entry"), entry: EntryBodySchema }),
+  close: z.strictObject({
     type: z.literal("period-close"),
     period: PeriodString,
     by: text(100).optional(),
     note: text(500).optional(),
   }),
-  z.strictObject({
-    ...base,
+  reopen: z.strictObject({
     type: z.literal("period-reopen"),
     period: PeriodString,
     by: text(100).optional(),
     reason: text(500),
   }),
+};
+
+/** The typed payload of a record, before the engine seals it. */
+export const RecordBodySchema = z.discriminatedUnion("type", [
+  bodies.currency,
+  bodies.account,
+  bodies.status,
+  bodies.entry,
+  bodies.close,
+  bodies.reopen,
+]);
+export type RecordBody = z.infer<typeof RecordBodySchema>;
+
+const envelope = { seq: z.int().min(1), at: IsoTimestamp, prevHash: Sha256Hex, hash: Sha256Hex };
+
+export const LedgerRecordSchema = z.discriminatedUnion("type", [
+  bodies.currency.extend(envelope),
+  bodies.account.extend(envelope),
+  bodies.status.extend(envelope),
+  bodies.entry.extend(envelope),
+  bodies.close.extend(envelope),
+  bodies.reopen.extend(envelope),
 ]);
 
 /** One sealed record of the append-only log. JSON-safe and hashable as is. */
 export type LedgerRecord = z.infer<typeof LedgerRecordSchema>;
-
-type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
-/** A record before the engine seals it with seq, time and hashes. */
-export type RecordBody = DistributiveOmit<LedgerRecord, "seq" | "at" | "prevHash" | "hash">;
 
 export const SNAPSHOT_FORMAT = "hades.ledger.snapshot";
 
@@ -282,4 +294,53 @@ export function describeIssues(error: z.ZodError): string {
     .slice(0, 5)
     .map((i) => `${i.path.length ? i.path.join(".") : "(input)"}: ${i.message}`)
     .join("; ");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Results and the read-only view reports are written against
+
+export interface PeriodEvent {
+  readonly seq: number;
+  readonly at: string;
+  readonly hash: string;
+  readonly action: "close" | "reopen";
+  readonly period: string;
+  readonly by?: string;
+  /** The note given when closing, or the reason given when reopening. */
+  readonly note?: string;
+}
+
+export interface PostResult {
+  readonly entry: PostedEntry;
+  /** True when this call was a retry and the original entry was returned unchanged. */
+  readonly replayed: boolean;
+}
+
+export interface PeriodResult {
+  readonly event: PeriodEvent;
+  readonly replayed: boolean;
+}
+
+export interface IntegrityReport {
+  readonly ok: boolean;
+  readonly recordCount: number;
+  readonly headHash: string;
+  readonly problems: readonly string[];
+}
+
+/** What the reports need from a ledger. `Ledger` implements it; tests can supply a fake. */
+export interface LedgerView {
+  /** All accounts, sorted by chart code. */
+  accounts(): readonly Account[];
+  /** All posted entries in posting order. */
+  entries(): readonly PostedEntry[];
+  /** Decimal places of a currency; throws for an unregistered currency. */
+  currencyScale(currency: string): number;
+  /** The last locked month, if any. */
+  lockedThrough(): string | undefined;
+  isLocked(dateOrPeriod: string): boolean;
+  periodEvents(): readonly PeriodEvent[];
+  /** Hash of the last record, or the genesis hash when the log is empty. */
+  headHash(): string;
+  verify(): IntegrityReport;
 }

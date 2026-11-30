@@ -36,6 +36,7 @@ export class LedgerError extends Error {
   }
 }
 
-export const fail = (code: LedgerErrorCode, message: string): never => {
+/** Throw a LedgerError. A function declaration, so TypeScript narrows after calls to it. */
+export function fail(code: LedgerErrorCode, message: string): never {
   throw new LedgerError(code, message);
-};
+}
