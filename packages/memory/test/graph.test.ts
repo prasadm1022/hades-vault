@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { EmbeddingProvider } from "../src/embedding";
 import { MemoryError } from "../src/errors";
 import { ftsQuery, taintOfHits } from "../src/graph";
-import { MEMORY_MIGRATIONS, MemoryDb } from "../src/store";
+import { MEMORY_MIGRATIONS } from "../src/store";
 import { PLANTED_SECRET, rig } from "./helpers";
 
 const dirs: string[] = [];
