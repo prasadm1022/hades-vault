@@ -126,10 +126,14 @@ export class SkillRegistry {
     this.now = opts.now ?? (() => new Date());
   }
 
-  /** Replace the revocation list. Must be verified, and not older than the current one. */
+  /**
+   * Replace the revocation list. It must verify, be no older than the current one, not be
+   * signed by a key the current list revokes, and keep every key revocation already in force.
+   */
   setRevocations(signed: unknown): void {
     this.revocations = RevocationList.verify(signed, this.opts.keyring, {
       minSequence: this.revocations.sequence,
+      previous: this.revocations,
     });
   }
 

@@ -227,13 +227,22 @@ export class RevocationList {
   }
 
   /**
-   * Verify a signed list: it must be signed by an org-security key in the keyring and not be
+   * Verify a signed list. It must be signed by an org-security key in the keyring and not be
    * older than `minSequence` (protects against replaying an old list that predates a revocation).
+   *
+   * Semantics for key revocation:
+   * - A list may not revoke the key that signed it. To retire the org key, a second org-security
+   *   key (the rotation key, already in the keyring) signs the list that revokes the first.
+   * - With `previous` (the list currently in force), a key it revokes can never sign a successor,
+   *   and a successor may not drop a key revocation: revoked keys stay revoked, so an attacker
+   *   holding a revoked key cannot publish a list that un-revokes it.
+   * Skills signed by a revoked key are then refused by `verifySkill` (`key-revoked`), whether or
+   * not the list names them.
    */
   static verify(
     signed: unknown,
     keyring: Keyring,
-    opts: { minSequence?: number } = {},
+    opts: { minSequence?: number; previous?: RevocationList } = {},
   ): RevocationList {
     const res = SignedRevocationList.safeParse(signed);
     if (!res.success) throw new SkillError("revocation-list-invalid", "malformed revocation list");
@@ -252,8 +261,24 @@ export class RevocationList {
     if (body.revokedKeys.includes(keyId)) {
       throw new SkillError("revocation-list-invalid", "revocation list signed by a revoked key");
     }
-    if (opts.minSequence !== undefined && body.sequence < opts.minSequence) {
+    const { previous } = opts;
+    const minSequence = opts.minSequence ?? previous?.sequence;
+    if (minSequence !== undefined && body.sequence < minSequence) {
       throw new SkillError("revocation-list-invalid", "revocation list is older than the current");
+    }
+    if (previous) {
+      if (previous.isKeyRevoked(keyId)) {
+        throw new SkillError(
+          "revocation-list-invalid",
+          "revocation list signed by a key the current list revokes",
+        );
+      }
+      if (previous.body.revokedKeys.some((k) => !body.revokedKeys.includes(k))) {
+        throw new SkillError(
+          "revocation-list-invalid",
+          "revocation list drops a key revocation of the current list",
+        );
+      }
     }
     return new RevocationList(body);
   }

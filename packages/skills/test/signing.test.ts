@@ -74,13 +74,13 @@ describe("keys and keyring", () => {
       expect(() => new Keyring().add(k, "author")).toThrow(SkillError);
     }
     expect(() => keyIdFor("not a key")).toThrow(SkillError);
-    expect(() => signSkill({ name: NAME, version: "1.0.0", contentHash: HASH }, rsa.privateKey)).toThrow(
-      SkillError,
-    );
+    expect(() =>
+      signSkill({ name: NAME, version: "1.0.0", contentHash: HASH }, rsa.privateKey),
+    ).toThrow(SkillError);
     // Signing needs a private key.
-    expect(() => signSkill({ name: NAME, version: "1.0.0", contentHash: HASH }, org.publicKey)).toThrow(
-      SkillError,
-    );
+    expect(() =>
+      signSkill({ name: NAME, version: "1.0.0", contentHash: HASH }, org.publicKey),
+    ).toThrow(SkillError);
   });
 
   it("holds public keys only, even when handed a private key", () => {
@@ -109,12 +109,49 @@ describe("keys and keyring", () => {
     expect([...SIGNATURE_REQUIRED_LEVELS]).toEqual(["team", "department", "company"]);
   });
 
-  it("never generates or stores a private key in this package", () => {
+  it("never generates, imports, exports or stores a private key in this package", () => {
+    // The package only accepts a key object from its caller (a `privateKey` parameter is fine).
+    // What must never appear: generating a key, importing or exporting private key material,
+    // writing files from the signing module, or keeping a key in a field or module variable.
     const src = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+    const banned: [string, RegExp][] = [
+      ["key generation", /\bgenerateKey(?:Pair)?(?:Sync)?\b/],
+      ["private key import", /\bcreatePrivateKey\b|\bcreateSecretKey\b/],
+      ["private key export", /["'](?:pkcs8|sec1)["']|format:\s*["']jwk["']/],
+      [
+        "key stored in a field",
+        /(?:this\.|\breadonly\s+|\bprivate\s+|\bstatic\s+)\w*[Pp]rivate\w*/,
+      ],
+      ["key kept in a module variable", /^(?:export\s+)?(?:let|var|const)\s+\w*[Pp]rivate\w*/m],
+    ];
     for (const f of readdirSync(src).filter((n) => n.endsWith(".ts"))) {
       const text = readFileSync(join(src, f), "utf8");
-      expect(text, f).not.toMatch(/generateKeyPair|generateKey\(|createPrivateKey|privateKey\s*:/);
+      for (const [what, pattern] of banned) expect(text, `${f}: ${what}`).not.toMatch(pattern);
     }
+    // The signing module in particular never touches the file system or the environment.
+    const signing = readFileSync(join(src, "signing.ts"), "utf8");
+    expect(signing).not.toMatch(/node:fs|process\.env|child_process|node:net|fetch\(/);
+  });
+
+  it("does not retain the private key it signs with, nor put it in anything it returns", () => {
+    const { privateKey, publicKey } = newKeyPair();
+    const pem = privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+    const body = pem.replace(/-----[A-Z ]+-----|\s/g, "");
+    const sig = sign(privateKey);
+    const list = signRevocationList(
+      { sequence: 1, issuedAt: NOW.toISOString(), entries: [], revokedKeys: [] },
+      privateKey,
+    );
+    for (const out of [serializeSignature(sig), JSON.stringify(list)]) {
+      expect(out).not.toContain(body);
+      expect(out).not.toContain("PRIVATE");
+    }
+    // A keyring built from the same pair holds the public half only.
+    const k = new Keyring();
+    const id = k.add(privateKey, "org-security");
+    expect(id).toBe(keyIdFor(publicKey));
+    expect(k.get(id)?.publicKey.type).toBe("public");
+    expect(Object.keys(k.get(id) ?? {}).sort()).toEqual(["keyId", "label", "publicKey", "role"]);
   });
 });
 
@@ -202,9 +239,9 @@ describe("verification", () => {
     const sig = sign(org.privateKey);
     // Changing signedAt, or pointing keyId at another trusted key, breaks the signature.
     expect(failure(verify({ ...sig, signedAt: "2027-01-01T00:00:00.000Z" }))).toBe("bad-signature");
-    expect(failure(verify({ ...sig, keyId: keyIdFor(author.publicKey) }, { level: "personal" }))).toBe(
-      "bad-signature",
-    );
+    expect(
+      failure(verify({ ...sig, keyId: keyIdFor(author.publicKey) }, { level: "personal" })),
+    ).toBe("bad-signature");
     // Flip one bit of the signature.
     const raw = Buffer.from(sig.signature, "base64");
     raw[0] = (raw[0] ?? 0) ^ 1;
@@ -259,24 +296,98 @@ describe("verification", () => {
       expect(failure(verify(bad, { contentHash: OTHER_HASH, revocations }))).toBe("revoked");
     });
 
-    it("refuses everything signed by a revoked key", () => {
-      const revocations = revoke([], [keyIdFor(org.publicKey)]);
-      // The list itself must not be signed by the key it revokes...
-      expect(() =>
-        RevocationList.verify(
-          signRevocationList(
-            {
-              sequence: 2,
-              issuedAt: NOW.toISOString(),
-              entries: [],
-              revokedKeys: [keyIdFor(org.publicKey)],
-            },
-            org.privateKey,
-          ),
-          ring(),
+    it("refuses everything signed by a revoked key, whether or not the list names the skill", () => {
+      // Retiring the org key takes a second org-security key (the rotation key) in the keyring.
+      const rotation = newKeyPair();
+      const keyring = ring();
+      keyring.add(rotation.publicKey, "org-security", "rotation key");
+      const revocations = RevocationList.verify(
+        signRevocationList(
+          {
+            sequence: 2,
+            issuedAt: NOW.toISOString(),
+            entries: [],
+            revokedKeys: [keyIdFor(org.publicKey)],
+          },
+          rotation.privateKey,
         ),
-      ).toThrow(SkillError);
-      expect(revocations).toBeInstanceOf(RevocationList);
+        keyring,
+      );
+      expect(revocations.find(NAME, "1.0.0", HASH)).toBeUndefined();
+      for (const level of ["team", "department", "company"] as const) {
+        const r = verify(sign(org.privateKey), { level, revocations, keyring });
+        expect(failure(r), level).toBe("key-revoked");
+      }
+      // A different version and different content signed by the same key: also refused.
+      const other = sign(org.privateKey, { version: "2.0.0", contentHash: OTHER_HASH });
+      const r2 = verify(other, {
+        manifest: { name: NAME, version: "2.0.0" },
+        contentHash: OTHER_HASH,
+        revocations,
+        keyring,
+      });
+      expect(failure(r2)).toBe("key-revoked");
+      // The rotation key's own signatures keep working.
+      expect(verify(sign(rotation.privateKey), { revocations, keyring }).ok).toBe(true);
+    });
+
+    it("refuses a list signed by the key it revokes, even when the signature is valid", () => {
+      const self = signRevocationList(
+        {
+          sequence: 2,
+          issuedAt: NOW.toISOString(),
+          entries: [],
+          revokedKeys: [keyIdFor(org.publicKey)],
+        },
+        org.privateKey,
+      );
+      expect(() => RevocationList.verify(self, ring())).toThrow(/signed by a revoked key/);
+    });
+
+    it("keeps revoked keys revoked: a successor list cannot be signed by one or drop one", () => {
+      const rotation = newKeyPair();
+      const keyring = ring();
+      keyring.add(rotation.publicKey, "org-security", "rotation key");
+      const orgId = keyIdFor(org.publicKey);
+      const current = RevocationList.verify(
+        signRevocationList(
+          { sequence: 2, issuedAt: NOW.toISOString(), entries: [], revokedKeys: [orgId] },
+          rotation.privateKey,
+        ),
+        keyring,
+      );
+      const successor = (revokedKeys: string[], key: KeyObject, sequence = 3) =>
+        signRevocationList(
+          { sequence, issuedAt: NOW.toISOString(), entries: [], revokedKeys },
+          key,
+        );
+      // The revoked key cannot publish the next list: not one that quietly un-revokes it, and
+      // not one that keeps its revocation (a list may not be signed by the key it revokes).
+      expect(() =>
+        RevocationList.verify(successor([], org.privateKey), keyring, { previous: current }),
+      ).toThrow(/key the current list revokes/);
+      expect(() =>
+        RevocationList.verify(successor([orgId], org.privateKey), keyring, { previous: current }),
+      ).toThrow(/signed by a revoked key/);
+      // Nobody can publish a list that un-revokes it.
+      expect(() =>
+        RevocationList.verify(successor([], rotation.privateKey), keyring, { previous: current }),
+      ).toThrow(/drops a key revocation/);
+      // Replay of an older sequence is refused when only `previous` is given.
+      expect(() =>
+        RevocationList.verify(successor([orgId], rotation.privateKey, 1), keyring, {
+          previous: current,
+        }),
+      ).toThrow(/older/);
+      // A proper successor keeps the revocation, may add to it, and is accepted.
+      const next = RevocationList.verify(
+        successor([orgId, keyIdFor(author.publicKey)], rotation.privateKey),
+        keyring,
+        { previous: current },
+      );
+      expect(next.isKeyRevoked(orgId)).toBe(true);
+      expect(next.isKeyRevoked(keyIdFor(author.publicKey))).toBe(true);
+      expect(next.sequence).toBe(3);
     });
 
     it("refuses a revoked author key while other keys keep working", () => {
@@ -311,7 +422,10 @@ describe("verification", () => {
 
     it("treats a prerelease as older than its release", () => {
       const pre = sign(org.privateKey, { version: "2.0.0-rc.1" });
-      const r = verify(pre, { manifest: { name: NAME, version: "2.0.0-rc.1" }, minVersion: "2.0.0" });
+      const r = verify(pre, {
+        manifest: { name: NAME, version: "2.0.0-rc.1" },
+        minVersion: "2.0.0",
+      });
       expect(failure(r)).toBe("downgrade");
     });
   });
@@ -349,9 +463,9 @@ describe("revocation list", () => {
   });
 
   it("must come from an org-security key, not an author or unknown key", () => {
-    expect(() => RevocationList.verify(signRevocationList(body(), author.privateKey), ring())).toThrow(
-      /org key/,
-    );
+    expect(() =>
+      RevocationList.verify(signRevocationList(body(), author.privateKey), ring()),
+    ).toThrow(/org key/);
     expect(() =>
       RevocationList.verify(signRevocationList(body(), attacker.privateKey), ring()),
     ).toThrow(/org key/);
