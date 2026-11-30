@@ -128,16 +128,37 @@ export function buildClosePack(view: LedgerView, period: string): ClosePack {
   if (!isValidPeriod(period)) fail("INVALID_INPUT", "period must be a month, YYYY-MM");
   const from = periodStart(period);
   const to = periodEnd(period);
-  const accounts = view.accounts();
-  const accountById = new Map(accounts.map((a) => [a.id, a]));
   const entries = view.entries();
-  const currencies = [...new Set(accounts.map((a) => a.currency))].sort(cmp);
+  // Only what has activity through the period end belongs in the pack. A currency or account
+  // that appears later (a chart change in a following month) must not change a closed month.
+  const seen = new Set(
+    entries.filter((e) => e.date <= to).flatMap((e) => e.lines.map((l) => l.account)),
+  );
+  const live = new Set(
+    view
+      .accounts()
+      .filter((a) => seen.has(a.id))
+      .map((a) => a.currency),
+  );
+  const accounts = view.accounts().filter((a) => live.has(a.currency));
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const currencies = [...live].sort(cmp);
   const scales: Record<string, number> = {};
   for (const c of currencies) scales[c] = view.currencyScale(c);
+  const scoped: LedgerView = {
+    accounts: () => accounts,
+    entries: () => entries,
+    currencyScale: (c) => view.currencyScale(c),
+    lockedThrough: () => view.lockedThrough(),
+    isLocked: (d) => view.isLocked(d),
+    periodEvents: () => view.periodEvents(),
+    headHash: () => view.headHash(),
+    verify: () => view.verify(),
+  };
 
-  const tb = trialBalance(view, { asOf: to });
-  const is = incomeStatement(view, { from, to });
-  const bs = balanceSheet(view, { asOf: to });
+  const tb = trialBalance(scoped, { asOf: to });
+  const is = incomeStatement(scoped, { from, to });
+  const bs = balanceSheet(scoped, { asOf: to });
 
   // Opening, movement and closing are computed separately, so the roll-forward check compares
   // three independent passes over the entries rather than restating one of them.
@@ -172,7 +193,7 @@ export function buildClosePack(view: LedgerView, period: string): ClosePack {
     .sort((a, b) => cmp(a.date, b.date) || a.seq - b.seq);
 
   const fxClearing: FxPosition[] = accounts
-    .filter((a) => a.role === "fx-clearing")
+    .filter((a) => a.role === "fx-clearing" && seen.has(a.id))
     .map((a) => ({
       accountId: a.id,
       code: a.code,
@@ -193,7 +214,10 @@ export function buildClosePack(view: LedgerView, period: string): ClosePack {
     ...new Set(entries.map((e) => periodOf(e.date)).filter((p) => p < period && !view.isLocked(p))),
   ].sort(cmp);
   const integrity = view.verify();
-  const badEntries = unbalancedEntries(entries, (id) => accountById.get(id));
+  // Entries after the period end are not part of this pack, so their count (and anything else
+  // about later months) must not leak into a closed month's text.
+  const inScope = entries.filter((e) => e.date <= to);
+  const badEntries = unbalancedEntries(inScope, (id) => accountById.get(id));
 
   const checks: CloseCheck[] = [
     {
@@ -226,7 +250,7 @@ export function buildClosePack(view: LedgerView, period: string): ClosePack {
       ok: badEntries.length === 0,
       detail:
         badEntries.length === 0
-          ? `${entries.length} entries checked, each balanced in every currency`
+          ? `${inScope.length} entries through ${to} checked, each balanced in every currency`
           : `unbalanced: ${badEntries.slice(0, 10).join(", ")}`,
     },
     {
@@ -234,7 +258,7 @@ export function buildClosePack(view: LedgerView, period: string): ClosePack {
       title: "Ledger log is intact (hash chain verifies)",
       ok: integrity.ok,
       detail: integrity.ok
-        ? `${integrity.recordCount} records verified`
+        ? "every record links to the one before it and matches its hash"
         : integrity.problems.slice(0, 5).join("; "),
     },
     {
@@ -282,7 +306,7 @@ export function buildClosePack(view: LedgerView, period: string): ClosePack {
 // ---------------------------------------------------------------------------------------------
 // Markdown
 
-const NBSP = " ";
+const NBSP = "\u00a0";
 const indent = (level: number, text: string): string => `${NBSP.repeat(level * 2)}${text}`;
 
 function table(
