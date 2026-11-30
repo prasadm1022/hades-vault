@@ -26,16 +26,16 @@ test pins that), so this package imports no other implementation. `afterDecision
 company learns of a decision (the CLI wires org's `applyDecision`); `budgets()` supplies preformatted
 envelope rows. Both are optional.
 
-| Route                            | What                                                                    |
-| -------------------------------- | ----------------------------------------------------------------------- |
-| `GET /launch?key=`               | Spends a single-use key, sets the session cookie, redirects to `/`      |
-| `GET /`, `GET /?show=decided`    | Inbox of pending cards (soonest expiry first); recently decided cards   |
-| `GET /cards/<id>`                | One card: summary, facts as restated, details, decision form            |
-| `POST /cards/<id>/decide`        | Approve (needs a presence proof) or deny (needs none)                   |
-| `GET /budget`                    | Department envelopes for the month                                      |
-| `GET /kill`, `POST /kill`        | Kill switch state; engage with a reason and a confirmation              |
-| `POST /kill/reset`               | Reset the kill switch, with a presence proof                            |
-| `GET /static/console.{css,js}`   | The only two static files                                               |
+| Route                          | What                                                                  |
+| ------------------------------ | --------------------------------------------------------------------- |
+| `GET /launch?key=`             | Spends a single-use key, sets the session cookie, redirects to `/`    |
+| `GET /`, `GET /?show=decided`  | Inbox of pending cards (soonest expiry first); recently decided cards |
+| `GET /cards/<id>`              | One card: summary, facts as restated, details, decision form          |
+| `POST /cards/<id>/decide`      | Approve (needs a presence proof) or deny (needs none)                 |
+| `GET /budget`                  | Department envelopes for the month                                    |
+| `GET /kill`, `POST /kill`      | Kill switch state; engage with a reason and a confirmation            |
+| `POST /kill/reset`             | Reset the kill switch, with a presence proof                          |
+| `GET /static/console.{css,js}` | The only two static files                                             |
 
 Charter confirmation, sign-off, budget moves and escalations are cards like any other: the vault
 restated them from org's stored data, and `afterDecision` lets org apply the answer.

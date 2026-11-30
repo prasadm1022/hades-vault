@@ -1,0 +1,180 @@
+# @hades/cli
+
+The `hades` command: set up a vault, start vaultd, give the company a goal, read and decide approval
+cards, watch the work, pull the kill switch, and run an offline demo. It is also the place where the
+real parts are wired together: vaultd's ports go into org and the agent runtime, and the web console
+is mounted. Everything is bundled by `npm run build` into one file, `dist/hades.mjs`.
+
+Status: pre-release, built in one pass, no external security review. Do not describe it as
+production-ready.
+
+```
+npm run build
+node dist/hades.mjs --help            # no install step; Node 22
+node dist/hades.mjs demo              # a scripted company, offline
+node --import tsx packages/cli/src/main.ts demo     # the same, from source
+```
+
+Node prints an `ExperimentalWarning` for `node:sqlite` on stderr; it does not touch stdout. Set
+`NODE_NO_WARNINGS=1` to hide it.
+
+## Commands
+
+Every command takes `--json` (one JSON document on stdout, success or failure), `--home <dir>` and
+`--help`. The home is `--home`, else `$HADES_HOME`, else `~/.hades`.
+
+| Command                                          | What it does                                                                         |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `init [--workspace <dir>] [--passphrase-stdin]`  | Creates the vault and a config with no secrets; prints the recovery key once         |
+| `doctor`                                         | Checks Node, SQLite, config, permissions, vault, vaultd, kill switch, git and docker |
+| `vault start\|stop\|status`                      | Starts vaultd as a detached process (passphrase on its stdin), stops it, reports it  |
+| `console [--port <n>]`                           | Serves the approval console on loopback and prints a one-time launch link            |
+| `goal "<text>" [--priority --deadline --budget]` | Draft goal, proposed charter, and a card that asks you to confirm                    |
+| `inbox [<card>] [--all]`                         | Cards waiting for you, or one card in full, as the vault restated it                 |
+| `approve <card> [--by <name>] [--totp]`          | Approve a card; asks for your passphrase at the terminal                             |
+| `deny <card>`                                    | Deny a card; no passphrase                                                           |
+| `status`                                         | vaultd, kill switch, cards, goals, charters, tickets, runs, this month's budget      |
+| `employees`, `teams`                             | Who works here and in which team                                                     |
+| `skills list`                                    | Installed skills and whether each still verifies                                     |
+| `audit verify [--anchor <seq>:<hash>]`           | Verifies the hash-chained audit log; prints the head to record                       |
+| `budget`, `budget set\|raise <dept> <dollars>`   | Show envelopes; set one (at a terminal); ask to raise one (a card)                   |
+| `kill`, `kill reset`                             | Engage the kill switch (no proof); reset it (passphrase, at a terminal)              |
+| `run <ticket> [--max-steps <n>]`                 | Run a ticket through brief, plan, build, verify, review, deliver, retro              |
+| `demo`                                           | A scripted company end to end, offline, in a throwaway vault                         |
+
+`vault serve` is the daemon itself, started by `vault start`; it reads the passphrase from a pipe and
+refuses a terminal. Coding-agent goal intake is not a CLI path (it is the intake MCP server, a
+separate ticket).
+
+## Exit codes
+
+| Code | Name           | Meaning                                                                                           |
+| ---- | -------------- | ------------------------------------------------------------------------------------------------- |
+| 0    | ok             | The command did what was asked                                                                    |
+| 1    | failure        | It ran and failed: a refusal from vaultd or org, bad state, a `doctor` check that fails           |
+| 2    | usage          | Unknown command or option, a missing or extra argument, an invalid value                          |
+| 3    | notInitialised | No config here yet (run `hades init`), or an unreadable one                                       |
+| 4    | unavailable    | vaultd is not running or not reachable (`hades vault start`); also `vault status` when it is down |
+| 5    | denied         | The presence check failed, a person was needed and absent, or the kill switch or policy said no   |
+| 6    | tampered       | `audit verify` found a broken chain                                                               |
+| 7    | waiting        | `run` stopped on something only you can answer: a budget, a card, an escalation, a veto           |
+| 130  | interrupted    | Ctrl-C at a prompt                                                                                |
+
+With `--json` the document is `{"ok":true|false,"exit":N,"command":"...","result":{...}}`, or
+`{"ok":false,"command":"...","error":{"code","exit","message","hint"}}`. `ok` is true only for exit 0.
+Long-running commands (`console`) print `{"event":"listening",...}` first. Prompts go to stderr.
+Tests pin both the codes and this README table.
+
+## How it fits together
+
+```
+hades (this program)                        vaultd = `hades vault serve`, detached
+  init, vault start --passphrase on stdin -->  holds the vault, every key, approvals, the gateway
+  goal / run / console  -- runtime endpoint -->   runtime socket (agents)   0600
+  approve / deny / kill -- console endpoint -->   console socket (you)      0600
+```
+
+- **vaultd is this same file.** `vault start` spawns `node hades.mjs vault serve`; the passphrase
+  goes in on stdin, one JSON line comes back when both sockets are up, and the pid and endpoints are
+  written to `<home>/run/vaultd.json` (0600; `vault status` never prints a bearer secret).
+- **Two endpoints.** A process that runs agents (`goal`, `run`) connects with the runtime endpoint
+  only. `approve`, `deny`, `kill` and `console` connect with the console endpoint.
+- **The company is org over one SQLite file** (`<home>/org.sqlite`), with vaultd's real ports for
+  approvals, audit and tokens. `reconcile` applies every card the vault has decided and org has not
+  applied, wherever the person decided it: this terminal, the web console, or the clock. Commands
+  that talk to vaultd (`approve`, `deny`, `status`, `run`, `console`) do it first. A confirmed charter
+  becomes active and is broken into tickets there.
+- **`run` parks inside the run.** The runner is given the approval port, so a stage that hits a card
+  waits for you in the same run (`hades approve <card>` in another terminal), then retries the call.
+
+## Security properties, and where they are tested
+
+| Property                                                                                                    | Tests                             |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| The recovery key is printed once, never again, and is in no file, log or later output                       | `cli.test.ts` (init)              |
+| The config holds no secret and is 0600; `doctor` warns on a secret-shaped value                             | `cli.test.ts`                     |
+| A wrong passphrase opens nothing and is never echoed                                                        | `cli.test.ts`, `e2e.test.ts`      |
+| No secret from argv: passphrases come from a no-echo prompt or the first line of stdin                      | `cli.test.ts`, `commands.test.ts` |
+| Approving, resetting the kill switch and setting a budget need a person at a terminal; no flag pipes one in | `commands.test.ts`, `e2e.test.ts` |
+| A goal typed with no terminal is tainted; goals are always the console source                               | `commands.test.ts`                |
+| Engaging the kill switch needs no proof; resetting it does                                                  | `commands.test.ts`, `e2e.test.ts` |
+| The agent-running process is given the runtime endpoint only                                                | `vaultctl.ts` (`connect`), `run`  |
+| vaultd is a separate detached process; the passphrase only ever travels on a pipe                           | `e2e.test.ts`                     |
+| The demo opens no network socket, needs no key, and deletes its vault, even when a step fails               | `demo.test.ts`                    |
+| One bundled file runs from an empty directory                                                               | `bundle.test.ts`                  |
+
+## What is real and what is simulated
+
+Real: every command, the daemon as a separate process with the production key derivation
+(`e2e.test.ts`), vaultd's sockets, org over SQLite, the agent loop and the gateway, the web console
+against a real `ConsoleClient`, the bundle.
+
+Simulated: the model. The demo and the `run` tests use a scripted provider, so they show the
+machinery and say nothing about model quality. The demo vault uses the test-strength key derivation
+(fast, and worthless for a real vault) so the whole story takes about a second; its passphrase is
+public. The `deploy.staging` tool only returns a string. Nothing here has run against a real model,
+a real provider key, Windows, or macOS.
+
+## The demo
+
+`hades demo` needs no `init`, no key and no network. It makes a throwaway vault and a real vaultd,
+then: a console-source goal; a charter you confirm (first with a wrong passphrase, which is refused);
+tickets; a budget; a team HR forms; a SOP run per ticket in which the delivery stage asks to deploy,
+a cloud-resource action that stops on a card the vault wrote itself until you approve it with a
+presence check and the gateway mints a single-use receipt; sign-off; a trace per run; the retro's
+lessons; the audit chain and receipt coverage. Then everything is deleted. `runDemo({ extend })` hands
+the live world to a later step, which is where the learning plane plugs in. HV-063 is partial: there
+is no candidate skill, because the learning plane is not in this package.
+
+## Decisions
+
+- **The daemon is the CLI.** One installed file, no second entry point. vaultd's own `main.ts` runs on
+  import and cannot be bundled, so `vault serve` repeats its few lines (open, listen, print one line,
+  wait for a signal); keep them in step.
+- **Human-only is a terminal.** Approvals, kill-switch resets and budgets read the secret from a TTY
+  and refuse a pipe, so a script or an agent's shell cannot drive them. The passphrase is still the
+  real proof; the terminal rule only stops accidents and unattended callers. `audit verify` and the
+  vault commands accept `--passphrase-stdin`, which is how a script hands over a passphrase it knows.
+- **A goal with no terminal is tainted** (`cli:no-terminal`), so a coding agent's shell cannot launder
+  a goal into a clean console goal. The charter card says so and its runs lose every reserved action.
+- **org's cards carry their binding as facts.** org binds each card to a pseudo-tool and
+  `hashArgs(tool, args)`. vaultd's approval port refuses a card that names a tool or hash, because
+  those are the gateway's own. `orgApprovalPort` moves the two values into the first two facts
+  (`binding tool`, `binding hash`) and puts them back when org reads the card. org still re-hashes its
+  stored state when it applies a decision; the vault just does not know the binding as a field.
+- **Errors say what this repository wrote.** Library errors with safe messages are shown; anything
+  else is "unexpected failure" (`HADES_DEBUG=1` prints a scrubbed stack).
+
+## Known gaps
+
+- **Real models are unproven.** `run` builds an Anthropic provider through vaultd's egress with the
+  key by handle, but nothing here has called one. A model call is a POST, which vaultd classes as
+  `write-external` and checks against the run's token; no built-in role holds `net.fetch` for the
+  provider host, so a real call would be denied until org or vaultd gives model calls their own grant.
+  There is also no CLI to store the key (a second process writing the vault does not teach the
+  daemon's scrubber the new value; it needs a vaultd route). Charters come from the deterministic
+  template, not a model.
+- **A card is only honoured for the run that asked.** org's SOP engine resumes a stage in a new run,
+  but vaultd refuses a card requested by another run, so `run` waits inside the run instead. If that
+  process dies, the card's run is gone with it and the stage starts over with a new card.
+- **The console is served by `hades console`, not inside vaultd** (see `@hades/console`).
+- `audit verify` unlocks the vault in the CLI process for the length of the check, because the log is
+  encrypted and vaultd has no verify route.
+- **No TOTP enrolment:** `--totp` is accepted and fails closed until vaultd's daemon enrols a secret.
+- Packs and the learning plane are not wired (`ctx.makeRoles` is the seam for role templates). No CLI
+  to install skills or keys (`skills list` trusts no signing key, so only unsigned levels verify).
+- Two processes on the org SQLite file can collide for a moment; `approve` and `status` retry a
+  locked file a few times, `run` does not.
+- Windows (loopback TCP, `vault start --tcp`) has not been run.
+
+## Tests
+
+```
+npm run typecheck -- cli
+npx vitest run packages/cli        # about 15 s: the e2e test spawns real processes and unlocks for real
+npx eslint packages/cli && npx prettier --check packages/cli
+```
+
+`helpers.ts` gives a scripted terminal (`fakeIo`), a throwaway home and an in-process vaultd with the
+state file `vault start` would have written. Commands run in process against that vaultd on real unix
+sockets, with the test-strength key derivation; `e2e.test.ts` is the one test that does not.

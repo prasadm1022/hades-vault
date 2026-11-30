@@ -44,8 +44,8 @@ function cli(args: string[], stdin?: string): Promise<Ran> {
 const lastJson = (r: Ran) =>
   JSON.parse(r.out.trim().split("\n").pop() ?? "{}") as {
     ok: boolean;
-    result?: Record<string, any>;
-    error?: Record<string, any>;
+    result?: Record<string, unknown>;
+    error?: Record<string, unknown>;
   };
 
 afterAll(async () => {
@@ -128,7 +128,7 @@ describe("hades as separate processes", () => {
     const audit = await cli(["audit", "verify", "--passphrase-stdin", "--json"], PASS);
     expect(audit.code, audit.err).toBe(0);
     expect(lastJson(audit).result).toMatchObject({ ok: true });
-    expect(lastJson(audit).result?.entries).toBeGreaterThan(10);
+    expect(Number(lastJson(audit).result?.entries)).toBeGreaterThan(10);
     expect(audit.out + audit.err).not.toContain(PASS);
 
     // stop it: the process is gone, the sockets and the state file with it

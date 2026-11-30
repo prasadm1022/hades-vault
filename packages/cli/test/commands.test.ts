@@ -17,6 +17,7 @@ import {
   type CliContext,
 } from "../src";
 import { removeDaemonState } from "../src/state";
+import { connect } from "../src/vaultctl";
 import {
   PASS,
   ctxFor,
@@ -88,6 +89,20 @@ describe("vault status", () => {
     expect(down.code).toBe(ExitCode.unavailable);
     expect((await hades(h.home, ["goal", GOAL])).code).toBe(ExitCode.unavailable);
     expect((await hades(h.home, ["inbox"])).code).toBe(ExitCode.unavailable);
+  });
+});
+
+describe("endpoints", () => {
+  it("gives a process that runs agents the runtime endpoint only", async () => {
+    const agent = await connect(h.paths, { console: false });
+    const person = await connect(h.paths, { console: true });
+    try {
+      expect(agent.console).toBeUndefined();
+      expect(person.console).toBeDefined();
+    } finally {
+      agent.close();
+      person.close();
+    }
   });
 });
 

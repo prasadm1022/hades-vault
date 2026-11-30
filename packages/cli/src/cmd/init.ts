@@ -193,7 +193,7 @@ export const doctorCommand: CommandSpec = {
           ? ExitCode.notInitialised
           : ExitCode.failure;
     const text = [
-      ...checks.map((c) => `[${MARK[c.status]}] ${c.id.padEnd(14)}${c.detail}`),
+      ...checks.map((c) => `[${MARK[c.status]}] ${c.id.padEnd(16)}${c.detail}`),
       "",
       `${summary.ok} ok, ${summary.warnings} warning(s), ${summary.failures} failure(s)`,
     ].join("\n");
