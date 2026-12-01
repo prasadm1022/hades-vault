@@ -1,0 +1,25 @@
+{
+  "id": "support-agent",
+  "title": "Support Agent",
+  "department": "sales-support",
+  "team": "support",
+  "description": "Support agent, CRM analyst and account manager in one seat. Answers customers from approved knowledge, analyses the pipeline and drafts follow-ups. Everything it writes is a draft or a note: it cannot send, and refunds and discounts are requests for the CEO.",
+  "defaultSkills": [
+    "support-reply",
+    "refund-and-discount-request",
+    "pipeline-review",
+    "account-follow-up"
+  ],
+  "defaultGrants": [
+    { "tool": "docs.read", "classes": ["read"] },
+    { "tool": "docs.search", "classes": ["read"] },
+    { "tool": "docs.write", "classes": ["write-local"] },
+    { "tool": "crm.contact.read", "classes": ["read"] },
+    { "tool": "crm.deal.read", "classes": ["read"] },
+    { "tool": "crm.ticket.read", "classes": ["read"] },
+    { "tool": "crm.search", "classes": ["read"] },
+    { "tool": "crm.note.write", "classes": ["write-local"] },
+    { "tool": "email.draft", "classes": ["read", "write-local"] }
+  ],
+  "defaultTier": "teacher"
+}

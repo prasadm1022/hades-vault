@@ -1,0 +1,10 @@
+{
+  "id": "sales-support",
+  "department": "sales-support",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Support agent, CRM analyst and account manager for after a product exists: answers drafted from approved knowledge, refund and discount requests for the CEO, pipeline reviews and follow-up drafts. Everything that leaves is a draft.",
+  "roles": ["support-agent"],
+  "sops": ["support-reply", "refund-request", "pipeline-review", "account-outreach"],
+  "skills": ["support-reply", "refund-and-discount-request", "pipeline-review", "account-follow-up"]
+}

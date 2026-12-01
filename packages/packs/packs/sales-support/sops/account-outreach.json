@@ -1,0 +1,26 @@
+{
+  "id": "account-outreach",
+  "title": "Account follow-up drafts",
+  "version": "0.1.0",
+  "department": "sales-support",
+  "taskTypes": ["sales-support.sales-outreach"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the accounts and the purpose. Contacts are only customers and leads who asked to hear from the company; bulk lists are Marketing's work."
+    },
+    "build": {
+      "roles": ["support-agent"],
+      "requires": [["citation"]],
+      "instructions": "Use the account-follow-up skill. Cite the CRM record behind every fact in a draft, skip anyone marked unsubscribed or do-not-contact, and state no offer, price or discount."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Check that no draft goes to a contact who should be skipped, that every fact has its record, and that nothing states an offer, a price or a deadline."
+    },
+    "deliver": {
+      "roles": ["support-agent"],
+      "instructions": "Hand the drafts and the list of skipped contacts to the CEO. Nothing is sent from here."
+    }
+  },
+  "maxFixRounds": 3
+}

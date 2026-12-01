@@ -57,36 +57,36 @@ The model never acts. It asks, and the agent loop turns each `tool_use` into a g
 ```mermaid
 sequenceDiagram
   autonumber
-  participant Loop as Agent loop
+  participant AL as Agent loop
   participant Model as Model provider
   participant GW as vaultd gateway
   participant Appr as vaultd approvals
   actor You
   participant Exec as Tool or egress broker
-  Loop->>Model: messages and tool specs, sent through egress with the key by handle
-  Model-->>Loop: tool_use with a name and arguments
-  Loop->>GW: authorize or invoke the call, with the run token
+  AL->>Model: messages and tool specs, sent through egress with the key by handle
+  Model-->>AL: tool_use with a name and arguments
+  AL->>GW: authorize or invoke the call, with the run token
   GW->>GW: token, shape, mode, arguments, class, grant, taint, call caps
   alt reserved class and no approved card yet
     GW->>Appr: request a card restated from the catalog and the exact arguments
-    GW-->>Loop: needs-approval with a card id
-    Loop->>Appr: wait for the card
+    GW-->>AL: needs-approval with a card id
+    AL->>Appr: wait for the card
     You->>Appr: approve in the console, with a presence check
-    Appr-->>Loop: card approved
-    Loop->>GW: the same call again, naming the card
+    Appr-->>AL: card approved
+    AL->>GW: the same call again, naming the card
   end
   GW->>GW: redeem the card or mint a policy receipt, bound to the hash of tool and arguments, and consume it
   GW->>GW: audit the allow with the receipt id
   alt vault-side tool
     GW->>Exec: execute, credential injected by handle at the last hop
     Exec-->>GW: content and taint
-    GW-->>Loop: outcome
+    GW-->>AL: outcome
   else runtime-side tool
-    GW-->>Loop: allow, with the roots and hosts it may use
-    Loop->>Loop: run the tool inside those constraints
-    Loop->>GW: report how it went
+    GW-->>AL: allow, with the roots and hosts it may use
+    AL->>AL: run the tool inside those constraints
+    AL->>GW: report how it went
   end
-  Loop->>Loop: scrub, wrap outside content as untrusted, merge taint, feed back to the model
+  AL->>AL: scrub, wrap outside content as untrusted, merge taint, feed back to the model
 ```
 
 What to notice:

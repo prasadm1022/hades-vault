@@ -1,0 +1,26 @@
+{
+  "id": "refund-request",
+  "title": "Refund and discount request for the CEO",
+  "version": "0.1.0",
+  "department": "sales-support",
+  "taskTypes": ["sales-support.refund-request"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the ticket and what the customer asked for. Say that the decision is the CEO's and that nothing will be promised to the customer."
+    },
+    "build": {
+      "roles": ["support-agent"],
+      "requires": [["citation"]],
+      "instructions": "Use the refund-and-discount-request skill. Cite the policy clause and the records behind each fact, and recommend an option with its cost."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Look for a customer claim presented as a fact, a promise in the holding reply, and personal data in the request."
+    },
+    "deliver": {
+      "roles": ["support-agent"],
+      "instructions": "Hand the request to the CEO. Nothing is granted, applied or promised; a refund is carried out by the CEO and recorded by Finance."
+    }
+  },
+  "maxFixRounds": 3
+}
