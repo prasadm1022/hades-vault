@@ -1,12 +1,6 @@
 import { Id, IsoTimestamp, Sha256Hex, sha256Hex, type AuditPort } from "@hades/schemas";
 import { z } from "zod";
-import {
-  CLOCK_SKEW_MS,
-  ComplianceError,
-  firstIssue,
-  systemClock,
-  type Clock,
-} from "./common";
+import { CLOCK_SKEW_MS, ComplianceError, firstIssue, systemClock, type Clock } from "./common";
 import { verifyLegalApproval, type LegalApprovalPort } from "./legal-approval";
 
 /**
@@ -200,11 +194,17 @@ export class ConsentRegistry {
     const key = keyOf(sup.channel, sup.recipient);
     const consent = (this.consents.get(key) ?? []).find((c) => c.id === req.consentRecordId);
     if (!consent) {
-      throw new ComplianceError("unknown-record", "lift: that consent record is not for this recipient");
+      throw new ComplianceError(
+        "unknown-record",
+        "lift: that consent record is not for this recipient",
+      );
     }
     const now = this.clock.now().getTime();
     if (Date.parse(consent.grantedAt) <= Date.parse(sup.at)) {
-      throw new ComplianceError("stale-consent", "lift: the consent is not newer than the suppression");
+      throw new ComplianceError(
+        "stale-consent",
+        "lift: the consent is not newer than the suppression",
+      );
     }
     if (consent.expiresAt !== undefined && Date.parse(consent.expiresAt) <= now) {
       throw new ComplianceError("stale-consent", "lift: the consent has expired");
@@ -309,10 +309,18 @@ export class SendGate {
   }
 
   /** Decide one recipient. Call it immediately before each hand-off to the mail or message API. */
-  async check(recipient: string, channel: ConsentChannel, campaign: unknown): Promise<SendDecision> {
+  async check(
+    recipient: string,
+    channel: ConsentChannel,
+    campaign: unknown,
+  ): Promise<SendDecision> {
     const c = SendCampaign.safeParse(campaign);
     if (!c.success) {
-      return this.finish({ allowed: false, recipient, reason: "invalid-campaign" }, channel, undefined);
+      return this.finish(
+        { allowed: false, recipient, reason: "invalid-campaign" },
+        channel,
+        undefined,
+      );
     }
     return this.decide(recipient, channel, c.data, await this.legalFor(c.data));
   }
@@ -337,9 +345,17 @@ export class SendGate {
       const norm = typeof r === "string" ? normalizeRecipient(channel, r) : undefined;
       let d: SendDecision;
       if (!c.success || !legal) {
-        d = await this.finish({ allowed: false, recipient: r, reason: "invalid-campaign" }, channel, undefined);
+        d = await this.finish(
+          { allowed: false, recipient: r, reason: "invalid-campaign" },
+          channel,
+          undefined,
+        );
       } else if (norm !== undefined && seen.has(norm)) {
-        d = await this.finish({ allowed: false, recipient: norm, reason: "duplicate" }, channel, c.data);
+        d = await this.finish(
+          { allowed: false, recipient: norm, reason: "duplicate" },
+          channel,
+          c.data,
+        );
       } else {
         if (norm !== undefined) seen.add(norm);
         d = await this.decide(r, channel, c.data, legal);
@@ -382,7 +398,11 @@ export class SendGate {
   ): Promise<SendDecision> {
     const recipient = typeof raw === "string" ? normalizeRecipient(channel, raw) : undefined;
     if (recipient === undefined) {
-      return this.finish({ allowed: false, recipient: String(raw), reason: "invalid-recipient" }, channel, c);
+      return this.finish(
+        { allowed: false, recipient: String(raw), reason: "invalid-recipient" },
+        channel,
+        c,
+      );
     }
     const sup = this.registry.activeSuppression(channel, recipient);
     if (sup) {
@@ -446,7 +466,9 @@ export class SendGate {
           // A pseudonym, not the address: audit entries are kept long and read by many people.
           recipientRef: sha256Hex(`${channel}\n${d.recipient.trim().toLowerCase()}`),
           ...(d.consentRecordId !== undefined ? { consentRecordId: d.consentRecordId } : {}),
-          ...(!d.allowed && d.suppressionId !== undefined ? { suppressionId: d.suppressionId } : {}),
+          ...(!d.allowed && d.suppressionId !== undefined
+            ? { suppressionId: d.suppressionId }
+            : {}),
           ...(legalApprovalId !== undefined ? { legalApprovalId } : {}),
         },
       });

@@ -53,8 +53,7 @@ export interface LegalSubject {
 }
 
 export type LegalCheck =
-  | { ok: true; record: LegalApprovalRecord }
-  | { ok: false; reason: LegalRefusal };
+  { ok: true; record: LegalApprovalRecord } | { ok: false; reason: LegalRefusal };
 
 /** Is `raw` an approval, by someone else, of exactly this campaign and content, valid right now? */
 export function verifyLegalApproval(raw: unknown, subject: LegalSubject, now: Date): LegalCheck {
@@ -89,7 +88,10 @@ export class LegalApprovalLedger implements LegalApprovalPort {
   add(raw: unknown): LegalApprovalRecord {
     const parsed = LegalApprovalRecord.safeParse(raw);
     if (!parsed.success) {
-      throw new ComplianceError("invalid-record", `legal approval rejected at ${firstIssue(parsed.error)}`);
+      throw new ComplianceError(
+        "invalid-record",
+        `legal approval rejected at ${firstIssue(parsed.error)}`,
+      );
     }
     this.records.set(parsed.data.id, parsed.data);
     return parsed.data;
