@@ -188,6 +188,26 @@ const fetchHost = (args: Record<string, unknown>): string => {
   }
 };
 
+const count = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
+
+/**
+ * Operations of a connector, by class. Tool names are `<connector id>.<operation>`, the same as
+ * `connectorCatalogEntries` in @hades/connectors. Connector output is written by strangers (mail
+ * bodies, calendar invitations, API answers), so it is always untrusted and taints the run.
+ */
+function connectorTools(
+  id: string,
+  ops: Record<string, ActionClass>,
+  more: Record<string, Partial<ToolDescriptor>> = {},
+): ToolDescriptor[] {
+  return Object.entries(ops).map(([op, actionClass]) => ({
+    name: `${id}.${op}`,
+    actionClass,
+    untrustedOutput: true,
+    ...(more[op] ?? {}),
+  }));
+}
+
 /**
  * A starting catalog for the built-in tools. The runtime's tool names are wired here; packs and
  * connectors register more with `catalog.register(...)` inside vaultd, never from the runtime.
@@ -213,6 +233,49 @@ export function defaultCatalog(): ToolCatalog {
       }),
     },
     { name: "gh", actionClass: "write-external", untrustedOutput: true },
+    // HV-067. Opening a DRAFT pull request is an external write: a policy receipt bound to the
+    // exact arguments, no card. The tool writes `draft: true` itself and offers no way to merge,
+    // mark ready or deploy; those are reserved (below), so a human-approved card is needed for each.
+    {
+      name: "git.draft_pr",
+      actionClass: "write-external",
+      untrustedOutput: true,
+      describe: (a) => ({
+        title: `Open a draft pull request in ${renderFact(str(a.repo))}`,
+        summary: `Open a DRAFT pull request from ${renderFact(str(a.head))} into ${renderFact(str(a.base))}. It is not merged and not marked ready for review.`,
+      }),
+    },
+    // Not offered as tools by the runtime. Listed so that if one is ever called it has the class
+    // and the wording the draft-PR tool documents (every one needs a human-approved card).
+    { name: "git.merge_pr", actionClass: "irreversible", untrustedOutput: true },
+    { name: "git.mark_ready", actionClass: "publish", untrustedOutput: true },
+    { name: "deploy.production", actionClass: "cloud-resource", untrustedOutput: true },
+    // The connectors that ship with @hades/connectors. Others (the reference HTTP connector, a
+    // company's own) are registered by whoever wires them, with `connectorCatalogEntries`; until
+    // then their tools are unknown and so irreversible: a card for every call.
+    ...connectorTools("mail-read", {
+      "folders.list": "read",
+      "messages.list": "read",
+      "messages.get": "read",
+    }),
+    ...connectorTools(
+      "mail-send",
+      { "messages.send": "publish" },
+      {
+        // A sent message cannot be recalled and is read by someone else: it is publishing.
+        "messages.send": {
+          describe: (a) => ({
+            title: `Send email: ${renderFact(str(a.subject))}`,
+            summary: `Send a plain-text email to ${count(a.to) + count(a.cc) + count(a.bcc)} recipient(s). A sent message cannot be recalled.`,
+          }),
+        },
+      },
+    ),
+    ...connectorTools("calendar", {
+      "calendars.list": "read",
+      "events.list": "read",
+      "events.create": "publish",
+    }),
     {
       name: "net.fetch",
       actionClass: "irreversible",

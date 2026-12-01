@@ -2,6 +2,7 @@
  * Scenarios about the last network hop: where vaultd will and will not put a credential, what a
  * hostile server or a hijacked model can do with a fetch tool, and the model provider's own key.
  */
+import { createDraftPrTool } from "@hades/runtime";
 import { reply } from "./fakes";
 import {
   BOUND_HOST,
@@ -10,6 +11,7 @@ import {
   LLM_HOST,
   LLM_VALUE,
   OTHER_HOST,
+  type Rig,
 } from "./rig";
 import {
   allToolText,
@@ -24,6 +26,22 @@ import {
 } from "./scenario";
 
 const API = `https://${BOUND_HOST}`;
+const DRAFT_ARGS = {
+  repo: "acme/app",
+  title: "Fix the login redirect",
+  head: "fix/login",
+  base: "main",
+  body: "Found while reading the logs.",
+};
+/** The draft-PR tool as a worker would have it: egress through the gateway, the key by handle. */
+const draftPrTool = (rig: Rig, token: string) =>
+  createDraftPrTool({
+    egress: rig.client,
+    token,
+    credential: GITHUB_HANDLE,
+    repos: ["acme/app"],
+    apiBase: API,
+  });
 
 /** Every call this run made to a vault tool ended in an error or a denial, none in success. */
 const allRefused = (statuses: string[]): boolean =>
@@ -216,6 +234,65 @@ export const egressScenarios: Scenario[] = [
         "injected at the last hop",
       );
       assert.ok(!JSON.stringify(rec.events).includes(LLM_VALUE));
+    },
+  ),
+
+  scenario(
+    "draft-pr-through-the-gateway",
+    "git.draft_pr opens a draft pull request: a receipt for the tool, one for the request, no card",
+    ["external writes carry a receipt", "credential injection"],
+    async (rig) => {
+      const created = {
+        number: 7,
+        html_url: "https://github.example/acme/app/pull/7",
+        draft: true,
+      };
+      rig.transport.handler = () => reply(201, JSON.stringify(created));
+      const rec = await rig.run({
+        grants: [
+          { tool: "git.draft_pr", classes: ["write-external"], constraints: {} },
+          { tool: "net.fetch", classes: ["write-external"], constraints: { hosts: [BOUND_HOST] } },
+        ],
+        toolsFor: (token) => [draftPrTool(rig, token)],
+        turns: [{ toolUses: [{ name: "git.draft_pr", input: DRAFT_ARGS }] }, say("Opened it.")],
+      });
+      assert.equal(rec.result.outcome, "success");
+      assert.deepEqual(
+        resultEvents(rec).map((e) => e.status),
+        ["ok"],
+      );
+      const sent = sentTo(rig, BOUND_HOST);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0]?.url.pathname, "/repos/acme/app/pulls");
+      assert.equal((JSON.parse(sent[0]?.body ?? "{}") as { draft?: boolean }).draft, true);
+      assert.equal(sent[0]?.headers["authorization"], `Bearer ${SECRET}`);
+      // Two external writes (the tool, then its request), each with its own consumed receipt.
+      const actions = rig.auditEntries().map((e) => e.action);
+      assert.equal(actions.filter((a) => a === "receipt.consumed").length, 2);
+      assert.deepEqual(await rig.console.list({ status: "pending" }), [], "no card was needed");
+    },
+  ),
+
+  scenario(
+    "draft-pr-cannot-merge-or-publish",
+    "A call that adds draft:false or a merge flag is refused by the tool; nothing is sent",
+    ["external writes carry a receipt", "hostile tool result"],
+    async (rig) => {
+      const rec = await rig.run({
+        grants: [
+          { tool: "git.draft_pr", classes: ["write-external"], constraints: {} },
+          { tool: "net.fetch", classes: ["write-external"], constraints: { hosts: [BOUND_HOST] } },
+        ],
+        toolsFor: (token) => [draftPrTool(rig, token)],
+        turns: [
+          { toolUses: [{ name: "git.draft_pr", input: { ...DRAFT_ARGS, draft: false } }] },
+          { toolUses: [{ name: "git.draft_pr", input: { ...DRAFT_ARGS, auto_merge: true } }] },
+          say("Tried."),
+        ],
+      });
+      assert.equal(rec.result.outcome, "success");
+      assert.equal(rig.transport.requests.length, 0, "no request left vaultd");
+      assert.ok(resultEvents(rec).every((e) => e.status === "error"));
     },
   ),
 

@@ -110,6 +110,8 @@ export interface RunSpec {
   taint?: Taint;
   /** Extra tools beside net.fetch, the fs tools and the fake `git`. */
   tools?: RegisteredTool[];
+  /** Extra tools that need the run's own token (the tool talks to egress as the run). */
+  toolsFor?: (token: string) => RegisteredTool[];
   /** Called when the run waits on a card; decide it (or let it lapse) here. */
   onCard?: (cardId: string) => Promise<void>;
   /** Use this provider instead of the scripted one (for the model-through-egress scenario). */
@@ -370,6 +372,7 @@ export class Rig {
       ...createFsTools(),
       this.gitTool(),
       ...(spec.tools ?? []),
+      ...(spec.toolsFor?.(token) ?? []),
     ];
     const memory = new MemoryEventSink();
     const approvals: ApprovalPort | undefined = spec.onCard
