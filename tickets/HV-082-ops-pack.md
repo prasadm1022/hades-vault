@@ -29,7 +29,9 @@ Partial: the second criterion is not met because no AWS skills were imported. he
 - Reserved actions: only `infra.apply` and `infra.deploy` carry a reserved class (`cloud-resource`, the only one the Operations ceiling lists as needing approval), only the release and incident skills ask for it, and the read-only skills say they change nothing. Tests: `packs.test.ts` ("operations guardrails"), plus the loader refusing any reserved class a department does not list.
 - A SOP gate cannot be an approval: the engine takes gate evidence only from an agent's report and drops approvals, so the pack refuses `approval` as a requirement. The card is enforced at the gateway per call, not in SOP data.
 - `infra.*` tools do not exist yet; the pack names them inside the ceiling. Scripted tests only.
+- Second pass: nothing in the Notes above could be closed inside packs. The second criterion needs AWS skills imported with their Apache-2.0 notices, and that needs three things outside this pack: fetching the upstream skills (no network in this pass), a `third_party/<name>/` folder with `ORIGIN.json`, `LICENSE` and `NOTICE` (not under `packages/packs/packs`), and a change to the shipped-skill rule in `test/packs.test.ts`, which requires every shipped skill and pack to declare `license: MIT` so an Apache-2.0 skill would fail it. What was added is the rule an import must meet: `test/ops.test.ts` fails if any shipped skill records an `origin` without a matching `ORIGIN.json`, a permissive license and the upstream notice (Apache-2.0 needs its `NOTICE`). It has nothing to check today. Finance now covers the spend side of cloud cost (`weekly-spend-review`), while Ops' hygiene sweep covers the resources.
 
 ## Progress
 
 - 2026-11-30 partial: Ops pack done; no AWS skills imported so no Apache-2.0 notices to carry
+- 2026-12-01 partial: Ops: notice guard test added; AWS import still outside packs

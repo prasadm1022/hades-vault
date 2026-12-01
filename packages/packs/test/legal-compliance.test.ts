@@ -183,20 +183,25 @@ describe("a send or a live trade cannot reach delivery without the Legal approva
     const deps = dependentSops();
     const ids = deps.map((s) => s.id);
     expect(ids).toContain("legal-approval-review");
+    expect(ids).toContain("live-readiness-review");
+    // Once Marketing ships a send or a publish SOP, this must not pass by finding none.
+    if (packs.some((p) => p.manifest.id === "marketing")) {
+      expect(deps.some((s) => s.department === "marketing")).toBe(true);
+    }
     for (const def of deps) {
       expect(
         requiresCitation("deliver", def.id),
         `${def.id} (${def.department}) sends, publishes or goes live, so its deliver stage must require a citation of legal-approval:<id>`,
       ).toBe(true);
     }
-    // Legal and Treasury also need it at review, so the ticket stops before it reaches deliver.
-    for (const def of deps.filter((s) => s.department !== "marketing")) {
+    // Review needs it too, so the ticket stops before it reaches deliver.
+    for (const def of deps) {
       expect(requiresCitation("review", def.id), `${def.id} review`).toBe(true);
     }
   });
 
   it("without the record at review the ticket never reaches deliver", async () => {
-    for (const def of dependentSops().filter((s) => s.department !== "marketing")) {
+    for (const def of dependentSops()) {
       const taskType = def.taskTypes.find((t) => t !== "*")!;
       const run = await runPackSop(packs, def, taskType, {
         kinds: (req, gates) => (req.stage === "review" ? ["report"] : gates),

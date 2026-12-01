@@ -24,8 +24,8 @@ that depend on Legal ask for a `citation` whose `ref` is `legal-approval:<record
 (`LEGAL_APPROVAL_REF_PREFIX` in `src/compliance`). The dependent SOP requires it at **review**, where
 the reviewer reads the record and cites it, and again at **deliver**. With no citation at review the
 ticket never reaches deliver; `legal-approval-review` and Treasury's `live-readiness-review` do this
-and `test/legal-compliance.test.ts` runs both through the SOP engine. That test also checks every
-Marketing SOP for a send or a publish, if there are any, for the evidence at deliver.
+and `test/legal-compliance.test.ts` runs both through the SOP engine. It runs Marketing's `email-campaign` and `content-publish` the same way, and fails for any later
+Marketing SOP that sends or publishes without the gate.
 
 **The record itself.** The shape is the one the send gate checks (`LegalApprovalRecord`): `id`,
 `campaignId`, `contentHash`, `decision` (`approved` or `rejected`), `approvedBy`, `at`, `expiresAt`

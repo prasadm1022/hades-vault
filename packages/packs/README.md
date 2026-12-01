@@ -7,19 +7,23 @@ Status: pre-release, no external security review. Do not describe it as producti
 
 ## What is here
 
-| Pack                   | Roles                                           | SOPs                                                                               | Skills |
-| ---------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
-| `software-development` | architect, implementer, reviewer, tester        | issue to draft PR, PR review assistant, nightly smoke test                         | 8      |
-| `maintenance`          | none (uses the software-development roles)      | backlog triage, security fix from a scan report, dependency-alert resolution       | 3      |
-| `research-development` | researcher, citation-checker                    | cited dossier, watch and diff, document ingest, experiment protocol                | 5      |
-| `executive`            | project-manager, chief-of-staff, intake-analyst | goal intake, portfolio planning, decision support                                  | 5      |
-| `hr`                   | hr-talent, learning-reviewer                    | staffing request, performance review cycle                                         | 3      |
-| `ops`                  | ops-engineer                                    | change, release and incident; weekly review; threshold alerts; cloud hygiene sweep | 5      |
-| `security`             | security-engineer                               | release security review, vulnerability scan, web baseline scan                     | 4      |
-| `qa-audit`             | auditor                                         | internal audit, evaluation re-run, ledger audit                                    | 3      |
-| `data`                 | data-analyst                                    | analytics report, data quality review                                              | 2      |
+| Pack                   | Roles                                           | SOPs                                                                                         | Skills |
+| ---------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ |
+| `software-development` | architect, implementer, reviewer, tester        | issue to draft PR, PR review assistant, nightly smoke test                                   | 8      |
+| `maintenance`          | none (uses the software-development roles)      | backlog triage, security fix from a scan report, dependency-alert resolution                 | 3      |
+| `research-development` | researcher, citation-checker                    | cited dossier, watch and diff, document ingest, experiment protocol                          | 5      |
+| `executive`            | project-manager, chief-of-staff, intake-analyst | goal intake, portfolio planning, decision support                                            | 5      |
+| `hr`                   | hr-talent, learning-reviewer                    | staffing request, performance review cycle, graduation review                                | 4      |
+| `ops`                  | ops-engineer                                    | change, release and incident; weekly review; threshold alerts; cloud hygiene sweep           | 5      |
+| `security`             | security-engineer                               | release security review, vulnerability scan, web baseline scan                               | 4      |
+| `qa-audit`             | auditor                                         | internal audit, evaluation re-run, ledger audit                                              | 3      |
+| `data`                 | data-analyst                                    | analytics report, data quality review                                                        | 2      |
+| `finance`              | accountant                                      | invoice intake, payment run (drafts), monthly close, weekly spend review, forecast, tax prep | 6      |
+| `treasury-trading`     | trader, risk-analyst                            | paper desk (analyst, debate, risk desk), backtest, cash view, live readiness (report only)   | 7      |
+| `legal-compliance`     | counsel-assistant                               | compliance review, contract review, Legal approval record, policy analysis                   | 4      |
+| `sales-support`        | support-agent                                   | support reply, refund request, pipeline review, account outreach                             | 4      |
 
-Finance, Legal, Marketing, Trading and Sales packs, and `src/compliance`, belong to a later piece of work.
+The Marketing pack and `src/compliance` (consent, send gate, Legal approval check) are separate work (HV-102, HV-103) with their own READMEs and tests.
 
 Each pack is a directory under `packs/<id>/`:
 
@@ -87,6 +91,8 @@ npx eslint packages/packs && npx prettier --check packages/packs
 - `tokens.test.ts`: for every shipped role the layers org builds are intersected: never more than the template, no reserved class on a tainted run or an unplanned ticket, nothing while a skill is quarantined, and a cloud change only when run, ticket and skill all allow it. It also holds one expected failure that records a defect outside this package (see Known gaps).
 - `loader.test.ts`: the refusals above, with a pack built in a temp folder, and `installPacks`.
 - `dossier.test.ts`, `scanners.test.ts`, `audit.test.ts`: the three pieces of code, with hand-written samples and property tests.
+- `finance.test.ts`, `treasury-trading.test.ts`, `legal-compliance.test.ts`, `sales-support.test.ts`, `hr.test.ts`: what each of those packs promises (drafts only and money is a reserved class; every order tool is paper and no tool holds a key; the Legal approval record gates Legal, Treasury and Marketing SOPs; sends stay drafts; graduation numbers equal the learning plane's), tied to `@hades/finance`, `@hades/trading`, `@hades/learning` and the compliance module where the skills name them. `sop-harness.ts` runs one pack SOP through the real SOP engine with a scripted executor.
+- `qa-audit.test.ts` runs the audit checks against the real vault chain and the real finance ledger; `ops.test.ts` pins what an imported skill must carry (origin record and upstream notice).
 
 These tests use scripted executors and no model, so they show the machinery works and that the data
 is consistent. They say nothing about how well a model follows a skill.
@@ -105,6 +111,8 @@ the department's roster in `@hades/org`, or HR cannot hire it and a test fails.
 - **Department rosters are fixed in `@hades/org`.** The tickets name sub-teams (release, platform, incident; AppSec, red team, detection; and so on). A role that is not in `DEPARTMENTS[...].teams` cannot be hired by `HumanResources`, so the packs express a sub-team as skills of the roster role. A test fails if a pack defines a role HR could not hire.
 - **Hosts are fixed per skill.** The egress broker refuses a `net.fetch` grant with no host list, and permissions only narrow, so research skills carry a default list of public sources. To research other sites, install a personal copy of the skill with the hosts you want.
 - **A skill with no hosts empties a run's tools once the skill layer is wired (not a pack problem).** `grantLayer` in `@hades/skills` puts `hosts: []` on every tool of a skill that declares no hosts, and `intersectGrant` in `@hades/org` drops every grant with an empty host list, so `buildTokenRequest` hands vaultd an empty skill layer and the run has no tools. Nothing wires `skillLayerFor` yet, so nothing is broken today. Either org should drop an empty host list only for tools that use the network, or `grantLayer` should put hosts only on those. `tokens.test.ts` has an expected-failure test (`it.fails`) that turns red when it is fixed.
+- **Gates can only ask for an evidence kind.** `Evidence.kind` has no `legal-approval` kind, so SOPs that depend on Legal ask for a `citation` with ref `legal-approval:<id>`; the engine does not look behind a citation, and `src/compliance` checks the record at the send gate.
+- **A test run counts for `ledger` and `paper` tools.** Finance and Treasury have no `exec`, `data` or `audit` tool and a built-in verify gate that is a test run, so `producibleKinds` treats ledger checks and paper-engine checks as deterministic checks.
 - **Pack skills are unsigned.** There is no signing tool here and an agent must not hold the key.
 - **`PACKS_ROOT` is found from `import.meta.url`.** A bundled build must pass the packs folder to `loadAllPacks`.
 

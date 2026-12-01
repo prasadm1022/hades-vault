@@ -29,6 +29,13 @@ No role holds a tool that edits, skips, configures or waives a check: the audito
 exactly `audit.run`, `audit.ledger`, `audit.eval-rerun` and `audit.report` (never the wildcard), and a
 test fails if a role in any pack gets another `audit.*` tool.
 
+## Run against the real sources
+
+`test/qa-audit.test.ts` runs the four checks with the real audit chain of `@hades/vault`
+(`AuditLog.verifyChain`, and `verifyAuditJsonl` on an exported chain with one entry changed) and the
+real ledger of `@hades/finance` (its trial balance), and checks the exit codes. The receipts and the
+budget envelopes are still hand-built there: the gateway's receipts and org's envelopes are for the CLI to wire.
+
 ## What is not here
 
 - The `hades audit` command itself lives in `@hades/cli`. It has to build the sources and call `runAuditChecks`, print `formatAuditReport` and exit with `auditExitCode`.
