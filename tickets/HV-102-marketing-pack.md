@@ -9,7 +9,7 @@ priority: p1
 depends_on:
   - HV-101
 reuse:
-  - mode: adapt
+  - mode: reference
     source: headcount
   - mode: integrate
     source: BillionMail

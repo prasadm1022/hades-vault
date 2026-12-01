@@ -31,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            dist/hades.mjs dist/hades.mjs.sha256 dist/hades.sbom.cdx.json \
+            dist/hades.mjs dist/hades.mjs.sha256 dist/hades.sbom.cdx.json THIRD_PARTY_NOTICES.md LICENSE \
             --title "$GITHUB_REF_NAME" \
             --notes-file RELEASE_NOTES.md \
             --prerelease

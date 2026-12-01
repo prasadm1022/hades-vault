@@ -10,9 +10,9 @@ depends_on:
   - HV-015
 gate: P1
 reuse:
-  - mode: copy
+  - mode: reference
     source: gitleaks
-  - mode: reimplement
+  - mode: reference
     source: gitleaks
 ---
 

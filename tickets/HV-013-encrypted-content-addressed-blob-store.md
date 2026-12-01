@@ -9,7 +9,7 @@ priority: p1
 depends_on:
   - HV-012
 reuse:
-  - mode: adapt
+  - mode: reference
     source: craft-libs
 ---
 

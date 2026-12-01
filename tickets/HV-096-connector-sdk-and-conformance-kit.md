@@ -11,7 +11,7 @@ depends_on:
   - HV-003
 gate: P4
 reuse:
-  - mode: adapt
+  - mode: reference
     source: craft-libs
 ---
 

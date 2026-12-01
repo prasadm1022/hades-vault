@@ -10,7 +10,7 @@ depends_on:
   - HV-027
   - HV-032
 reuse:
-  - mode: reimplement
+  - mode: reference
     source: Switchyard
 ---
 

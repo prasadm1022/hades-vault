@@ -11,7 +11,7 @@ depends_on:
   - HV-015
 gate: P1
 reuse:
-  - mode: adapt
+  - mode: reference
     source: mcp-proxy-for-aws
 ---
 

@@ -30,8 +30,9 @@
     "check:tickets": "node scripts/tickets.mjs check && node scripts/tickets.mjs index --check",
     "tickets": "node scripts/tickets.mjs",
     "build": "node scripts/build.mjs",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run check:license && npm run check:secrets && npm run check:tickets",
-    "check:secrets": "node scripts/check-secret-literals.mjs"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run check:license && npm run check:secrets && npm run check:notices && npm run check:tickets",
+    "check:secrets": "node scripts/check-secret-literals.mjs",
+    "check:notices": "node scripts/third-party-notices.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

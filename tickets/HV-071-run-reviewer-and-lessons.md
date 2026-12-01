@@ -10,7 +10,7 @@ depends_on:
   - HV-070
 gate: P3
 reuse:
-  - mode: adapt
+  - mode: reference
     source: TokenEconomizer
 ---
 

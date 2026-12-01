@@ -39,4 +39,5 @@ The first criterion is **not met in full**, so the ticket stays `partial`. Four 
 - `split-across-two-responses`: the scrubber matches one string at a time, so a server that reflects half of an injected credential in each of two responses passes both, and the model, the event stream and the traces then hold the whole value. Only a host the secret is bound to can do this. Fix: a fragment-aware or rolling scrub (egress broker or loop).
 
 The gate found and closed two things in vaultd: org's decision cards were refused (now accepted with a binding and never redeemable), and card text carried raw values into the console and the plaintext table (now redacted before clipping). Not covered: a real model, re-encodings beyond the oracle's list, a bound host abusing its credential, concurrency, TLS, Windows; Gates P2 and P3.
+
 - 2026-12-01 done: 52 scenarios clean; two gaps found by the first run were fixed in runtime and egress

@@ -10,7 +10,7 @@ depends_on:
   - HV-011
 gate: P1
 reuse:
-  - mode: adapt
+  - mode: reference
     source: paperclip
   - mode: reference
     source: craft-libs

@@ -10,7 +10,7 @@ depends_on:
   - HV-031
   - HV-005
 reuse:
-  - mode: adapt
+  - mode: reference
     source: claudian
 ---
 

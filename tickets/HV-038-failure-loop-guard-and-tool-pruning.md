@@ -9,7 +9,7 @@ priority: p2
 depends_on:
   - HV-031
 reuse:
-  - mode: adapt
+  - mode: reference
     source: TokenEconomizer
 ---
 

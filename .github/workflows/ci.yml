@@ -27,6 +27,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run check:license
+      - run: npm run check:secrets
+      - run: npm run check:notices
       - run: npm run check:tickets
 
   # Not yet verified on hosted runners; failures here do not block merges (see ticket HV-061).

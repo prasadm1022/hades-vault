@@ -12,7 +12,7 @@ depends_on:
   - HV-024
 gate: P1
 reuse:
-  - mode: adapt
+  - mode: reference
     source: opencode
 ---
 

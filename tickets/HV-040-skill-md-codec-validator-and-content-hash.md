@@ -9,11 +9,11 @@ priority: p0
 depends_on:
   - HV-003
 reuse:
-  - mode: copy
+  - mode: reference
     source: 100x-engineer-skill
-  - mode: adapt
+  - mode: reference
     source: skills
-  - mode: adapt
+  - mode: reference
     source: claudian
 ---
 

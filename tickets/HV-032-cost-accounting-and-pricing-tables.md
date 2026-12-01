@@ -9,7 +9,7 @@ priority: p1
 depends_on:
   - HV-027
 reuse:
-  - mode: adapt
+  - mode: reference
     source: ccusage
 ---
 

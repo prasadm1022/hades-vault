@@ -9,9 +9,9 @@ priority: p1
 depends_on:
   - HV-014
 reuse:
-  - mode: adapt
+  - mode: reference
     source: billion-context
-  - mode: adapt
+  - mode: reference
     source: mcp-servers
 ---
 

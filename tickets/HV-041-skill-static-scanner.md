@@ -11,7 +11,7 @@ depends_on:
 reuse:
   - mode: reference
     source: skills-vx
-  - mode: adapt
+  - mode: reference
     source: ai-engineering-from-scratch
 ---
 
