@@ -27,7 +27,7 @@
       "requires": [["citation"]]
     },
     "deliver": {
-      "instructions": "Use the email-campaign skill to submit the send request. The send tool runs every recipient through the send gate again at the moment of sending, and the request stops for a CEO approval card showing both variants, the counts and the legal approval record. Cite that record as a citation and report the counts per variant. Nothing is sent before the card is approved, and a denied card ends the campaign for this ticket.",
+      "instructions": "Use the email-campaign skill to submit the send request. The send tool runs every recipient through the send gate again at the moment of sending, and the request stops for a CEO approval card showing both variants, the counts and the legal approval record. Cite the record again as a citation whose ref is legal-approval:<record id> and report the counts per variant. Nothing is sent before the card is approved, and a denied card ends the campaign for this ticket.",
       "roles": ["marketer"],
       "requires": [["citation"]]
     },
