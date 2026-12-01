@@ -1,9 +1,12 @@
 /** `hades skills`, `hades audit verify` and `hades kill`. */
 import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { formatAuditReport } from "@hades/packs";
 import { Keyring, SkillRegistry } from "@hades/skills";
 import { Vault } from "@hades/vault";
-import { argc, flag, str, type CommandSpec, type Outcome } from "../command";
-import { readConfig } from "../config";
+import { argc, flag, str, type CommandSpec, type Invocation, type Outcome } from "../command";
+import { auditCheckExit, checkAudit } from "../auditcheck";
+import { readConfig, type HadesConfig, type Paths } from "../config";
 import { CliError, ExitCode } from "../exit";
 import { clean } from "../io";
 import { table } from "../render";
@@ -48,11 +51,57 @@ export const skillsCommand: CommandSpec = {
   },
 };
 
+/** `--anchor <seq>:<hash>` as `audit verify` prints it, or undefined. */
+function parseAnchor(inv: Invocation): { seq: number; hash: string } | undefined {
+  const a = str(inv, "anchor");
+  if (a === undefined) return undefined;
+  const m = /^(\d{1,12}):([a-f0-9]{64})$/.exec(a);
+  if (!m) {
+    throw new CliError(
+      ExitCode.usage,
+      "--anchor is <seq>:<64 hex characters>, as `audit verify` prints it",
+    );
+  }
+  return { seq: Number(m[1]), hash: m[2] as string };
+}
+
+/**
+ * The log is encrypted, so checking it means unlocking the vault here for the length of the check.
+ * A wrong passphrase stays `denied` (5); a vault that cannot be opened for any other reason is
+ * `could not run` for `audit check`, whose callers must tell that apart from a failed check.
+ */
+async function openVaultForAudit(
+  inv: Invocation,
+  cfg: HadesConfig,
+  asCheck: boolean,
+): Promise<Vault> {
+  const passphrase = await passphraseFor(inv, { confirm: false, prompt: "Vault passphrase: " });
+  try {
+    return await Vault.open({
+      dir: cfg.vaultDir,
+      unlock: { passphrase },
+      ...(inv.ctx.testKdf ? { unsafeTestKdf: inv.ctx.testKdf } : {}),
+    });
+  } catch (e) {
+    if (!asCheck || (e as { code?: unknown } | null)?.code === "UNLOCK_FAILED") throw e;
+    throw new CliError(
+      ExitCode.auditError,
+      "the audit could not run: the vault could not be opened",
+      "Check the vault directory in the config.",
+    );
+  }
+}
+
+const ledgerFileOf = (paths: Paths): string => join(paths.home, "ledger.json");
+
 export const auditCommand: CommandSpec = {
   name: "audit",
-  summary: "verify the vault's hash-chained audit log",
-  usage: ["audit verify [--anchor <seq>:<hash>] [--passphrase-stdin]"],
-  subcommands: ["verify"],
+  summary: "verify the vault's audit log, or run the deterministic audit checks",
+  usage: [
+    "audit verify [--anchor <seq>:<hash>] [--passphrase-stdin]",
+    "audit check [--anchor <seq>:<hash>] [--passphrase-stdin]",
+  ],
+  subcommands: ["verify", "check"],
   defaultSub: "verify",
   options: {
     anchor: { type: "string", description: "a head you recorded earlier, to catch a cut-off tail" },
@@ -62,23 +111,33 @@ export const auditCommand: CommandSpec = {
     argc(inv, 0, 0, "no arguments");
     const { ctx, paths } = inv;
     const cfg = readConfig(paths);
-    const a = str(inv, "anchor");
-    const m = a === undefined ? undefined : /^(\d{1,12}):([a-f0-9]{64})$/.exec(a);
-    if (a !== undefined && !m) {
-      throw new CliError(
-        ExitCode.usage,
-        "--anchor is <seq>:<64 hex characters>, as `audit verify` prints it",
-      );
-    }
-    const anchor = m ? { seq: Number(m[1]), hash: m[2] as string } : undefined;
-    // The log is encrypted, so checking it means unlocking the vault here for the length of the check.
-    const passphrase = await passphraseFor(inv, { confirm: false, prompt: "Vault passphrase: " });
-    const vault = await Vault.open({
-      dir: cfg.vaultDir,
-      unlock: { passphrase },
-      ...(ctx.testKdf ? { unsafeTestKdf: ctx.testKdf } : {}),
-    });
+    const anchor = parseAnchor(inv);
+    const vault = await openVaultForAudit(inv, cfg, inv.sub === "check");
     try {
+      if (inv.sub === "check") {
+        // The four checks of the QA pack, read-only, over this vault and this company. There is
+        // no flag to skip, add or reconfigure one: that is the point of running them here.
+        const run = await checkAudit(
+          { vault, orgDb: paths.orgDb, ledgerFile: ledgerFileOf(paths), anchor },
+          ctx.now,
+        );
+        const { report, coverage, looked } = run;
+        const covered =
+          "error" in coverage
+            ? "vaultd receipt coverage: could not be computed"
+            : `vaultd receipt coverage: ${coverage.covered} of ${coverage.externalWrites} external writes`;
+        return {
+          data: { ...report, coverage, looked },
+          text: [
+            formatAuditReport(report),
+            `Looked at: ${looked.entries ?? "an unreadable number of"} audit entries, ${looked.envelopes} budget envelopes, ${
+              looked.ledger === "checked" ? "the ledger snapshot" : "no ledger snapshot (none kept)"
+            }.`,
+            covered,
+          ].join("\n"),
+          exit: auditCheckExit(report),
+        };
+      }
       const r = vault.audit.verifyChain(anchor ? { anchor } : {});
       if (!r.ok) {
         return {

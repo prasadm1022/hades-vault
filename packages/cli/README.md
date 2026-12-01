@@ -58,6 +58,8 @@ separate ticket).
 | 5    | denied         | The presence check failed, a person was needed and absent, or the kill switch or policy said no   |
 | 6    | tampered       | `audit verify` found a broken chain                                                               |
 | 7    | waiting        | `run` stopped on something only you can answer: a budget, a card, an escalation, a veto           |
+| 8    | auditFailed    | `audit check` ran and at least one of its four checks found a problem                             |
+| 9    | auditError     | `audit check` could not run a check (or the vault) and none found a problem                       |
 | 130  | interrupted    | Ctrl-C at a prompt                                                                                |
 
 With `--json` the document is `{"ok":true|false,"exit":N,"command":"...","result":{...}}`, or

@@ -96,7 +96,7 @@ function helpFor(spec: CommandSpec): string {
 
 export function topHelp(): string {
   const rows = COMMANDS.map((c) => `  ${c.name.padEnd(11)}${c.summary}`).join("\n");
-  return `hades ${VERSION}: an AI company you direct as CEO, with a vault that holds every key.\n\nUsage:\n  hades <command> [options]\n\nCommands:\n${rows}\n\nEvery command takes --json. Run \`hades <command> --help\` for its options.\nExit codes: 0 ok, 1 failure, 2 usage, 3 not set up, 4 vaultd unavailable, 5 denied,\n6 audit chain broken, 7 waiting on you, 130 interrupted.\nPre-release software with no external security review.\n`;
+  return `hades ${VERSION}: an AI company you direct as CEO, with a vault that holds every key.\n\nUsage:\n  hades <command> [options]\n\nCommands:\n${rows}\n\nEvery command takes --json. Run \`hades <command> --help\` for its options.\nExit codes: 0 ok, 1 failure, 2 usage, 3 not set up, 4 vaultd unavailable, 5 denied,\n6 audit chain broken, 7 waiting on you, 8 an audit check failed, 9 one could not run,\n130 interrupted.\nPre-release software with no external security review.\n`;
 }
 
 interface Split {

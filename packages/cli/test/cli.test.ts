@@ -135,6 +135,8 @@ describe("arguments and exit codes", () => {
       denied: 5,
       tampered: 6,
       waiting: 7,
+      auditFailed: 8,
+      auditError: 9,
       interrupted: 130,
     });
     const readme = readFileSync(join(__dirname, "../README.md"), "utf8");
