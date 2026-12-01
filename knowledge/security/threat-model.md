@@ -6,7 +6,7 @@ hades-vault gives language models hands: they read hostile content, call tools a
 
 - **No external security review has happened.** The internal adversarial review (HV-110) and the external review (HV-108, blocked on an outside firm) are still to do. Treat every control below as a design claim until its ticket is `done` and the review has run.
 - **This document has not yet been reviewed by the adversarial reviewer**, which is an open acceptance criterion of HV-004.
-- Controls are marked **implemented**, **partial** or **planned** from the state of their tickets on the date above (see the [architecture overview](../architecture/overview.md) for the meaning). `tickets/INDEX.md` is the live view.
+- Controls are marked **implemented**, **partial** or **planned** from the state of their tickets on the date above (see the [architecture overview](../architecture/overview.md) for the meaning). `tickets/INDEX.md` is the live view. Several tickets named below have finished since 2026-11-30, so some labels in the table are stale (for example T05 and T09). The controls and ticket ids are checked against `tickets/`; the labels are refreshed when the adversarial review (HV-110) runs.
 
 ## System in brief
 
