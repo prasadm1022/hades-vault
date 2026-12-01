@@ -57,15 +57,15 @@ Gates P4 and P5 (HV-100, HV-107) are not on this path: the wave 2 and wave 3 dep
 
 The packs deliver these. A pipeline here is a SOP definition with evidence rules, run by the SOP engine. Status is by ticket, as of the same date.
 
-| Domain               | Pipelines                                                                                     | Where                                        |
-| -------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Software development | Issue to draft PR; PR review assistant; nightly end-to-end smoke test                         | `software-development` pack (HV-064)         |
-| Maintenance          | Backlog triage; security scan and fix; dependency-alert resolution                            | `maintenance` pack (HV-083, HV-084)          |
-| Finance              | Monthly close pack; invoice intake as drafts; weekly cloud and AI spend review                | HV-086 close pack, HV-087 finance pack       |
-| Trading              | Pre-market desk research; paper execution loop with a risk gate; daily forward-test scorecard | HV-091 to HV-093 engine; pack HV-095         |
-| Marketing            | Content repurposing; a social-listening digest every 6 hours; email campaigns with A/B tests  | HV-102 to HV-104, in progress or not started |
-| Research             | Company dossiers; watch-and-diff on URLs; document ingest into the vault                      | `research-development` pack (HV-065)         |
-| Operations           | Weekly ops review; threshold alerts; weekly cloud-hygiene sweep                               | `ops` pack (HV-082, partial)                 |
+| Domain               | Pipelines                                                                                     | Where                                  |
+| -------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Software development | Issue to draft PR; PR review assistant; nightly end-to-end smoke test                         | `software-development` pack (HV-064)   |
+| Maintenance          | Backlog triage; security scan and fix; dependency-alert resolution                            | `maintenance` pack (HV-083, HV-084)    |
+| Finance              | Monthly close pack; invoice intake as drafts; weekly cloud and AI spend review                | HV-086 close pack, HV-087 finance pack |
+| Trading              | Pre-market desk research; paper execution loop with a risk gate; daily forward-test scorecard | HV-091 to HV-093 engine; pack HV-095   |
+| Marketing            | Content repurposing; a social-listening digest every 6 hours; email campaigns with A/B tests  | HV-102 and HV-104 partial, HV-103 done |
+| Research             | Company dossiers; watch-and-diff on URLs; document ingest into the vault                      | `research-development` pack (HV-065)   |
+| Operations           | Weekly ops review; threshold alerts; weekly cloud-hygiene sweep                               | `ops` pack (HV-082, partial)           |
 
 ## What `done` means here
 

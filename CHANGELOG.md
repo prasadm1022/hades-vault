@@ -16,7 +16,7 @@ Nothing has been released. The first release, v0.1.0, is tracked by HV-122 and w
 - Learning plane: provider-terms gate, trace recorder, reviewer and lessons, distiller, quarantine evaluation, eval board, promotion ladder, graduation levels G0 to G3, strategy notes, a low-risk backlog generator and a teacher-dependence report (`@hades/learning`), and working, episodic and graph memory (`@hades/memory`).
 - Domain engines: a double-entry ledger with reports (`@hades/finance`) and a paper trading engine with scorecard, replay and paper clock (`@hades/trading`). Nothing routes a live order.
 - Connector SDK with a conformance kit, and mock-backed email and calendar connectors (`@hades/connectors`).
-- Department packs for software development, maintenance, research and development, executive, HR, ops, security, QA and audit, and data (`@hades/packs`).
+- Department packs for software development, maintenance, research and development, executive, HR, ops, security, QA and audit, data and finance, with legal and compliance and marketing in part, and a consent and send gate (`@hades/packs`).
 - The `hades` command with an offline scripted demo, a local approval console, coding-agent adapters and the goal-intake MCP server (`@hades/cli`, `@hades/console`, `@hades/adapters`). The demo and the console are partial; see their tickets.
 - Project documents: architecture, ADRs, license and reuse policy, provider terms, threat model, security invariants, survey, plan and runbooks under `knowledge/`; `SECURITY.md`; `CONTRIBUTING.md`; `THIRD_PARTY_NOTICES.md` and its generator; Claude Code skills for contributors under `.claude/`.
 

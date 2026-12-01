@@ -60,18 +60,19 @@ Two ceilings are worth reading closely. Finance's holds `payments.draft` as a lo
 
 Status is computed from tickets as of 2026-12-01 (`tickets/INDEX.md` is live). **implemented** means every ticket behind it is `done`; it does not mean the department works well with a real model. The gates run on scripted providers.
 
-| Part                                                  | Status                                                                                                         |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| The thirteen definitions, as data                     | **implemented** (HV-048)                                                                                       |
-| Executive Office, HR, Software Development, R&D packs | **implemented** (HV-064, HV-065, HV-066)                                                                       |
-| Security pack and maintenance pipelines               | **implemented** (HV-083, HV-084)                                                                               |
-| Data pack                                             | **implemented** (HV-089)                                                                                       |
-| Ops pack                                              | **partial** (HV-082): no cloud skills imported                                                                 |
-| QA & Audit pack                                       | **partial** (HV-088)                                                                                           |
-| Full HR pack                                          | **partial** (HV-090)                                                                                           |
-| Finance pack                                          | **planned** (HV-087); the ledger engine it needs is done (HV-085, HV-086)                                      |
-| Legal, Marketing, Treasury & Trading packs            | **planned** (HV-101, HV-102, HV-095); consent and send gate and site-terms register not built (HV-103, HV-104) |
-| Sales & Support pack                                  | **planned**, deferred (HV-106)                                                                                 |
+| Part                                                  | Status                                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The thirteen definitions, as data                     | **implemented** (HV-048)                                                                                                 |
+| Executive Office, HR, Software Development, R&D packs | **implemented** (HV-064, HV-065, HV-066)                                                                                 |
+| Security pack and maintenance pipelines               | **implemented** (HV-083, HV-084)                                                                                         |
+| Data pack                                             | **implemented** (HV-089)                                                                                                 |
+| Ops pack                                              | **partial** (HV-082): no cloud skills imported                                                                           |
+| QA & Audit pack                                       | **partial** (HV-088)                                                                                                     |
+| Full HR pack                                          | **partial** (HV-090)                                                                                                     |
+| Finance pack                                          | **implemented** (HV-087): drafts only; the ledger and reports it uses are done (HV-085, HV-086)                          |
+| Legal & Compliance and Marketing packs                | **partial** (HV-101, HV-102): the consent and send gate is done (HV-103) and the site-terms register is partial (HV-104) |
+| Treasury & Trading pack                               | **planned** (HV-095)                                                                                                     |
+| Sales & Support pack                                  | **planned**, deferred (HV-106)                                                                                           |
 
 Until a pack supplies role templates, HR cannot staff a department. `@hades/org` ships a small set of built-in roles so the loop runs end to end, and a goal whose best match is a department that has not arrived is not routed to it.
 
