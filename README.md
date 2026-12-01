@@ -48,7 +48,7 @@ Read more: [architecture overview](knowledge/architecture/overview.md), [trust k
 
 ## What works today
 
-Status is as of 2026-12-01 (commit `ac91701` and later) and is computed from the ticket files: **implemented** means every ticket behind it is `done`, each with tests or a document; **partial** means some are, and the ticket and the package README list the gaps; **planned** means nothing is built or the work is blocked on something outside the repository. **Implemented does not mean verified.** Nothing has run against a real model, and nothing has had an external security review.
+Status is as of 2026-12-01 (commit `12ced9d` and later) and is computed from the ticket files: **implemented** means every ticket behind it is `done`, each with tests or a document; **partial** means some are, and the ticket and the package README list the gaps; **planned** means nothing is built or the work is blocked on something outside the repository. **Implemented does not mean verified.** Nothing has run against a real model, and nothing has had an external security review.
 
 | Area                              | Status                                                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -66,7 +66,7 @@ Status is as of 2026-12-01 (commit `ac91701` and later) and is computed from the
 | Connectors                        | **partial** (HV-096, HV-097): an SDK and mock-backed mail and calendar; real services are blocked (HV-098)    |
 | Coding-agent adapters             | **implemented** (HV-059, HV-060): teacher process management and the goal-intake MCP server                   |
 | CLI and console                   | **partial** (HV-061, HV-062, HV-063): the `hades` command and a server-rendered approval console              |
-| Gate suites and demo              | **partial** (HV-046 started; HV-068, HV-081, HV-100, HV-107, HV-120 not started)                              |
+| Gate suites and demo              | **partial** (HV-046 done; HV-068, HV-081, HV-100, HV-107, HV-120 not started)                                 |
 
 What is simulated in v0.1: model calls in tests, gates and the demo are scripted or replayed, teacher agents are fake CLI fixtures, email and calendar connectors are mock-backed, market data is replayed from files and trading is paper only. What needs the outside world and is therefore not done: counsel's review of provider terms (HV-006), an external security review (HV-108), real accounting, bank, CRM, ads and broker connectors (HV-098), OS keychain backends (HV-113) and cross-OS CI verification (HV-069). Nothing is released yet (HV-122).
 

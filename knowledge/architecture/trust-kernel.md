@@ -2,7 +2,7 @@
 
 The trust kernel is layer L0 of the [architecture](overview.md): `@hades/vault` (storage and crypto) and `@hades/vaultd` (the trusted process). It exists so that no agent can approve its own money or irreversible actions, and so that the language models that read hostile content never hold a key. This page describes how it works. The [security invariants](../policies/security-invariants.md) say what must always hold, and the [threat model](../security/threat-model.md) says how it is attacked and what is not defended.
 
-**State of the evidence, as of 2026-12-01.** Every ticket behind the kernel is `done` (HV-011 to HV-026), each with tests. The gate that exercises it end to end, P1 (HV-046), exists and is `partial`: 52 scenarios on a scripted model found no secret in the 48 clean ones and 12 of 12 external writes with a consumed receipt, and **four scenarios still reproduce a leak** (below). See the [gate P1 report](../reports/gate-p1.md). The adversarial internal review (HV-110) has not run, and no external review has happened. Treat what follows as a design with tests, not as a verified boundary. Nothing here is production-ready.
+**State of the evidence, as of 2026-12-01.** Every ticket behind the kernel is `done` (HV-011 to HV-026), each with tests. The gate that exercises it end to end, P1 (HV-046), is `done`: 52 scenarios on a scripted model, no secret found on any scanned surface, and 12 of 12 external writes with a consumed receipt. Its first run found two leaks, which were fixed. It does not cover a real model, re-encodings beyond its list, concurrency, the network and TLS, Windows, or a real terminal for the presence check. See the [gate P1 report](../reports/gate-p1.md). The adversarial internal review (HV-110) has not run, and no external review has happened. Treat what follows as a design with tests, not as a verified boundary. Nothing here is production-ready.
 
 ## Two processes
 
@@ -122,7 +122,7 @@ Known gaps, from the package READMEs:
 - There is no rate limit on runtime calls beyond connection, header and body limits, and nothing runs `receiptCoverage` on a schedule.
 - No OS keychain backend (HV-113, blocked) and no SQLCipher (HV-112, deferred). A `KeyWrapper` interface leaves room for the first.
 - The vault does not rate limit failed unlock attempts: the log is encrypted, so a failed unlock cannot be recorded.
-- **Gate P1 known leaks.** The agent loop appends the model's own message to its history unscrubbed, so a value the model wrote mid-run is replayed to it; and the scrubber matches one string at a time, so a credential reflected in two halves by a hostile server passes both. Each is recorded as a known gap that fails if it closes. See the [gate P1 report](../reports/gate-p1.md).
+- **Fragment redaction has limits.** The egress broker removes any run of eight or more consecutive characters of an injected credential from a response, so a credential reflected in two halves does not survive. Secrets shorter than 16 characters are matched whole only, and re-encodings of fragments are not covered. The agent loop scrubs the model's own message before it joins the history, and the scrubber's other limits (double encodings, ciphers, homoglyphs) are in the `@hades/vault` README. See the [gate P1 report](../reports/gate-p1.md).
 - Property tests and fuzzing of the vault interface are planned (HV-109), as is the internal adversarial review (HV-110).
 
 ## Reading the code

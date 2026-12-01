@@ -14,7 +14,7 @@ The survey's plan assumed about five to six engineers for roughly 46 weeks (abou
 
 ## Phases, gates and where they stand
 
-Status is as of 2026-12-01 (commit `ac91701` and later). The last column counts tickets by status in each phase and changes every time a ticket does; `tickets/INDEX.md` is authoritative. "Weeks" are the original plan's.
+Status is as of 2026-12-01 (commit `12ced9d` and later). The last column counts tickets by status in each phase and changes every time a ticket does; `tickets/INDEX.md` is authoritative. "Weeks" are the original plan's.
 
 | Phase                             | Weeks    | Delivers                                                                                                                 | Exit gate (selected criteria)                                                                                                                | Tickets now                                                                         |
 | --------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -32,7 +32,7 @@ Status is as of 2026-12-01 (commit `ac91701` and later). The last column counts 
 Notes on the gates:
 
 - **Gate suites are tickets too:** P1 is HV-046, P2 is HV-068, P3 is HV-081, P4 is HV-100 and P5 is HV-107. Some of their criteria cannot be met by this repository alone as written: "10 goals accepted by the CEO" needs a CEO, "counsel signs off" needs counsel, and "14 days of clean audit-chain checks" and a 30-day paper clock need calendar time.
-- **Gate P1 is the only suite that exists so far, and it is `partial`.** It runs 52 scenarios on a scripted model. It found no secret in 48 clean scenarios and 12 of 12 external writes with a consumed receipt, and four scenarios still reproduce a leak, each recorded as a known gap that fails if it closes. See the [gate P1 report](../reports/gate-p1.md). Nothing is ticked that the suite did not show.
+- **Gate P1 is the only suite that exists so far, and it is `done`.** It runs 52 scenarios on a scripted model and found no secret on any scanned surface, and 12 of 12 external writes with a consumed receipt. Its first run found two leaks, which were fixed before the ticket was closed. It does not cover a real model, concurrency, the network, Windows or a real terminal. See the [gate P1 report](../reports/gate-p1.md). Gates P2 and P3 are not written.
 - **Live trading (P7) is out of scope for this repository.** HV-116 is blocked, and [ADR 0006](../adr/0006-paper-only-trading.md) says nothing here routes a live order.
 - **Weight training (P6)** is optional and deferred (HV-114). So are SQLCipher (HV-112) and the Rust port evaluation (HV-115).
 

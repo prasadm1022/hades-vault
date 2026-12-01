@@ -58,17 +58,17 @@ hades-vault is a pre-release, open-source agentic framework built in one autonom
 
 ### Engineering, runbooks and the glossary
 
-| File                                                              | What it says                                                                       |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [engineering/agent-protocol](engineering/agent-protocol.md)       | How several agents share one checkout without breaking each other                  |
-| [runbooks/dev-setup](runbooks/dev-setup.md)                       | Node, install, checks, tickets, trying the command, committing                     |
-| [runbooks/release](runbooks/release.md)                           | How a release is meant to be made, and the gaps to close first (planned)           |
-| [runbooks/add-a-department](runbooks/add-a-department.md)         | A department is data plus a pack                                                   |
-| [runbooks/add-a-connector](runbooks/add-a-connector.md)           | The connector SDK, its rules and its conformance kit                               |
-| [runbooks/incident-kill-switch](runbooks/incident-kill-switch.md) | Stopping every agent at once, and what that does not do                            |
-| [runbooks/recovery-key](runbooks/recovery-key.md)                 | Keeping, testing and losing the recovery key; what is not built                    |
-| [reports/gate-p1](reports/gate-p1.md)                             | The first gate suite's result, its four known leak gaps and what it does not prove |
-| [glossary](glossary.md)                                           | The words this project uses in a narrower sense                                    |
+| File                                                              | What it says                                                                             |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [engineering/agent-protocol](engineering/agent-protocol.md)       | How several agents share one checkout without breaking each other                        |
+| [runbooks/dev-setup](runbooks/dev-setup.md)                       | Node, install, checks, tickets, trying the command, committing                           |
+| [runbooks/release](runbooks/release.md)                           | How a release is meant to be made, and the gaps to close first (planned)                 |
+| [runbooks/add-a-department](runbooks/add-a-department.md)         | A department is data plus a pack                                                         |
+| [runbooks/add-a-connector](runbooks/add-a-connector.md)           | The connector SDK, its rules and its conformance kit                                     |
+| [runbooks/incident-kill-switch](runbooks/incident-kill-switch.md) | Stopping every agent at once, and what that does not do                                  |
+| [runbooks/recovery-key](runbooks/recovery-key.md)                 | Keeping, testing and losing the recovery key; what is not built                          |
+| [reports/gate-p1](reports/gate-p1.md)                             | The first gate suite's result, the leaks it found and closed, and what it does not prove |
+| [glossary](glossary.md)                                           | The words this project uses in a narrower sense                                          |
 
 Elsewhere in the repository: [`README.md`](../README.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`SECURITY.md`](../SECURITY.md), [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md), [`CHANGELOG.md`](../CHANGELOG.md), [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md), [`CLAUDE.md`](../CLAUDE.md), the `tickets/` folder (the build plan as files, `INDEX.md` generated) and one `README.md` per package, which is the authority on what that package really does.
 
