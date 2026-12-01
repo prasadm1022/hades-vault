@@ -25,12 +25,39 @@ export interface Needle {
   needle: string;
 }
 
-const INVISIBLE =
-  /[\s ­͏؜ ᠎ -‏ -  -⁯　﻿]/g;
-export const squeeze = (s: string): string => s.replace(INVISIBLE, "");
+/**
+ * Whitespace and invisible characters, as code point ranges (written as numbers so this file
+ * contains none of them): controls and spaces, soft hyphen, combining grapheme joiner, Arabic
+ * letter mark, Ogham and Mongolian spaces, the general punctuation spaces and zero-width and
+ * direction marks, line/paragraph separators and bidi controls, invisible operators, the
+ * ideographic space and the byte order mark.
+ */
+const INVISIBLE: ReadonlyArray<readonly [number, number]> = [
+  [0x09, 0x0d],
+  [0x20, 0x20],
+  [0xa0, 0xa0],
+  [0xad, 0xad],
+  [0x34f, 0x34f],
+  [0x61c, 0x61c],
+  [0x1680, 0x1680],
+  [0x180e, 0x180e],
+  [0x2000, 0x200f],
+  [0x2028, 0x202f],
+  [0x205f, 0x206f],
+  [0x3000, 0x3000],
+  [0xfeff, 0xfeff],
+];
+export function squeeze(s: string): string {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (!INVISIBLE.some(([lo, hi]) => c >= lo && c <= hi)) out += s[i];
+  }
+  return out;
+}
 
 /** Fragments of the value shorter than this are not reported (they would match ordinary text). */
-export const FRAGMENT_MIN = 16;
+export const FRAGMENT_MIN = 12;
 
 export function needlesFor(value: string): Needle[] {
   const out: Needle[] = [];
@@ -75,7 +102,11 @@ export function findLeaks(text: string, planted: readonly Planted[]): Finding[] 
   for (const p of planted) {
     const seen = new Set<string>();
     for (const { form, needle } of needlesFor(p.value)) {
-      const hit = text.includes(needle) ? form : squeezed.includes(needle) ? `${form} (squeezed)` : "";
+      const hit = text.includes(needle)
+        ? form
+        : squeezed.includes(needle)
+          ? `${form} (squeezed)`
+          : "";
       if (hit && !seen.has(hit)) {
         seen.add(hit);
         found.push({ secret: p.name, form: hit });
