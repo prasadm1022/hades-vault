@@ -106,6 +106,19 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   org, to re-check when it applies the decision. A binding may not name a catalog tool, and `redeem`
   and `findLiveForCall` look only at gateway cards, so no decision card, whatever it names and
   whoever approved it, can become a receipt or stand in for the gateway's own card.
+- **Card text is redacted, then clipped.** A card's title, summary and facts are shown to a human and
+  stored in plaintext, so every string passes the vault scrubber first (the same `redact` the gateway
+  and the egress broker use), before the catalog clips it: a value cannot straddle the cut and leave
+  a piece nothing recognises. For a gateway card only the words shown are made from redacted
+  arguments; the class and `hashArgs` come from the real call, so approving still binds the real
+  arguments. A scrubber that throws withholds the text. Found by Gate P1.
+- **The catalog knows the tools that ship.** `git.draft_pr` is `write-external` (a receipt, no card);
+  `git.merge_pr`, `git.mark_ready` and `deploy.production` are listed in their reserved classes
+  though the runtime offers no tool for them; `mail-read`, `mail-send` and `calendar` carry the
+  classes their manifests declare, with untrusted output. The names are a copy: the drift test in
+  `packages/evals` compares them with the real definitions. A connector wired in later registers
+  its operations with `catalog.register` (the shape `connectorCatalogEntries` returns); until then
+  its tools are unknown, so irreversible.
 - **Receipts never leave.** The gateway mints and consumes receipts itself; callers only name an
   approved card. The runtime port's `redeem` always refuses.
 - **Keys are per process.** Signing and receipt keys are generated at start and never written
@@ -137,6 +150,10 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   supported by `TokenService` (`verifyKeys`) but not wired to a persisted key.
 - The second approver is whoever the console says it is (`by`); there is no user directory.
 - Nothing runs `receiptCoverage` on a schedule.
+- Only the connectors that ship are in the catalog, and nothing runs a connector's code behind the
+  gateway yet: classification exists, execution does not.
+- The vault scrubber matches one string at a time, so a credential reflected in two halves across two
+  egress responses is not redacted (Gate P1, `split-across-two-responses`).
 - The egress transport and system DNS resolver have only been run against loopback.
 
 ## Tests
