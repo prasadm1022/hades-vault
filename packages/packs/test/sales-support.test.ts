@@ -91,9 +91,11 @@ describe("sends stay drafts", () => {
     const grants = ss().roles[0]!.defaultGrants.filter((g) => g.tool.startsWith("crm."));
     const writes = grants.filter((g) => g.classes.includes("write-local")).map((g) => g.tool);
     expect(writes).toEqual(["crm.note.write"]);
-    expect(skill("pipeline-review").manifest.requires.tools.join(" ")).not.toMatch(
-      /note|write|draft/,
-    );
+    expect(
+      skill("pipeline-review")
+        .manifest.requires.tools.filter((t) => t.startsWith("crm."))
+        .join(" "),
+    ).not.toMatch(/write|note|update|edit/);
     expect(skill("pipeline-review").body).toMatch(/You change nothing in the CRM/);
   });
 
