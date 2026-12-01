@@ -266,6 +266,27 @@ class RunSession {
   private readonly pricing: PricingTable;
   private readonly sink: RunEventSink;
   private readonly scrub: Scrubber;
+
+  /** A copy of `m` with secrets removed from its text and from every string in tool-call input. */
+  private scrubMessage(m: Message): Message {
+    const deep = (v: unknown): unknown => {
+      if (typeof v === "string") return this.scrub(v);
+      if (Array.isArray(v)) return v.map(deep);
+      if (v !== null && typeof v === "object")
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)]));
+      return v;
+    };
+    return {
+      ...m,
+      content: m.content.map((b) =>
+        b.type === "text"
+          ? { ...b, text: this.scrub(b.text) }
+          : b.type === "tool_use"
+            ? { ...b, input: deep(b.input) as Record<string, unknown> }
+            : b,
+      ),
+    };
+  }
   private readonly system: string;
   private readonly archiveTool: InternalTool = createArchiveTool();
   private offeredNames = new Set<string>();
@@ -498,7 +519,10 @@ class RunSession {
         toolUses: uses.length,
       });
       this.emit({ type: "usage", usage: this.usage, costUsdMicros: this.costMicros });
-      this.messages.push(response.message);
+      // The history goes back to the model on every turn, so it must not carry a value the model
+      // wrote (in its text or in a tool call's arguments). The calls themselves run from the
+      // original `response.message`; only the recorded copy is scrubbed.
+      this.messages.push(this.scrubMessage(response.message));
       this.lastText = textOf(response.message);
 
       if (response.stopReason === "refusal") return { outcome: "failure", reason: "refusal" };

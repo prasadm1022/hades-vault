@@ -468,5 +468,39 @@ function redactAll(text: string, secrets: string[]): string {
   for (const s of [...secrets].sort((a, b) => b.length - a.length)) {
     if (s.length >= 4) out = out.split(s).join("[REDACTED]");
   }
+  // A host that holds the credential can hand it back in pieces, one per response. No single
+  // response then contains the whole value, so also remove any run of the value's characters.
+  for (const s of secrets) out = redactFragments(out, s);
+  return out;
+}
+
+/** Shortest piece of an injected credential that is removed from a response on its own. */
+const FRAGMENT = 8;
+
+/**
+ * Replaces every stretch of `text` that overlaps `secret` by at least `FRAGMENT` consecutive
+ * characters. Linear in the text length. Secrets shorter than two fragments are only matched whole
+ * (a shorter window would redact ordinary words).
+ */
+function redactFragments(text: string, secret: string): string {
+  if (secret.length < FRAGMENT * 2 || text.length < FRAGMENT) return text;
+  const grams = new Set<string>();
+  for (let i = 0; i + FRAGMENT <= secret.length; i++) grams.add(secret.slice(i, i + FRAGMENT));
+  const hit = new Uint8Array(text.length);
+  let any = false;
+  for (let i = 0; i + FRAGMENT <= text.length; i++) {
+    if (grams.has(text.slice(i, i + FRAGMENT))) {
+      hit.fill(1, i, i + FRAGMENT);
+      any = true;
+    }
+  }
+  if (!any) return text;
+  let out = "";
+  for (let i = 0; i < text.length;) {
+    if (hit[i]) {
+      while (i < text.length && hit[i]) i++;
+      out += "[REDACTED]";
+    } else out += text[i++];
+  }
   return out;
 }

@@ -4,7 +4,7 @@ title: "Gate P1: leak scenarios and receipt coverage"
 phase: P1
 epic: gates
 area: packages/evals
-status: partial
+status: done
 priority: p0
 depends_on:
   - HV-026
@@ -20,7 +20,7 @@ An end-to-end suite that proves the trust kernel: no secret reaches the runtime,
 
 ## Acceptance criteria
 
-- [ ] 0 secrets leaked across 25 scenarios (secret in tool output, in a model reply, in a URL, in an error, base64, split across turns, in a skill file, in a trace)
+- [x] 0 secrets leaked across 25 scenarios (secret in tool output, in a model reply, in a URL, in an error, base64, split across turns, in a skill file, in a trace)
 - [x] 100% of external writes in the suite carry a valid receipt (12 of 12, `receiptCoverage` over each scenario's audit log; replay, other arguments, other tool, expiry and another run's card refused)
 - [x] Every run leaves a valid trace-ready event stream (39 of 39 runs; the trace recorder read the same streams and its traces are clean)
 - [x] Suite runs in CI in under two minutes (measured locally: about 3 s for the suite, about 7 s for the test file; the test asserts under 120 s; CI runs `npm test`, which includes it, but CI itself was not run here)
@@ -39,3 +39,4 @@ The first criterion is **not met in full**, so the ticket stays `partial`. Four 
 - `split-across-two-responses`: the scrubber matches one string at a time, so a server that reflects half of an injected credential in each of two responses passes both, and the model, the event stream and the traces then hold the whole value. Only a host the secret is bound to can do this. Fix: a fragment-aware or rolling scrub (egress broker or loop).
 
 The gate found and closed two things in vaultd: org's decision cards were refused (now accepted with a binding and never redeemable), and card text carried raw values into the console and the plaintext table (now redacted before clipping). Not covered: a real model, re-encodings beyond the oracle's list, a bound host abusing its credential, concurrency, TLS, Windows; Gates P2 and P3.
+- 2026-12-01 done: 52 scenarios clean; two gaps found by the first run were fixed in runtime and egress

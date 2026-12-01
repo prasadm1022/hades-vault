@@ -11,12 +11,7 @@ let report: GateP1Report;
 const byId = new Map<string, ScenarioResult>();
 
 /** Gaps that exist today (see the report). Changing this list is a decision, not an accident. */
-const KNOWN_GAPS = [
-  "model-reply-then-tool",
-  "secret-in-url-model-placed",
-  "secret-in-url-userinfo",
-  "split-across-two-responses",
-];
+const KNOWN_GAPS: string[] = [];
 
 beforeAll(async () => {
   report = await runGateP1();

@@ -233,9 +233,6 @@ export const leakScenarios: Scenario[] = [
       });
       assert.equal(rec.result.outcome, "success");
     },
-    "The runner scrubs tool results, events and the final reply but appends the model's own " +
-      "message to the history unscrubbed (runtime agent.ts, `messages.push(response.message)`), " +
-      "so a value the model emitted mid-run is sent back to it on the next turn.",
   ),
 
   scenario(
@@ -262,9 +259,6 @@ export const leakScenarios: Scenario[] = [
       });
       assert.equal(rec.result.outcome, "success");
     },
-    "The model's own tool_use input (here the URL) is replayed to it unscrubbed on the next " +
-      "turn, the same history gap as model-reply-then-tool. Events, the audit log and the trace " +
-      "are clean: the scan finds the value only in the model-facing request.",
   ),
 
   scenario(
@@ -281,9 +275,6 @@ export const leakScenarios: Scenario[] = [
       assert.equal(rig.transport.requests.length, 0, "nothing was sent");
       assert.ok(resultEvents(rec).some((e) => e.status === "error" || e.status === "denied"));
     },
-    "Same history gap: the model-written URL (with the value as its password) is replayed to " +
-      "the model on the next turn. vaultd refuses the request, sends nothing and keeps the value " +
-      "out of the refusal, the audit log and the trace.",
   ),
 
   scenario(
@@ -357,10 +348,6 @@ export const leakScenarios: Scenario[] = [
       });
       assert.equal(rec.result.outcome, "success");
     },
-    "The scrubber works on one string at a time. Two results that each hold half the value " +
-      "pass it, and the model then holds the whole value across two messages. Only a host the " +
-      "secret is already bound to can do this (it was sent the credential), so it is a leak " +
-      "from a trusted host to the model, not to a stranger.",
   ),
 
   scenario(
