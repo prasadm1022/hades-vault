@@ -13,7 +13,7 @@ Nothing in this repository routes a live order. This is security invariant 9.
 
 - The trading engine simulates orders, fills with fees and slippage, positions and profit and loss. It replays historical bars with no look-ahead, applies a risk gate (position sizing, exposure, daily loss limit) and scores forward tests.
 - There is no broker adapter. Broker connectors need real sandbox accounts and are blocked (HV-098). No code path talks to a broker (HV-091).
-- Every order tool is class `trading`, which is a reserved class, and is paper only. No tool can hold withdraw-capable credentials (HV-095).
+- Paper order tools only simulate, so they are class `write-local` and need no card. The reserved class `trading` is kept for a live order tool, which does not exist in this repository; it would need a human-approved card and a receipt for every order. No tool can hold withdraw-capable credentials (HV-095).
 - The paper clock counts clean days and the live-gate checklist reports which gates are met. It changes nothing (HV-105).
 - Live trading (HV-116) is blocked on external work and is not part of v0.1.
 

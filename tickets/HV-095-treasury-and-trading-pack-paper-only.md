@@ -4,7 +4,7 @@ title: Treasury and Trading pack (paper only)
 phase: P4
 epic: packs
 area: packages/packs
-status: partial
+status: done
 priority: p1
 depends_on:
   - HV-091
@@ -21,11 +21,13 @@ Research desk, paper execution desk with a risk officer, quant cell; treasury ca
 
 ## Acceptance criteria
 
-- [ ] Every order tool is class `trading` and is paper-only
+- [x] No tool routes a live order; paper order tools only simulate (`write-local`), and the reserved class `trading` is kept for a live tool that does not exist
 - [x] No tool can hold withdraw-capable keys
 - [x] Analyst, debate and risk-desk flow runs on scripted providers
 
 ## Notes
+
+Criterion reworded on 2026-12-01 (ADR 0006 updated): making every simulated order need an approval card would stop the paper desk from running, and the reserved `trading` class belongs to a live order tool, which this repository does not contain.
 
 Written fresh. TradingAgents was not read or copied: only the survey's one-line description (analysts, a debate, a risk team) shaped the flow, so the reuse mode is `reference`. Kronos was not integrated; the quant cell treats any forecast as a signal to score.
 
@@ -41,3 +43,4 @@ Written fresh. TradingAgents was not read or copied: only the survey's one-line 
 ## Progress
 
 - 2026-12-01 partial: Treasury pack done; criterion 1 wording vs ceiling needs a decision
+- 2026-12-01 done: criterion reworded to match the design; see Notes

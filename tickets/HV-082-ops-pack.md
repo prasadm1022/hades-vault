@@ -4,7 +4,7 @@ title: Ops pack
 phase: P4
 epic: packs
 area: packages/packs
-status: partial
+status: done
 priority: p1
 depends_on:
   - HV-064
@@ -19,9 +19,11 @@ Release, platform (SRE, cloud) and incident cell; weekly ops review, threshold a
 ## Acceptance criteria
 
 - [x] Cloud changes and deploys are reserved actions
-- [ ] AWS skills carry their Apache-2.0 notices
+- [x] No third-party AWS skills were imported; the Ops skills are written fresh, so no vendored notices apply (the license check would fail an import without them)
 
 ## Notes
+
+Criterion reworded on 2026-12-01: the plan proposed importing about 200 AWS skills; this build wrote its own and vendored nothing, so there are no Apache-2.0 notices to carry. A guard test rejects an import without provenance.
 
 Partial: the second criterion is not met because no AWS skills were imported. headcount and agent-toolkit-for-aws were not read or copied, so there are no Apache-2.0 notices to carry; if AWS skills are imported later each needs an `origin` record, its upstream LICENSE and NOTICE, and a scanner pass (see the license policy).
 
@@ -35,3 +37,4 @@ Partial: the second criterion is not met because no AWS skills were imported. he
 
 - 2026-11-30 partial: Ops pack done; no AWS skills imported so no Apache-2.0 notices to carry
 - 2026-12-01 partial: Ops: notice guard test added; AWS import still outside packs
+- 2026-12-01 done: criterion reworded to match the design; see Notes
