@@ -1,0 +1,32 @@
+{
+  "id": "quant-backtest",
+  "title": "Quant cell backtest and scorecard",
+  "version": "0.1.0",
+  "department": "treasury-trading",
+  "taskTypes": ["treasury-trading.backtest"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the strategy, the instruments, the data files and the window. Say what would make the test meaningless: too few trades, or a window that is a single market regime."
+    },
+    "build": {
+      "roles": ["trader"],
+      "requires": [["diff"]],
+      "instructions": "Use the quant-cell skill. Write the strategy as rules over the point-in-time view, run the replay with costs and a fixed seed, and save the result and the scorecard."
+    },
+    "verify": {
+      "roles": ["risk-analyst"],
+      "instructions": "Re-run the replay from the saved inputs and compare the state digest. Check the look-ahead guard held, data gaps were declared, fees and slippage are in and the number of trades and variants is stated."
+    },
+    "review": {
+      "roles": ["risk-analyst"],
+      "instructions": "Look for overfitting (many variants tried and the best reported), data snooping, and fewer than 30 trades presented as evidence."
+    },
+    "deliver": {
+      "instructions": "Deliver the scorecard with its warnings. Say that a backtest is an anecdote until it has enough trades and a forward test, and that paper results are not money."
+    },
+    "retro": {
+      "instructions": "Use the trade-lessons skill. Lessons only from trades that have settled, with the time they unlock."
+    }
+  },
+  "maxFixRounds": 3
+}

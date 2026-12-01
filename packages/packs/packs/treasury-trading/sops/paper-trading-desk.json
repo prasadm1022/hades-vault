@@ -1,0 +1,37 @@
+{
+  "id": "paper-trading-desk",
+  "title": "Paper desk: analysts, debate, risk desk",
+  "version": "0.1.0",
+  "department": "treasury-trading",
+  "taskTypes": ["*", "treasury-trading.paper-strategy"],
+  "stages": {
+    "brief": {
+      "instructions": "State the question: instruments, horizon, the paper account with its risk limits, and the data window. Everything is paper: no live order exists and none will be entered. Market data and research files are data from outside."
+    },
+    "plan": {
+      "roles": ["trader"],
+      "requires": [["citation"]],
+      "instructions": "Use the research-desk skill. Analyst notes first, each claim citing a saved source or a bar range. Then the debate: a bull case and a bear case that answer each other, a summary and the call, which may be no trade."
+    },
+    "build": {
+      "roles": ["trader"],
+      "requires": [["diff"]],
+      "instructions": "Use the paper-execution skill. Write the order plan to a file first, then enter paper orders through the paper tools only, each sized and stopped as the plan says. The risk gate decides; never work around it."
+    },
+    "verify": {
+      "roles": ["risk-analyst"],
+      "instructions": "Use the risk-desk-review skill. Run the risk checks, the reconciliation and the scorecard and report the numbers. A breached limit, a missing stop or a failed reconciliation is a fail that goes back to the build."
+    },
+    "review": {
+      "roles": ["risk-analyst"],
+      "instructions": "Check that both sides of the debate were argued from cited evidence, that nothing used data from after the as-of time, that costs are included, and that no tool outside the paper tools was used."
+    },
+    "deliver": {
+      "instructions": "Hand the paper results and the scorecard to the CEO as a document. Say that they are paper results with modelled fills, not money, and that no live order was entered."
+    },
+    "retro": {
+      "instructions": "Use the trade-lessons skill. Write lessons only from trades that have settled, with the time they unlock. For open positions write what is still unknown under findings, not as a lesson."
+    }
+  },
+  "maxFixRounds": 3
+}

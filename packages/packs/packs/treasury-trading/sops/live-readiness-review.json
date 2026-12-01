@@ -1,0 +1,36 @@
+{
+  "id": "live-readiness-review",
+  "title": "Live readiness proposal (report only)",
+  "version": "0.1.0",
+  "department": "treasury-trading",
+  "taskTypes": ["treasury-trading.live-readiness"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the strategy and the paper account. Live trading does not exist in hades: this is a proposal to the CEO, whose decision needs a human-approved card and cannot be made by this SOP."
+    },
+    "plan": {
+      "roles": ["risk-analyst"],
+      "instructions": "List the six live gates with the evidence reference the ticket gives for each, and mark every gate that has none. Ask for the Legal approval record for the compliance sign-off."
+    },
+    "build": {
+      "roles": ["trader"],
+      "requires": [["diff"]],
+      "instructions": "Use the live-readiness-review skill. Write the proposal with the gate report, the scorecard and its warnings. Do not add an evidence reference the ticket did not supply."
+    },
+    "verify": {
+      "roles": ["risk-analyst"],
+      "instructions": "Run the live-gate report and the clean-day count again and compare them with the proposal. Report which gates are met and which are not."
+    },
+    "review": {
+      "roles": ["risk-analyst"],
+      "requires": [["citation"]],
+      "instructions": "Read the Legal approval record yourself and cite it as legal-approval:<id>. A rejected or expired record, or one for different content, is a fail. An unmet gate stays unmet whatever the proposal says."
+    },
+    "deliver": {
+      "roles": ["trader"],
+      "requires": [["citation"]],
+      "instructions": "Deliver the proposal to the CEO with the Legal approval record cited as legal-approval:<id>. This SOP cannot switch anything to live and no tool here can; meeting every gate only makes live trading eligible for a human decision with an approval card."
+    }
+  },
+  "maxFixRounds": 3
+}

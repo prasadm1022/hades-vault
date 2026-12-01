@@ -1,0 +1,18 @@
+{
+  "id": "treasury-trading",
+  "department": "treasury-trading",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Research desk, paper execution desk with a risk officer, quant cell and a treasury cash view. Paper only: no live order, no broker, no withdraw-capable key. Lessons unlock after settlement; going live is a proposal that needs a Legal approval record.",
+  "roles": ["trader", "risk-analyst"],
+  "sops": ["paper-trading-desk", "quant-backtest", "treasury-cash-report", "live-readiness-review"],
+  "skills": [
+    "research-desk",
+    "paper-execution",
+    "risk-desk-review",
+    "quant-cell",
+    "treasury-cash-view",
+    "trade-lessons",
+    "live-readiness-review"
+  ]
+}

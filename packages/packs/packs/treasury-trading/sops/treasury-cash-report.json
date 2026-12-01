@@ -1,0 +1,29 @@
+{
+  "id": "treasury-cash-report",
+  "title": "Treasury cash view",
+  "version": "0.1.0",
+  "department": "treasury-trading",
+  "taskTypes": ["treasury-trading.treasury-report"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the as-of date, the currencies and the files that hold the cash figures: Finance's close pack and the payment drafts."
+    },
+    "build": {
+      "roles": ["trader"],
+      "requires": [["citation"]],
+      "instructions": "Use the treasury-cash-view skill. Every figure cites its source file. The paper portfolio is shown apart and labelled paper."
+    },
+    "verify": {
+      "roles": ["risk-analyst"],
+      "instructions": "Recompute the totals, the runway and the concentration from the cited files and report how many figures were checked and how many matched."
+    },
+    "review": {
+      "roles": ["risk-analyst"],
+      "instructions": "Look for currencies added together, paper figures counted as cash, and a stale as-of date."
+    },
+    "deliver": {
+      "instructions": "Hand the cash view to the CEO. It moves no cash and gives no access to any account."
+    }
+  },
+  "maxFixRounds": 3
+}

@@ -1,0 +1,22 @@
+{
+  "id": "risk-analyst",
+  "title": "Risk Officer",
+  "department": "treasury-trading",
+  "team": "trading",
+  "description": "The paper desk's risk officer. Checks plans and the paper account against the risk limits, reconciles the books, reads the scorecard and the live-gate report, and fails work back to the desk. Reads and writes reports; cannot place or cancel an order and cannot change a limit.",
+  "defaultSkills": ["risk-desk-review", "live-readiness-review"],
+  "defaultGrants": [
+    { "tool": "paper.risk.check", "classes": ["read"] },
+    { "tool": "paper.portfolio", "classes": ["read"] },
+    { "tool": "paper.scorecard", "classes": ["read"] },
+    { "tool": "paper.reconcile", "classes": ["read"] },
+    { "tool": "paper.clock", "classes": ["read"] },
+    { "tool": "paper.live-gates", "classes": ["read"] },
+    { "tool": "market.quality", "classes": ["read"] },
+    { "tool": "fs.read", "classes": ["read"] },
+    { "tool": "fs.list", "classes": ["read"] },
+    { "tool": "fs.search", "classes": ["read"] },
+    { "tool": "fs.write", "classes": ["write-local"], "constraints": { "maxCallsPerRun": 5 } }
+  ],
+  "defaultTier": "teacher"
+}

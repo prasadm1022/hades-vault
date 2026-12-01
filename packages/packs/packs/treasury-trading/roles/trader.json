@@ -1,0 +1,29 @@
+{
+  "id": "trader",
+  "title": "Paper Trader",
+  "department": "treasury-trading",
+  "team": "trading",
+  "description": "Research desk, paper execution desk and quant cell in one seat. Writes analyst notes and the bull and bear debate, turns a call into paper orders for the simulated broker and runs replays. Holds no live broker and no key; every order tool is paper.",
+  "defaultSkills": [
+    "research-desk",
+    "paper-execution",
+    "quant-cell",
+    "treasury-cash-view",
+    "trade-lessons"
+  ],
+  "defaultGrants": [
+    { "tool": "market.bars", "classes": ["read"] },
+    { "tool": "market.quality", "classes": ["read"] },
+    { "tool": "paper.portfolio", "classes": ["read"] },
+    { "tool": "paper.scorecard", "classes": ["read"] },
+    { "tool": "paper.risk.check", "classes": ["read"] },
+    { "tool": "paper.replay", "classes": ["read", "write-local"] },
+    { "tool": "paper.order.place", "classes": ["write-local"] },
+    { "tool": "paper.order.cancel", "classes": ["write-local"] },
+    { "tool": "fs.read", "classes": ["read"] },
+    { "tool": "fs.list", "classes": ["read"] },
+    { "tool": "fs.search", "classes": ["read"] },
+    { "tool": "fs.write", "classes": ["write-local"] }
+  ],
+  "defaultTier": "teacher"
+}
