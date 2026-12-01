@@ -197,6 +197,15 @@ export {
 } from "./tools/git";
 export { GH_ACTIONS, buildGhArgs, createGhTool, type GhToolOptions } from "./tools/gh";
 export { createNetFetchTool } from "./tools/net";
+export {
+  hostsOfCall,
+  isWebTool,
+  runPreflight,
+  type PreflightOutcome,
+  type ScrapePreflight,
+  type ScrapePreflightContext,
+  type ScrapePreflightDecision,
+} from "./tools/preflight";
 export * from "./tools/draft-pr";
 export {
   createMemoryTools,

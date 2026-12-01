@@ -116,6 +116,13 @@ Simulated or not exercised here:
 - **Untrusted by default for anything third-party.** MCP results, `gh`, `net.fetch` and files under
   configured prefixes taint the run and reach the model only inside a nonce-marked envelope; marker
   text inside content is defanged.
+- **A scrape preflight can be injected.** `AgentRunnerOptions.scrapePreflight(host, ctx)` is asked
+  once per host a call is about to touch (any `net.fetch`, browser or crawl tool, and any tool given
+  a named URL argument), before the gateway, so a refused host reaches no vaultd and opens no card.
+  The runtime holds no policy and imports nothing from packs: the CLI wires the site-terms register.
+  Default: none, which allows. A throw or any answer but exactly `{ allow: true }` refuses; hosts are
+  read with the URL parser only (`https://ok.example@other.example/` is `other.example`); a web tool
+  with no readable URL is asked about the empty host. (`src/tools/preflight.ts`, `preflight.test.ts`)
 - **The router is a pure function plus a circuit breaker.** `selectRoutes` returns an ordered list
   and is table-tested. A task type can only raise the tier. Fallback moves toward more capable tiers.
   Only `ProviderError` falls back; any other error is a bug and is not hidden behind another model.
@@ -158,6 +165,8 @@ Simulated or not exercised here:
   vault does not inject these credentials by handle; that needs a vaultd credential helper.
 - `net.fetch` is executed by vaultd's gateway. The runtime only declares the tool; whether every
   fetch really goes through the egress broker is vaultd's to test.
+- The scrape preflight sees the host a call asks for, not where a redirect ends up: `net.fetch` runs
+  in vaultd, whose egress allowlist is the only check on a redirect target.
 - MCP: stdio transport only, tools only. No resources, prompts, sampling or list-changed handling.
 - No automatic provider-side prompt caching control; cache tokens are priced when reported.
 - `search_archive` ranks by keyword overlap, not embeddings.

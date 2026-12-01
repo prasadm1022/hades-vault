@@ -60,6 +60,7 @@ import { FailureGuard, pruneTools, type GuardOptions, type GuardTrip } from "./g
 import { AllRoutesFailedError, NoRouteError, type ModelRouter } from "./router";
 import { composeScrubbers, patternScrubber, type Scrubber } from "./scrub";
 import { createArchiveTool, SEARCH_ARCHIVE } from "./tools/archive";
+import { runPreflight, type ScrapePreflight } from "./tools/preflight";
 import {
   type InternalTool,
   type RegisteredTool,
@@ -114,6 +115,13 @@ export interface AgentRunnerOptions {
   pruning?: { afterTurns: number } | false;
   /** Source of envelope nonces. Must be unpredictable; injectable for tests. */
   nonce?: () => string;
+  /**
+   * Asked, before the gateway, about every host a call to a fetch or browser tool (or any tool
+   * given a URL) is about to touch. A refusal means the call is not made, and it never reaches
+   * vaultd. The policy behind it (the site-terms register) is the caller's; the runtime imports
+   * none. Default: none, which allows. Fail closed: a throw or a malformed answer refuses.
+   */
+  scrapePreflight?: ScrapePreflight;
 }
 
 /** Run-level extras a caller may pass beside the port's `RunInput`. */
@@ -730,6 +738,9 @@ class RunSession {
   ): Promise<End> {
     if (tool.executor === "internal") return this.runInternal(use, tool);
 
+    const refused = await this.preflightRefusal(use);
+    if (refused) return refused;
+
     const gname =
       tool.executor === "local" && tool.gatewayName ? await tool.gatewayName(use.input) : use.name;
     const gate = (cardId?: string): Promise<Gate> => this.gate(use, tool, gname, cardId);
@@ -815,6 +826,31 @@ class RunSession {
       fromTool: true,
       content: exec.content,
       ...(taint ? { taint } : {}),
+    };
+  }
+
+  /** The site check, before any gateway round trip: a refused host opens no card either. */
+  private async preflightRefusal(use: {
+    name: string;
+    input: Record<string, unknown>;
+  }): Promise<End | undefined> {
+    const preflight = this.o.scrapePreflight;
+    if (!preflight) return undefined;
+    const r = await raceAbort(
+      runPreflight(preflight, use.input, {
+        runId: this.input.runId,
+        employeeId: this.input.employeeId,
+        ...(this.input.ticketId ? { ticketId: this.input.ticketId } : {}),
+        taskType: this.input.taskType,
+        tool: use.name,
+      }),
+      this.signal,
+    );
+    if (r.ok) return undefined;
+    return {
+      status: "denied",
+      fromTool: false,
+      content: `denied: ${clip(this.scrub(r.reason), 200)}`,
     };
   }
 
