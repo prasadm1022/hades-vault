@@ -1,0 +1,10 @@
+{
+  "id": "legal-compliance",
+  "department": "legal-compliance",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Compliance reviewer and policy analyst: cited compliance memos, contract issue lists, policy gap registers, and the Legal approval record that a marketing send or a live trade needs first. Not counsel; external counsel is an assumption.",
+  "roles": ["counsel-assistant"],
+  "sops": ["compliance-review", "contract-review", "legal-approval-review", "policy-analysis"],
+  "skills": ["compliance-review", "contract-review", "legal-approval-record", "policy-analysis"]
+}

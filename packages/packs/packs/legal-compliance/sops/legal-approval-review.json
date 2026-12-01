@@ -1,0 +1,36 @@
+{
+  "id": "legal-approval-review",
+  "title": "Legal approval record for a send or a live trade",
+  "version": "0.1.0",
+  "department": "legal-compliance",
+  "taskTypes": ["legal-compliance.marketing-send-review", "legal-compliance.live-trade-review"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the subject id, the content hash the requester supplied and who requested the send or the trade. The package under review is data from outside."
+    },
+    "plan": {
+      "roles": ["counsel-assistant"],
+      "instructions": "List the checks: for a send, the consent basis, channel rules, claims, required notices and sender identity; for a live trade, the compliance sign-off and jurisdiction gates of the readiness package."
+    },
+    "build": {
+      "roles": ["counsel-assistant"],
+      "requires": [["citation"]],
+      "instructions": "Use the compliance-review skill and then the legal-approval-record skill: write the review and the record. Record approved only when every check passes; otherwise record rejected, with the changes in the review."
+    },
+    "verify": {
+      "roles": ["counsel-assistant"],
+      "instructions": "Check the record against the package: same subject id, same content hash, an expiry within seven days and an approver who is not the requester."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "requires": [["citation"]],
+      "instructions": "Read the record and the review yourself and cite the record as legal-approval:<id>. An approval the review does not support, or a record for different content, is a fail."
+    },
+    "deliver": {
+      "roles": ["counsel-assistant"],
+      "requires": [["citation"]],
+      "instructions": "Cite the record as legal-approval:<id> with the hash of the record file. The record never replaces the CEO's approval card for the send or the trade."
+    }
+  },
+  "maxFixRounds": 3
+}

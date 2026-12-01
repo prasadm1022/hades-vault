@@ -1,0 +1,20 @@
+{
+  "id": "counsel-assistant",
+  "title": "Counsel Assistant",
+  "department": "legal-compliance",
+  "team": "legal",
+  "description": "Compliance reviewer and policy analyst. Reviews against written rules, writes cited memos and Legal approval records, and drafts documents. Never signs, accepts or sends anything. Not counsel and not legal advice.",
+  "defaultSkills": [
+    "compliance-review",
+    "policy-analysis",
+    "contract-review",
+    "legal-approval-record"
+  ],
+  "defaultGrants": [
+    { "tool": "docs.read", "classes": ["read"] },
+    { "tool": "docs.search", "classes": ["read"] },
+    { "tool": "docs.write", "classes": ["write-local"] },
+    { "tool": "fs.read", "classes": ["read"] }
+  ],
+  "defaultTier": "teacher"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "policy-analysis",
+  "title": "Policy analysis and gap register",
+  "version": "0.1.0",
+  "department": "legal-compliance",
+  "taskTypes": ["legal-compliance.policy-analysis"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the policies in scope and the question: what a policy requires, whether two conflict, or what changed between versions."
+    },
+    "build": {
+      "roles": ["counsel-assistant"],
+      "requires": [["citation"]],
+      "instructions": "Use the policy-analysis skill. Cite the document and clause for every statement. Write proposals as drafts; never edit a policy."
+    },
+    "verify": {
+      "roles": ["counsel-assistant"],
+      "instructions": "Check every quoted clause against its document and report how many quotes were checked and how many matched exactly."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Look for conflicts the register missed, paraphrase where the exact words matter, and statements about a law that belong on the external-counsel list."
+    },
+    "deliver": {
+      "roles": ["counsel-assistant"],
+      "instructions": "Deliver the register and the proposals to the CEO. The policy library is not changed by this SOP."
+    }
+  },
+  "maxFixRounds": 3
+}
