@@ -6,10 +6,8 @@ The trust kernel is layer L0 of the [architecture](overview.md): `@hades/vault` 
 
 ## Two processes
 
-| Process  | Holds                                                                                          | Never holds                                                    |
-| -------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `vaultd` | Every key and secret, the audit log, approval state, the token signing key, the receipt key    | Model output as instructions: it treats the runtime as a client |
-| `hades`  | Handles (`hv-secret://...`) and expiring capability tokens                                     | A secret value, a signing key or a receipt                     |
+- **`vaultd`** holds every key and secret, the audit log, approval state, the token signing key and the receipt key.
+- **`hades`** holds handles (`hv-secret://...`) and expiring capability tokens. It never holds a secret value, a signing key or a receipt.
 
 They talk by HTTP with JSON bodies over a Unix socket (mode 0600, in a 0700 directory that vaultd checks), or over loopback TCP with a fresh 256-bit bearer secret per listener where sockets are not available ([ADR 0002](../adr/0002-two-processes.md)). In the CLI, `vaultd` is the same bundled file started as `hades vault serve`; the passphrase reaches it on stdin and nowhere else. Tests can run vaultd in process, which gives no isolation.
 
@@ -57,45 +55,45 @@ flowchart LR
 
 Status uses the [overview's](overview.md) labels, from ticket statuses: **implemented** means every ticket is `done`. Package READMEs list each component's gaps.
 
-| Component                | What it does                                                                                                                                                                  | Tickets                                   | Status          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------- |
-| Crypto and keystore      | AES-256-GCM, HKDF, Argon2id. A master key wrapped separately by the passphrase and by a printed recovery key; one independent key per domain (secrets, memory, knowledge, business, artifacts, audit) | HV-011, HV-012                            | **implemented** |
-| Storage                  | One folder per vault: SQLite through `node:sqlite` (WAL), secrets and business data field-encrypted, an encrypted blob store named by a keyed hash of the content, atomic writes | HV-013, HV-014, HV-018                    | **implemented** |
-| Secret store and handles | Store, rotate and delete secrets. No list or read API returns a value. A secret is bound to the hosts it may be sent to                                                        | HV-015                                    | **implemented** |
-| Scrubber                 | Detection rules plus exact-match redaction of every value the vault holds, in plain, base64, URL-encoded and whitespace-split forms. Applied to traces, logs and tool output  | HV-016                                    | **implemented** |
-| Audit chain              | Append-only, hash-chained over canonical JSON, encrypted with the audit key; `verifyChain`, anchors, JSON-lines export                                                         | HV-017                                    | **implemented** |
-| Capability tokens        | ed25519-signed, short-lived, bound to a run and an employee, revocable by id. Claims carry the grants, call and cost caps and the taint of the run                             | HV-019                                    | **implemented** |
-| Grant narrowing          | The effective grant is the intersection of every layer; a ceiling configured in vaultd is intersected into every request                                                       | HV-019                                    | **implemented** |
-| Tool catalog             | vaultd's own table of what each tool does to the world. Unknown tools are `irreversible`                                                                                       | HV-024                                    | **implemented** |
-| Approvals and receipts   | Cards that expire to deny; single-use receipts bound to `hashArgs(tool, args)`; second approver where configured                                                               | HV-020                                    | **implemented** |
-| Step-up presence check   | Passphrase or RFC 6238 TOTP, rate limited, with lockout; counters persisted so a crash does not reset them                                                                      | HV-021                                    | **implemented** |
-| Kill switch              | `killAll` revokes every token and refuses new ones. Reset needs a presence proof                                                                                               | HV-022                                    | **implemented** |
-| Egress broker            | All outbound HTTP: allowlist re-checked on every redirect, SSRF classification, one DNS resolution per hop, size and time limits, credentials injected by handle at the last hop | HV-023                                    | **implemented** |
-| Gateway                  | The policy decision point for every tool call (below)                                                                                                                          | HV-024                                    | **implemented** |
-| Taint and reader         | Per-run taint; a tool-less quarantined reader that turns hostile content into a schema-checked, length-limited summary                                                         | HV-025                                    | **implemented** |
-| Server and clients       | The two listeners, strict request validation, `VaultClient` and `ConsoleClient`, and the daemon entry point                                                                    | HV-026                                    | **implemented** |
+| Component                | What it does                                                                                                                                                                                          | Tickets                | Status          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | --------------- |
+| Crypto and keystore      | AES-256-GCM, HKDF, Argon2id. A master key wrapped separately by the passphrase and by a printed recovery key; one independent key per domain (secrets, memory, knowledge, business, artifacts, audit) | HV-011, HV-012         | **implemented** |
+| Storage                  | One folder per vault: SQLite through `node:sqlite` (WAL), secrets and business data field-encrypted, an encrypted blob store named by a keyed hash of the content, atomic writes                      | HV-013, HV-014, HV-018 | **implemented** |
+| Secret store and handles | Store, rotate and delete secrets. No list or read API returns a value. A secret is bound to the hosts it may be sent to                                                                               | HV-015                 | **implemented** |
+| Scrubber                 | Detection rules plus exact-match redaction of every value the vault holds, in plain, base64, URL-encoded and whitespace-split forms. Applied to traces, logs and tool output                          | HV-016                 | **implemented** |
+| Audit chain              | Append-only, hash-chained over canonical JSON, encrypted with the audit key; `verifyChain`, anchors, JSON-lines export                                                                                | HV-017                 | **implemented** |
+| Capability tokens        | ed25519-signed, short-lived, bound to a run and an employee, revocable by id. Claims carry the grants, call and cost caps and the taint of the run                                                    | HV-019                 | **implemented** |
+| Grant narrowing          | The effective grant is the intersection of every layer; a ceiling configured in vaultd is intersected into every request                                                                              | HV-019                 | **implemented** |
+| Tool catalog             | vaultd's own table of what each tool does to the world. Unknown tools are `irreversible`                                                                                                              | HV-024                 | **implemented** |
+| Approvals and receipts   | Cards that expire to deny; single-use receipts bound to `hashArgs(tool, args)`; second approver where configured                                                                                      | HV-020                 | **implemented** |
+| Step-up presence check   | Passphrase or RFC 6238 TOTP, rate limited, with lockout; counters persisted so a crash does not reset them                                                                                            | HV-021                 | **implemented** |
+| Kill switch              | `killAll` revokes every token and refuses new ones. Reset needs a presence proof                                                                                                                      | HV-022                 | **implemented** |
+| Egress broker            | All outbound HTTP: allowlist re-checked on every redirect, SSRF classification, one DNS resolution per hop, size and time limits, credentials injected by handle at the last hop                      | HV-023                 | **implemented** |
+| Gateway                  | The policy decision point for every tool call (below)                                                                                                                                                 | HV-024                 | **implemented** |
+| Taint and reader         | Per-run taint; a tool-less quarantined reader that turns hostile content into a schema-checked, length-limited summary                                                                                | HV-025                 | **implemented** |
+| Server and clients       | The two listeners, strict request validation, `VaultClient` and `ConsoleClient`, and the daemon entry point                                                                                           | HV-026                 | **implemented** |
 
 ## The gateway pipeline
 
 Every tool call passes one pipeline. Each step fails closed and every outcome, allow or deny, is audited with its reason. The order is the one in `packages/vaultd/src/gateway.ts`:
 
-1. **Token.** Verify the signature, expiry, revocation and the kill switch.
-2. **Shape and mode.** The call is well formed, and the tool runs where it claims to.
+1. **Token.** Verify the signature, expiry and revocation. The kill switch revokes every token, so after it every call fails here.
+2. **Shape and mode.** The call is well formed. A vault-side tool must be invoked and a runtime-side tool authorised; mixing them is refused.
 3. **Arguments.** Validate them with the tool's schema before any policy step can spend a receipt.
 4. **Class.** vaultd's catalog decides what the call is (`read`, `write-local`, `write-external`, `money`, `trading`, `credential`, `cloud-resource`, `publish` or `irreversible`). The runtime's own label is ignored.
 5. **Grant.** The token must grant this tool for this class.
 6. **Taint.** A tainted run cannot use a reserved class.
-7. **Call caps.** A per-run limit on calls, checked before the action and committed after.
+7. **Call caps.** A per-run limit on calls, checked before the receipt step so a refused call spends nothing, and committed after it. A run may also hold only a few pending cards (10 by default).
 8. **Receipt.**
    - For the six **reserved classes** (money, trading, credential, cloud-resource, publish, irreversible) an approved card bound to the exact arguments must exist. The gateway redeems it into a receipt and consumes it.
-   - For **`write-external`** (for example a draft pull request) vaultd mints and consumes a policy receipt itself, with no human card, because the action is reversible and inside the grant.
+   - For **`write-external`** (`git push`, `gh`, an HTTP POST, PUT, PATCH or DELETE, the draft pull request tool) vaultd mints and consumes a policy receipt itself. The receipt is bound to the exact arguments and lets `receiptCoverage` check that every external write in the audit log has exactly one consumed receipt, but it is not a human approval. This class stays open to a tainted run inside its grant, which is why prompt injection can still steer in-grant writes (threats T01 and T02).
 9. **Audit** the allow, then **execute** (for tools vaultd runs itself). Locally executed tools are authorised first, then the runtime reports how they went, which feeds audit and taint.
 
 Decisions are serialised, so racing calls cannot spend one card or receipt twice. If a call needs approval, the gateway returns `needs-approval` with a card id, and the runtime waits on it ([data flow](data-flow.md)).
 
 ## Approvals and receipts
 
-- **Two kinds of card.** A *tool card* is created only by `requestForCall`, which restates the call from the catalog and the exact structured arguments, so an agent cannot dress up a bad call in its own words. The port the runtime holds refuses to create one. A *decision card* (charter, sign-off, budget, veto override and the like) comes through the port and may carry a binding for its creator to re-check, but no decision card can ever become a receipt.
+- **Two kinds of card.** A _tool card_ is created only by `requestForCall`, which restates the call from the catalog and the exact structured arguments, so an agent cannot dress up a bad call in its own words. The port the runtime holds refuses to create one. A _decision card_ (charter, sign-off, budget, veto override and the like) comes through the port and may carry a binding for its creator to re-check, but no decision card can ever become a receipt.
 - **Receipts never leave the gateway** ([ADR 0005](../adr/0005-receipts-inside-the-gateway.md)). The runtime names an approved card and nothing more; its `redeem` always refuses.
 - **A human decides.** Only the console listener can approve. Every approval needs a fresh presence proof, whatever the card asks for. A denial needs none. The requester can never decide its own card, and a card that needs a second approver needs two distinct people. The second approver is whoever the console says it is: there is no user directory.
 - **Cards expire to deny** after 24 hours by default, applied on every read and by a sweep.
