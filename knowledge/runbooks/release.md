@@ -36,7 +36,7 @@ It is not published to npm: the root `package.json` is `private`, and the instal
    git grep -n -I -E "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}" -- . ':!node_modules' ':!package-lock.json'
    ```
 
-   Read each hit. Some are fine (the `noreply` trailer, the MIT copyright line). Do not rewrite pushed history; if something real is in history, fix forward and rotate it.
+   Read each hit. Some are fine: the `noreply` trailer, the MIT copyright line, and the addresses that third-party authors put in their own license texts, which `THIRD_PARTY_NOTICES.md` reproduces because those licenses require their notices to travel. This page contains the search patterns, so it matches itself. Do not rewrite pushed history; if something real is in history, fix forward and rotate it.
 
 5. **Build and try the bundle from an empty directory:**
 
