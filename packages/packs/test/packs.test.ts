@@ -30,6 +30,8 @@ import {
  */
 const RESERVED_ALLOWED: Record<string, readonly string[]> = {
   ops: ["infra.apply", "infra.deploy"],
+  // Marketing's only reserved class is `publish`: each call still stops for a card (marketing-pack.test.ts).
+  marketing: ["publish.social.post", "publish.blog.post", "publish.email.send"],
 };
 
 let packs: LoadedPack[];

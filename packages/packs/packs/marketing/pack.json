@@ -1,0 +1,10 @@
+{
+  "id": "marketing",
+  "department": "marketing",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Content, social listening and email campaigns. Drafts and requests only: every publish or send needs legal sign-off and a CEO card, contacts must have opted in, and nothing scrapes a site whose terms forbid it.",
+  "roles": ["marketer"],
+  "sops": ["content-publish", "email-campaign", "social-listening-digest"],
+  "skills": ["content-writing", "social-listening", "publish-request", "email-campaign"]
+}

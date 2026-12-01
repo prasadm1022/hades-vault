@@ -1,0 +1,23 @@
+{
+  "id": "marketer",
+  "title": "Marketer",
+  "department": "marketing",
+  "team": "growth",
+  "description": "Writes content, listens to public mentions and prepares email campaigns. Drafts and requests: every publish or send is a request that needs legal sign-off and the CEO's approval card. Opt-in contacts only, no scraping.",
+  "defaultSkills": ["content-writing", "social-listening", "publish-request", "email-campaign"],
+  "defaultGrants": [
+    { "tool": "fs.read", "classes": ["read"] },
+    { "tool": "fs.list", "classes": ["read"] },
+    { "tool": "fs.search", "classes": ["read"] },
+    { "tool": "fs.write", "classes": ["write-local"] },
+    { "tool": "docs.read", "classes": ["read"] },
+    { "tool": "docs.write", "classes": ["write-local"] },
+    { "tool": "email.draft", "classes": ["read", "write-local"] },
+    { "tool": "publish.social.search", "classes": ["read"] },
+    { "tool": "publish.email.stats", "classes": ["read"] },
+    { "tool": "publish.social.post", "classes": ["publish"] },
+    { "tool": "publish.blog.post", "classes": ["publish"] },
+    { "tool": "publish.email.send", "classes": ["publish"] }
+  ],
+  "defaultTier": "teacher"
+}

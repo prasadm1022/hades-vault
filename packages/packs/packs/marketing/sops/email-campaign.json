@@ -1,0 +1,39 @@
+{
+  "id": "email-campaign",
+  "title": "Email campaign with an A/B test, opt-in list only",
+  "version": "0.1.0",
+  "department": "marketing",
+  "taskTypes": ["marketing.campaign"],
+  "stages": {
+    "brief": {
+      "instructions": "State the goal, the consent purpose the send relies on, the opt-in list by name, the one metric that decides the A/B test and the date. The list is the consent registry's: never a purchased, scraped or imported list. Say that the send needs legal sign-off covering both variants, and a CEO approval card."
+    },
+    "plan": {
+      "instructions": "Design the A/B test before any copy: one variable, the hypothesis, the primary metric, how recipients are split (a stable hash of the address, never a hand-picked group), the smallest group per variant that can show a difference, the analysis window and what a tie means. Fix the decision rule now; it is not changed after the results.",
+      "roles": ["marketer"]
+    },
+    "build": {
+      "instructions": "Use the email-campaign skill. Write both variants as drafts with the draft tool: the same sender identity and postal address, a working one-click unsubscribe in each, and no claim without a cited source. Nothing is sent.",
+      "roles": ["marketer"],
+      "requires": [["citation"]]
+    },
+    "verify": {
+      "instructions": "Run the recipient list through the send gate as a dry run and report the counts: allowed, and refused by reason (no consent, suppressed, consent expired, duplicate, invalid). No addresses in the report. Check the links, the unsubscribe path and the split. An unconsented or suppressed address in the allowed count fails the stage.",
+      "roles": ["marketer"]
+    },
+    "review": {
+      "instructions": "Someone other than the writer reads both variants and the dry-run counts. Then cite the Legal and Compliance approval record whose content hash covers both variants and their subject lines, as a citation whose ref is legal-approval:<record id>. Editing a variant after approval voids the record and sends the work back to build.",
+      "roles": ["reviewer"],
+      "requires": [["citation"]]
+    },
+    "deliver": {
+      "instructions": "Use the email-campaign skill to submit the send request. The send tool runs every recipient through the send gate again at the moment of sending, and the request stops for a CEO approval card showing both variants, the counts and the legal approval record. Cite that record as a citation and report the counts per variant. Nothing is sent before the card is approved, and a denied card ends the campaign for this ticket.",
+      "roles": ["marketer"],
+      "requires": [["citation"]]
+    },
+    "retro": {
+      "instructions": "Read out the A/B test with the rule fixed in the plan: the result, the size of the difference and whether the sample was large enough to trust. Report unsubscribes, bounces and complaints and confirm each is on the suppression list. Record the lesson for the next campaign."
+    }
+  },
+  "maxFixRounds": 3
+}
