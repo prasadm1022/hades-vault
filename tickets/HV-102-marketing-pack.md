@@ -4,7 +4,7 @@ title: Marketing pack
 phase: P5
 epic: packs
 area: packages/packs
-status: todo
+status: in-progress
 priority: p1
 depends_on:
   - HV-101
@@ -24,3 +24,7 @@ Content, social listening and campaigns; opt-in lists only; posts approved until
 - [ ] Every publish is class `publish` and needs a card
 - [ ] Social listening digest runs every 6 hours on a schedule
 - [ ] No scraping where site terms forbid it
+
+## Progress
+
+- 2026-12-01 in-progress

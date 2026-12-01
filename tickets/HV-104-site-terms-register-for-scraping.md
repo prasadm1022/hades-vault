@@ -4,7 +4,7 @@ title: Site-terms register for scraping
 phase: P5
 epic: marketing
 area: packages/packs
-status: todo
+status: in-progress
 priority: p1
 depends_on:
   - HV-102
@@ -19,3 +19,7 @@ No scraping without a recorded review of the site's terms.
 
 - [ ] The fetch and browser tools refuse a host with no register entry when the skill declares scraping
 - [ ] Entries record reviewer, date and verdict
+
+## Progress
+
+- 2026-12-01 in-progress

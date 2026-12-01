@@ -33,8 +33,17 @@ export function producibleKinds(grants: readonly Grant[]): Set<EvidenceKind> {
   if (hasTool(grants, "fs", "write-local") || hasTool(grants, "git", "write-local")) {
     kinds.add("diff");
   }
-  // A test run is any deterministic check: a test command, a data check or an audit check.
-  if (hasTool(grants, "exec") || hasTool(grants, "data") || hasTool(grants, "audit")) {
+  // A test run is any deterministic check: a test command, a data check or an audit check. The
+  // ledger's close checks and the paper engine's replay, risk-gate and reconciliation checks are
+  // the same kind of thing. Without them Finance and Treasury (whose built-in verify gate is a
+  // test run and whose hands have no exec, data or audit tool) could not load a single SOP.
+  if (
+    hasTool(grants, "exec") ||
+    hasTool(grants, "data") ||
+    hasTool(grants, "audit") ||
+    hasTool(grants, "ledger") ||
+    hasTool(grants, "paper")
+  ) {
     kinds.add("test-run");
   }
   if (hasTool(grants, "scan")) kinds.add("scan");

@@ -88,6 +88,13 @@ export interface ApprovalServiceOptions {
   requireStepUpForAll?: boolean;
   /** Schedules the expiry check for `wait`; injectable for tests. */
   schedule?: (fn: () => void, ms: number) => { cancel(): void };
+  /**
+   * The vault's scrubber. Card text is shown to a human and stored in plaintext, so a value the
+   * vault holds must never reach it, whoever wrote the text (a caller's own wording, or an
+   * argument of the call). Applied before text is clipped, so a value cannot straddle the cut and
+   * leave a piece the scrubber no longer recognises. If it throws, the text is withheld.
+   */
+  redact?: (s: string) => string;
 }
 
 const PortCardInput = NewApprovalCard.extend({
@@ -153,12 +160,12 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     const reserved = c.actionClass !== undefined && isReserved(c.actionClass);
     return this.create({
       ...c,
-      title: renderFact(c.title).slice(0, MAX_TITLE),
-      summary: renderFact(c.summary).slice(0, MAX_SUMMARY),
+      title: renderFact(this.clean(c.title)).slice(0, MAX_TITLE),
+      summary: renderFact(this.clean(c.summary)).slice(0, MAX_SUMMARY),
       facts: Object.fromEntries(
         Object.entries(c.facts)
           .slice(0, 32)
-          .map(([k, v]) => [renderFact(k).slice(0, 64), renderFact(v)]),
+          .map(([k, v]) => [renderFact(this.clean(k)).slice(0, 64), renderFact(this.clean(v))]),
       ),
       requires: {
         // Requirements can only be strengthened here, never weakened.
@@ -175,14 +182,22 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     call: Pick<ToolCall, "tool" | "args">,
     claims: CapabilityClaims,
   ): Promise<ApprovalCard> {
-    const d = this.opts.catalog.describe(call);
+    // The class and the hash come from the real call. Only the words shown to the human are
+    // made from redacted arguments (redacted before the catalog clips them).
+    const cls = this.opts.catalog.classify(call);
+    const d = this.opts.catalog.describe({
+      tool: call.tool,
+      args: this.cleanDeep(call.args) as Record<string, unknown>,
+    });
+    const facts: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.facts)) facts[this.clean(k)] = this.clean(v);
     return this.create({
       kind: "reserved-action",
-      actionClass: d.actionClass,
-      title: d.title.slice(0, MAX_TITLE),
-      summary: d.summary.slice(0, MAX_SUMMARY),
+      actionClass: cls,
+      title: this.clean(d.title).slice(0, MAX_TITLE),
+      summary: this.clean(d.summary).slice(0, MAX_SUMMARY),
       facts: {
-        ...d.facts,
+        ...facts,
         run: claims.sub,
         employee: claims.employeeId,
         ...(claims.ticketId ? { ticket: claims.ticketId } : {}),
@@ -191,8 +206,29 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       argsHash: hashArgs(call.tool, call.args),
       requestedBy: claims.sub,
       ...(claims.ticketId !== undefined ? { ticketId: claims.ticketId } : {}),
-      requires: { stepUp: true, secondApprover: this.needsSecond(d.actionClass) },
+      requires: { stepUp: true, secondApprover: this.needsSecond(cls) },
     });
+  }
+
+  /** Run the vault scrubber over text meant for a human. Fails closed. */
+  private clean(s: string): string {
+    const r = this.opts.redact;
+    if (!r) return s;
+    try {
+      return r(s);
+    } catch {
+      return "[REDACTED:unscrubbable]";
+    }
+  }
+
+  private cleanDeep(v: unknown, depth = 0): unknown {
+    if (typeof v === "string") return this.clean(v);
+    if (v === null || typeof v !== "object") return v;
+    if (depth >= 8) return "[REDACTED:too-deep]";
+    if (Array.isArray(v)) return v.map((x) => this.cleanDeep(x, depth + 1));
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [this.clean(k), this.cleanDeep(x, depth + 1)]),
+    );
   }
 
   private needsSecond(cls: ActionClass): boolean {

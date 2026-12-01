@@ -4,7 +4,7 @@ title: Consent and send gate
 phase: P5
 epic: marketing
 area: packages/packs
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-102
@@ -20,3 +20,7 @@ Consent records, unsubscribe and suppression handling and a gate that refuses se
 - [ ] 0 consent violations in the test campaign
 - [ ] Suppression list always wins
 - [ ] Every send is audited with the consent record id
+
+## Progress
+
+- 2026-12-01 in-progress

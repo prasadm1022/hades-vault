@@ -84,6 +84,7 @@ export function createVaultdCore(o: VaultdCoreOptions) {
     receipts,
     presence,
     taint,
+    ...(o.redact ? { redact: o.redact } : {}),
     ...(o.approvals ?? {}),
   });
   const counters = new RunCounters(o.store);

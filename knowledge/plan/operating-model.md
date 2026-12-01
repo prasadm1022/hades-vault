@@ -51,7 +51,7 @@ Each department has a monthly envelope. Spend is checked before a run starts, an
 
 ## Your approval load
 
-The plan's target is about 25 cards a week with a daily digest, and cards that expire to deny so that inaction is never consent. The console API has a digest route. Nothing enforces the weekly target, and nothing technical stops a tired person approving a bad card (threat T10 in the [threat model](../security/threat-model.md)). Money is never auto-approved. The survey also proposed tracking rejection rates; no code does that yet.
+The plan's target is about 25 cards a week with a daily digest, and cards that expire to deny so that inaction is never consent. Cards live 24 hours by default. vaultd's digest lists what is pending and expiring and reports the week's card count against the target of 25, flagging when it is over. It measures; it does not cap, and nothing technical stops a tired person approving a bad card (threat T10 in the [threat model](../security/threat-model.md)). Money is never auto-approved. The survey also proposed tracking rejection rates; no code does that yet.
 
 ## The kill switch
 
