@@ -48,28 +48,40 @@ Read more: [architecture overview](knowledge/architecture/overview.md), [trust k
 
 ## What works today
 
-Status is as of 2026-11-30 and is computed from the ticket files. **partial** means code exists and is being built, and may have only just started; the ticket and the package README list the gaps.
+Status is as of 2026-12-01 (commit `2326e1f` and later) and is computed from the ticket files: **implemented** means every ticket behind it is `done`, each with tests or a document; **partial** means some are, and the ticket and the package README list the gaps; **planned** means nothing is built or the work is blocked on something outside the repository. **Implemented does not mean verified.** Nothing has run against a real model, and nothing has had an external security review.
 
-| Area                    | Status                                                                                         |
-| ----------------------- | ---------------------------------------------------------------------------------------------- |
-| Monorepo and tooling    | **implemented** (HV-001, HV-008)                                                               |
-| Schemas and ports       | **implemented** (HV-003)                                                                       |
-| Vault: crypto, storage  | **partial** (HV-011, HV-012, HV-013, HV-014, HV-015, HV-016, HV-017, HV-018)                   |
-| Trust kernel (`vaultd`) | **partial** (HV-019, HV-020, HV-021, HV-022, HV-023, HV-024, HV-025, HV-026)                   |
-| Agent runtime           | **partial** (HV-027, HV-028, HV-029, HV-030, HV-031, HV-036, HV-039)                           |
-| Skills                  | **partial** (HV-040, HV-041, HV-042, HV-043, HV-044, HV-045)                                   |
-| Company (`org`)         | **partial** (HV-047, HV-048, HV-049, HV-050, HV-051, HV-052, HV-053, HV-056, HV-058)           |
-| Learning and memory     | **planned** (HV-070, HV-071, HV-072, HV-075, HV-076, HV-078)                                   |
-| Department packs        | **planned** (HV-064, HV-065, HV-066, HV-082, HV-083, HV-087, HV-088, HV-095)                   |
-| Finance and trading     | **planned** (HV-085, HV-091)                                                                   |
-| CLI and console         | **planned** (HV-061, HV-062, HV-063)                                                           |
-| Gate suites and demo    | **planned** (HV-046, HV-068, HV-081, HV-100, HV-107, HV-120)                                   |
+| Area                              | Status                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Monorepo, tooling, license checks | **implemented** (HV-001, HV-002, HV-008)                                                                      |
+| CI workflows                      | **partial** (HV-010): written, never run on hosted runners; macOS and Windows unverified (HV-069)             |
+| Schemas and ports                 | **implemented** (HV-003)                                                                                      |
+| Vault: crypto, storage            | **implemented** (HV-011 to HV-018)                                                                            |
+| Trust kernel (`vaultd`)           | **implemented** (HV-019 to HV-026)                                                                            |
+| Agent runtime                     | **partial** (HV-027 to HV-039, HV-067): every ticket is done except HV-027                                    |
+| Skills                            | **implemented** (HV-040 to HV-045)                                                                            |
+| Company (`org`)                   | **implemented** (HV-047 to HV-058)                                                                            |
+| Learning and memory               | **implemented** (HV-005, HV-070 to HV-080), as library code; not yet wired into the `hades` command           |
+| Finance and trading engines       | **implemented** (HV-085, HV-086, HV-091, HV-092, HV-093, HV-105): a ledger and a paper engine, no live orders |
+| Department packs                  | **partial** (HV-064 to HV-066, HV-082 to HV-084, HV-087 to HV-090, HV-095, HV-101 to HV-104)                  |
+| Connectors                        | **partial** (HV-096, HV-097): an SDK and mock-backed mail and calendar; real services are blocked (HV-098)    |
+| Coding-agent adapters             | **implemented** (HV-059, HV-060): teacher process management and the goal-intake MCP server                   |
+| CLI and console                   | **partial** (HV-061, HV-062, HV-063): the `hades` command and a server-rendered approval console              |
+| Gate suites and demo              | **partial** (HV-046 started; HV-068, HV-081, HV-100, HV-107, HV-120 not started)                              |
 
-What is simulated in v0.1: model calls in tests and gates are scripted or replayed, teacher agents are fake CLI fixtures, email and calendar connectors are mock-backed, market data is replayed from files and trading is paper only. What needs the outside world and is therefore not done: counsel's review of provider terms (HV-006), an external security review (HV-108), real accounting, bank, CRM, ads and broker connectors (HV-098), OS keychain backends (HV-113) and cross-OS CI verification (HV-069).
+What is simulated in v0.1: model calls in tests, gates and the demo are scripted or replayed, teacher agents are fake CLI fixtures, email and calendar connectors are mock-backed, market data is replayed from files and trading is paper only. What needs the outside world and is therefore not done: counsel's review of provider terms (HV-006), an external security review (HV-108), real accounting, bank, CRM, ads and broker connectors (HV-098), OS keychain backends (HV-113) and cross-OS CI verification (HV-069). Nothing is released yet (HV-122).
 
 ## Quick start
 
-Available once the CLI lands (HV-061, HV-063). Until then there is no command to run the product. This section will cover installing the single-file bundle, creating a vault, saving the printed recovery key and running the offline demo.
+There is no release to download yet. From a checkout, with Node 22:
+
+```
+npm ci
+npm run build                 # writes dist/hades.mjs
+node dist/hades.mjs --help
+node dist/hades.mjs demo      # a scripted company, end to end, offline, in a throwaway vault
+```
+
+The demo needs no key and no network, uses a scripted model and a fast, test-strength key derivation with a public passphrase, and deletes its vault when it ends. It shows the machinery, not model quality. `hades init` creates a real vault and prints a **recovery key once**: read the [recovery key runbook](knowledge/runbooks/recovery-key.md) first. A real model has never been called, so `hades run` is not yet usable against one. The [dev setup runbook](knowledge/runbooks/dev-setup.md) has the details.
 
 ## Development
 
@@ -77,7 +89,7 @@ Node 22 and npm are required.
 
 ```
 npm ci
-npm run check                       # format, lint, typecheck, test, license, tickets
+npm run check                       # format, lint, typecheck, test, license, secrets, tickets
 npm run typecheck -- vault          # one package
 npx vitest run packages/vault       # one package's tests
 npm run tickets -- next             # unblocked tickets, p0 first
@@ -87,13 +99,13 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [dev setup runbook](knowle
 
 ## Where things are
 
-| Path          | What                                                                                   |
-| ------------- | -------------------------------------------------------------------------------------- |
-| `packages/`   | The code: schemas, vault, vaultd, runtime, skills, org, learning, packs, cli and others |
-| `knowledge/`  | Survey, plan, architecture, decisions, policies, threat model, glossary, runbooks      |
-| `tickets/`    | The build plan as tickets; [`INDEX.md`](tickets/INDEX.md) is generated                  |
-| `.claude/`    | Skills, a reviewer agent and a command for working on this repository with Claude Code |
-| `scripts/`    | Ticket tooling, license check, notices generator, build                                |
+| Path         | What                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `packages/`  | The code: schemas, vault, vaultd, runtime, skills, org, learning, packs, cli and others |
+| `knowledge/` | Survey, plan, architecture, decisions, policies, threat model, glossary, runbooks       |
+| `tickets/`   | The build plan as tickets; [`INDEX.md`](tickets/INDEX.md) is generated                  |
+| `.claude/`   | Skills, a reviewer agent and a command for working on this repository with Claude Code  |
+| `scripts/`   | Ticket tooling, license check, notices generator, build                                 |
 
 Start reading at [`knowledge/README.md`](knowledge/README.md).
 

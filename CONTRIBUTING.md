@@ -21,7 +21,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs formatting, lint, typecheck, tests, the license check and the ticket check. A pull request needs it green.
+`npm run check` runs formatting, lint, typecheck, tests, the license check, the secret-literal check and the ticket check. A pull request needs it green.
 
 ## Work from tickets
 
@@ -72,7 +72,7 @@ Changes to `vaultd`, the gateway, egress, tokens, receipts, approvals, taint, sk
 
 ## Documentation
 
-Docs under `knowledge/` describe the design and mark what is implemented, partial or planned. Do not write a claim that the code does not back. When a ticket finishes, refresh the status labels it affects.
+Docs under `knowledge/` describe the design and mark what is implemented, partial or planned; [`knowledge/README.md`](knowledge/README.md) is the index and says how to edit them. Do not write a claim that the code does not back. When a ticket finishes, refresh the status labels it affects.
 
 ## Working with Claude Code
 

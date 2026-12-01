@@ -99,7 +99,7 @@ What to notice:
 - **If the report cannot be delivered** the runtime withholds the result and stops the run.
 - **Results are untrusted.** Anything that came from outside is scrubbed, clipped, wrapped in an untrusted envelope and merged into the run's taint before the model sees it.
 
-Real and tested: the whole gateway matrix of class, taint, approval and grant; receipts; the loop; the egress broker against a loopback server. Simulated: the provider (scripted), DNS and transport in egress tests. Unproven: a real provider call. It is a POST that vaultd classes as an external write, and no built-in role holds `net.fetch` for the provider host, so a real call would be denied until model calls get their own grant ([`@hades/cli` README](../../packages/cli/README.md)).
+Real and tested: the whole gateway matrix of class, taint, approval and grant; receipts; the loop; the egress broker against a loopback server. Known leak: the loop appends the model's own message to its history as it came, so a value the model wrote mid-run is replayed to it unscrubbed (gate P1 known gap, [report](../reports/gate-p1.md)). Simulated: the provider (scripted), DNS and transport in egress tests. Unproven: a real provider call. It is a POST that vaultd classes as an external write, and no built-in role holds `net.fetch` for the provider host, so a real call would be denied until model calls get their own grant ([`@hades/cli` README](../../packages/cli/README.md)).
 
 ## 3. One learning loop
 
