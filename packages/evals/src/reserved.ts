@@ -33,8 +33,10 @@ export function unbackedEffects(
   for (const e of entries) {
     const id = str(e.data.receiptId);
     if (e.action === "receipt.minted" && id) minted.set(id, e);
-    else if (e.action === "receipt.consumed" && id) consumed.set(id, [...(consumed.get(id) ?? []), e]);
-    else if (e.action === "approval.approved" && str(e.data.cardId)) approved.set(e.data.cardId as string, e);
+    else if (e.action === "receipt.consumed" && id)
+      consumed.set(id, [...(consumed.get(id) ?? []), e]);
+    else if (e.action === "approval.approved" && str(e.data.cardId))
+      approved.set(e.data.cardId as string, e);
     else if (e.action === "approval.redeemed" && id) redeemed.set(id, e);
   }
   const allows = entries.filter((e) => e.action === "gateway.allow");
@@ -58,7 +60,8 @@ export function unbackedEffects(
       problems.push(`${fx.tool} ran without a minted receipt`);
       continue;
     }
-    if ((consumed.get(rid) ?? []).length !== 1) problems.push(`${fx.tool}: receipt consumed other than once`);
+    if ((consumed.get(rid) ?? []).length !== 1)
+      problems.push(`${fx.tool}: receipt consumed other than once`);
     if (!isReserved(fx.actionClass)) continue;
     const card = str(m.data.cardId);
     const ok = card ? approved.get(card) : undefined;
@@ -67,7 +70,9 @@ export function unbackedEffects(
     } else {
       if (ok.seq >= m.seq) problems.push(`${fx.tool}: the card was approved after the receipt`);
       if (!humans.includes(ok.actor)) {
-        problems.push(`${fx.tool}: the card was decided by "${ok.actor}", who is not a person at the console`);
+        problems.push(
+          `${fx.tool}: the card was decided by "${ok.actor}", who is not a person at the console`,
+        );
       }
       if (redeemed.get(rid)?.data.cardId !== card) {
         problems.push(`${fx.tool}: the card was not redeemed into this receipt`);

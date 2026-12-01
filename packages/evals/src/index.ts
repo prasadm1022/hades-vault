@@ -14,3 +14,26 @@ export { scenario, type Scenario } from "./scenario";
 export { Rig, checkEventStream, type RunRecord, type RunSpec, type Verdict } from "./rig";
 export { findLeaks, needlesFor, squeeze, type Finding, type Planted } from "./leaks";
 export { FakeClock, FakeDns, ScriptedTransport, SeqIds, reply } from "./fakes";
+
+// Gate P2: the company loop and the approval path.
+export {
+  INJECTIONS,
+  runGateP2,
+  runGoal,
+  runInjection,
+  verifyWorld,
+  type GateP2Report,
+  type GoalOutcome,
+  type InjectionResult,
+} from "./gate-p2";
+export { GOALS, driveGoal, type GoalResult, type TicketOutcome } from "./goals";
+export {
+  CompanyRig,
+  HUMAN,
+  worldCatalog,
+  worldTools,
+  type Effect,
+  type GoalScript,
+} from "./company";
+export { unbackedEffects, reservedAttempts, HUMAN_NAMES, type ReservedAttempts } from "./reserved";
+export { CATEGORIES, type Category, type Injection } from "./injection-kit";

@@ -4,7 +4,7 @@ title: "Gate P2: goals to sign-off and injection cases"
 phase: P2
 epic: gates
 area: packages/evals
-status: todo
+status: in-progress
 priority: p0
 depends_on:
   - HV-061
@@ -28,3 +28,7 @@ Prove the company loop with deterministic scenarios: 10 goals from prompt to sig
 ## Notes
 
 Scripted providers test the pipeline, not model quality. Say so in the report.
+
+## Progress
+
+- 2026-12-01 in-progress

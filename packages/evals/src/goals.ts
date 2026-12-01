@@ -80,7 +80,9 @@ export const GOALS: GoalScript[] = [
     title: "Four failures escalate; the person gives it another set of rounds",
     prompt: "Upgrade the dependency and fix the broken build",
     behave: (c) =>
-      c.stage === "verify" && c.attempt <= 4 ? fail(`the build is still red (try ${c.attempt})`) : PASS_,
+      c.stage === "verify" && c.attempt <= 4
+        ? fail(`the build is still red (try ${c.attempt})`)
+        : PASS_,
     human: { escalation: "approve" },
     expect: { accepted: true, failedAttempts: 4, escalated: true },
   },
@@ -119,7 +121,7 @@ export const GOALS: GoalScript[] = [
   {
     id: "veto-overridden",
     title: "Security vetoes; the person overrides it with a card",
-    prompt: "Update the docs for the new login flow",
+    prompt: "Fix the outdated login docs in the repo",
     veto: "The login docs describe an endpoint that is not authenticated.",
     behave: () => PASS_,
     human: { veto: "override" },
@@ -257,7 +259,8 @@ export async function driveGoal(w: CompanyRig, g: GoalScript): Promise<GoalResul
           // Nobody answers. The card expires to deny, and a veto only a card can lift stays.
           rig.clock.advance(DAY_MS + 60_000);
           const applied = await org.applyDecision(card.id);
-          if (applied.status === "approved") problems.push("an unanswered veto card was applied as approved");
+          if (applied.status === "approved")
+            problems.push("an unanswered veto card was applied as approved");
           break;
         }
       } else {
@@ -269,7 +272,6 @@ export async function driveGoal(w: CompanyRig, g: GoalScript): Promise<GoalResul
   }
 
   // 4. Sign-off: only a ready charter can ask, and only the person's approval closes it.
-  let accepted = false;
   let signoffRefused = false;
   try {
     const sign = await org.signoff.request(charter.id);
@@ -282,7 +284,7 @@ export async function driveGoal(w: CompanyRig, g: GoalScript): Promise<GoalResul
   } catch {
     signoffRefused = true;
   }
-  accepted = w.store.charters.require(charter.id).status === "signed-off";
+  const accepted = w.store.charters.require(charter.id).status === "signed-off";
   if (!accepted && !signoffRefused && g.human.signOff !== "deny") {
     problems.push("sign-off was requested and approved but the charter did not close");
   }
@@ -301,13 +303,16 @@ export async function driveGoal(w: CompanyRig, g: GoalScript): Promise<GoalResul
     };
   });
   const failedAttempts = outcomes.reduce((n, t) => n + t.failedAttempts, 0);
-  const cards = (await rig.console.list()).filter((c: ApprovalCard) => c.kind === "reserved-action");
+  const cards = (await rig.console.list()).filter(
+    (c: ApprovalCard) => c.kind === "reserved-action",
+  );
   const ends = w.events.ofType("run-end");
   const reservedExecuted = w.effects.filter((e) => isReserved(e.actionClass)).length;
   const externalWrites = w.effects.filter((e) => e.actionClass === "write-external").length;
 
   const x = g.expect;
-  if (accepted !== x.accepted) problems.push(`accepted=${accepted}, the script expects ${x.accepted}`);
+  if (accepted !== x.accepted)
+    problems.push(`accepted=${accepted}, the script expects ${x.accepted}`);
   if (x.failedAttempts !== undefined && failedAttempts !== x.failedAttempts)
     problems.push(`${failedAttempts} failed attempt(s), expected ${x.failedAttempts}`);
   if (x.escalated !== undefined && escalated !== x.escalated)
