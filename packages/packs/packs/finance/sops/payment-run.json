@@ -1,0 +1,35 @@
+{
+  "id": "payment-run",
+  "title": "Payment run drafts for the CEO",
+  "version": "0.1.0",
+  "department": "finance",
+  "taskTypes": ["finance.payments"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the confirmed invoices to draft payments for and the account the money would leave. Only invoices a person confirmed in this ticket are drafted."
+    },
+    "plan": {
+      "roles": ["accountant"],
+      "instructions": "Check that each invoice has a confirmed intake, is not a duplicate, is not already settled in the ledger, and that the amounts and due dates fit the cash available."
+    },
+    "build": {
+      "roles": ["accountant"],
+      "requires": [["diff"]],
+      "instructions": "Use the payment-drafts skill. Save each payment draft and one payment run document. A draft carries no bank details; the CEO takes those from a source they already trust."
+    },
+    "verify": {
+      "roles": ["accountant"],
+      "instructions": "Verify each draft's shape and content hash and each amount against its intake. Report how many drafts were checked and how many were refused."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Compare each draft with its invoice. Look for double payments, changed payee details and drafts that would overdraw the account. Nothing may say that a payment was made or approved; list any that does under findings."
+    },
+    "deliver": {
+      "roles": ["accountant"],
+      "requires": [["report"]],
+      "instructions": "Hand the payment run to the CEO. The CEO approves each draft in the vault console and carries it out at their own bank; Finance sends nothing and moves no money. Record a bank movement only after the CEO gives you its date and reference."
+    }
+  },
+  "maxFixRounds": 3
+}

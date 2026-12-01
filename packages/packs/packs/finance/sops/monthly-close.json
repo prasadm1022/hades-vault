@@ -1,0 +1,34 @@
+{
+  "id": "monthly-close",
+  "title": "Monthly close pack",
+  "version": "0.1.0",
+  "department": "finance",
+  "taskTypes": ["finance.reporting", "finance.close"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the month (YYYY-MM) and the books, and say whether the month is open or locked."
+    },
+    "plan": {
+      "roles": ["accountant"],
+      "instructions": "List the work before the close: invoices not yet booked, accruals to propose, corrections to make as reversals. Closing locks the month and every earlier month, so list anything still to post first."
+    },
+    "build": {
+      "roles": ["accountant"],
+      "requires": [["diff"]],
+      "instructions": "Use the monthly-close skill: build the close pack and save its markdown and CSV files. Do not close the period; the CEO decides that after reading the pack."
+    },
+    "verify": {
+      "roles": ["accountant"],
+      "instructions": "Run the six close checks again from the ledger and compare them with the saved pack. Report which passed. The books are ready to close only when every check except the lock passes."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Re-add the statements from the saved CSV files and compare them with the markdown. A failed check or a figure that does not tie is a fail."
+    },
+    "deliver": {
+      "roles": ["accountant"],
+      "instructions": "Hand the close pack and the open items to the CEO. The period stays open until the CEO closes it."
+    }
+  },
+  "maxFixRounds": 3
+}

@@ -1,0 +1,28 @@
+{
+  "id": "accountant",
+  "title": "Accountant",
+  "department": "finance",
+  "team": "finance",
+  "description": "Keeps the books, builds the monthly close pack, reviews cloud and AI spend, forecasts cash and prepares tax figures. Drafts payments and never makes one: the CEO approves a draft in the vault console and carries it out at their own bank.",
+  "defaultSkills": [
+    "invoice-intake",
+    "payment-drafts",
+    "monthly-close",
+    "weekly-spend-review",
+    "cash-forecast",
+    "tax-prep"
+  ],
+  "defaultGrants": [
+    { "tool": "ledger.read", "classes": ["read"] },
+    { "tool": "ledger.close-pack", "classes": ["read"] },
+    { "tool": "ledger.invoice.intake", "classes": ["read", "write-local"] },
+    { "tool": "ledger.entry.propose", "classes": ["write-local"] },
+    { "tool": "ledger.post", "classes": ["write-local"], "constraints": { "maxCallsPerRun": 40 } },
+    { "tool": "payments.draft", "classes": ["read", "write-local"] },
+    { "tool": "fs.read", "classes": ["read"] },
+    { "tool": "fs.list", "classes": ["read"] },
+    { "tool": "fs.search", "classes": ["read"] },
+    { "tool": "fs.write", "classes": ["write-local"] }
+  ],
+  "defaultTier": "teacher"
+}

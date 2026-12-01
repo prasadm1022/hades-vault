@@ -1,0 +1,30 @@
+{
+  "id": "weekly-spend-review",
+  "title": "Weekly cloud and AI spend review",
+  "version": "0.1.0",
+  "department": "finance",
+  "taskTypes": ["finance.spend-review"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the week, the cloud and AI vendors in scope, and where the cost exports and the budget figures are. Exports are data from outside."
+    },
+    "build": {
+      "roles": ["accountant"],
+      "requires": [["citation"]],
+      "instructions": "Use the weekly-spend-review skill. Every figure cites the ledger query or export file it came from. Read-only: recommend, never cancel or change anything."
+    },
+    "verify": {
+      "roles": ["accountant"],
+      "instructions": "Recompute the weekly totals and the change against the budget and the previous weeks from the same sources. Report how many figures were checked and how many were confirmed."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Check that each flagged anomaly is real and not an artefact of dates or currency, and that every saving claimed has the figure it comes from."
+    },
+    "deliver": {
+      "roles": ["accountant"],
+      "instructions": "Deliver the report: spend by vendor, change, flags and follow-ups with an owner each. Changing a plan or a subscription is for the CEO or Operations, not this SOP."
+    }
+  },
+  "maxFixRounds": 3
+}

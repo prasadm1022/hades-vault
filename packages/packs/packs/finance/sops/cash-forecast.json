@@ -1,0 +1,30 @@
+{
+  "id": "cash-forecast",
+  "title": "Cash forecast and budget variance",
+  "version": "0.1.0",
+  "department": "finance",
+  "taskTypes": ["finance.forecast"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the horizon, the currency, the cash accounts and the budget to compare with. Say which assumptions the CEO has already given."
+    },
+    "build": {
+      "roles": ["accountant"],
+      "requires": [["citation"]],
+      "instructions": "Use the cash-forecast skill. Write down every assumption and cite the source of every figure. Build a base, a low and a high case."
+    },
+    "verify": {
+      "roles": ["accountant"],
+      "instructions": "Recompute each case from the saved inputs and report the lowest balance and its week for each, and how many figures were checked."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Look for inflows without a source, dates that were assumed rather than stated, and cases that do not differ for a reason the report can explain."
+    },
+    "deliver": {
+      "roles": ["accountant"],
+      "instructions": "Deliver the forecast with its assumptions and open questions. A forecast is not a promise, and no cash moves because of it."
+    }
+  },
+  "maxFixRounds": 3
+}

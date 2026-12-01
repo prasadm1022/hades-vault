@@ -1,0 +1,24 @@
+{
+  "id": "finance",
+  "department": "finance",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Accounting, FP&A, spend control and tax: invoice intake as drafts, payment drafts, the monthly close pack, the weekly cloud and AI spend review. Drafts payments only; the CEO executes at the bank.",
+  "roles": ["accountant"],
+  "sops": [
+    "invoice-intake",
+    "payment-run",
+    "monthly-close",
+    "weekly-spend-review",
+    "cash-forecast",
+    "tax-prep"
+  ],
+  "skills": [
+    "invoice-intake",
+    "payment-drafts",
+    "monthly-close",
+    "weekly-spend-review",
+    "cash-forecast",
+    "tax-prep"
+  ]
+}

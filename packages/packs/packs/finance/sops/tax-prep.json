@@ -1,0 +1,30 @@
+{
+  "id": "tax-prep",
+  "title": "Tax figures for the CEO's tax professional",
+  "version": "0.1.0",
+  "department": "finance",
+  "taskTypes": ["finance.tax-prep"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the period and the jurisdiction as the CEO states them. If either is missing, stop and ask; never guess a jurisdiction."
+    },
+    "build": {
+      "roles": ["accountant"],
+      "requires": [["citation"]],
+      "instructions": "Use the tax-prep skill. Every figure cites its ledger source. Items that need judgement are written as questions, not conclusions."
+    },
+    "verify": {
+      "roles": ["accountant"],
+      "instructions": "Tie each total to the trial balance of the last month in the period and report any difference, with the count of figures checked."
+    },
+    "review": {
+      "roles": ["reviewer"],
+      "instructions": "Check the gaps list against the books and make sure nothing is described as a return, a filing or advice."
+    },
+    "deliver": {
+      "roles": ["accountant"],
+      "instructions": "Hand the pack to the CEO for their tax professional. Nothing is filed and nothing is paid from here; a tax payment is a payment draft that the CEO approves and carries out."
+    }
+  },
+  "maxFixRounds": 3
+}
