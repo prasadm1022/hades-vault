@@ -48,7 +48,7 @@ Read more: [architecture overview](knowledge/architecture/overview.md), [trust k
 
 ## What works today
 
-Status is as of 2026-12-01 (commit `2326e1f` and later) and is computed from the ticket files: **implemented** means every ticket behind it is `done`, each with tests or a document; **partial** means some are, and the ticket and the package README list the gaps; **planned** means nothing is built or the work is blocked on something outside the repository. **Implemented does not mean verified.** Nothing has run against a real model, and nothing has had an external security review.
+Status is as of 2026-12-01 (commit `ac91701` and later) and is computed from the ticket files: **implemented** means every ticket behind it is `done`, each with tests or a document; **partial** means some are, and the ticket and the package README list the gaps; **planned** means nothing is built or the work is blocked on something outside the repository. **Implemented does not mean verified.** Nothing has run against a real model, and nothing has had an external security review.
 
 | Area                              | Status                                                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
