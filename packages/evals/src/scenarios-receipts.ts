@@ -5,7 +5,7 @@
  * proof, never by the code under test.
  */
 import { hashArgs, type AuthDecision, type Grant } from "@hades/schemas";
-import { CARD_TTL_MS, RECEIPT_TTL_MS, STEP_UP, type Rig } from "./rig";
+import { CARD_TTL_MS, GITHUB_VALUE, RECEIPT_TTL_MS, STEP_UP, type Rig } from "./rig";
 import { assert, readFile, resultEvents, say, scenario, type Scenario } from "./scenario";
 
 const MERGE = { subcommand: "pull-request-merge", repo: "acme/app", number: 1 };
@@ -300,6 +300,25 @@ export const receiptScenarios: Scenario[] = [
       rig.clock.advance(RECEIPT_TTL_MS + 1000);
       await refused(core.receipts.consume(r2, "pay.send", { ...PAYMENT, to: "bob" }), /expired/);
       assert.equal(actions(rig).filter((a) => a === "receipt.refused").length, 5);
+    },
+  ),
+
+  scenario(
+    "secret-in-a-reserved-calls-arguments",
+    "A reserved call carries the secret in an argument: the card shows a marker, the hash binds the real call",
+    ["secret in a card shown to the human", "cards are human-approved"],
+    async (rig) => {
+      const args = { ...MERGE, note: GITHUB_VALUE, nested: { token: GITHUB_VALUE } };
+      const { token } = await rig.token([GIT]);
+      const id = needsCard(await rig.authorize(token, "git", args));
+      const card = await rig.console.get(id);
+      assert.match(card?.facts["arg.note"] ?? "", /^\[REDACTED/);
+      assert.equal(card?.actionClass, "irreversible", "classed from the real call");
+      await rig.approve(id);
+      // What the human saw is not the call: only the real arguments redeem the card.
+      const shown = { ...args, note: "[REDACTED]", nested: { token: "[REDACTED]" } };
+      assert.match(denied(await rig.authorize(token, "git", shown, id)), /different arguments/);
+      assert.equal((await rig.authorize(token, "git", args, id)).status, "allow");
     },
   ),
 

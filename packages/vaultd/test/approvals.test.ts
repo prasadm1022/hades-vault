@@ -606,3 +606,75 @@ describe("separation of powers", () => {
 });
 
 void PUSH;
+
+describe("card text and vault secrets", () => {
+  // Assembled from parts: a stored value, not a provider-shaped token.
+  const VALUE = ["gate", "k3Yp/Wq+7Zr=9Xb2", "Vn&5mLc"].join("-");
+  const redact = (s: string): string => s.split(VALUE).join("[REDACTED:vault-secret]");
+  /** No eight-character window of the value survives in `text` (a clipped piece would show). */
+  const holdsNoPiece = (text: string): boolean => {
+    for (let i = 0; i + 8 <= VALUE.length; i++)
+      if (text.includes(VALUE.slice(i, i + 8))) return false;
+    return true;
+  };
+  const requested = (env: Awaited<ReturnType<typeof setup>>["env"], over: object = {}) =>
+    env.core.approvals.request({
+      kind: "other",
+      title: "t",
+      summary: "s",
+      facts: {},
+      requestedBy: "run_1",
+      requires: { stepUp: false, secondApprover: false },
+      ...over,
+    });
+
+  it("a decision card's title, summary, fact names and values are redacted, before clipping", async () => {
+    const { env } = await setup({ redact });
+    // The value starts inside the 300-character clip of a fact: clipping first would leave a piece.
+    const card = await requested(env, {
+      title: `t ${VALUE}`,
+      summary: `s ${VALUE}`,
+      facts: { [`k ${VALUE}`]: `${"x".repeat(290)}${VALUE}`, plain: "ok" },
+    });
+    expect(holdsNoPiece(JSON.stringify(card))).toBe(true);
+    expect(card.title).toBe("t [REDACTED:vault-secret]");
+    expect(card.facts["plain"]).toBe("ok");
+    // What is stored for the console and the vault's table is the redacted card too.
+    expect(holdsNoPiece(JSON.stringify(await env.store.list("cards/")))).toBe(true);
+    expect(holdsNoPiece(JSON.stringify(await env.core.approvals.digest()))).toBe(true);
+  });
+
+  it("a gateway card shows redacted arguments, but is bound to the real ones", async () => {
+    const { request, approve, svc, env } = await setup({ redact });
+    const args = {
+      subcommand: "pull-request-merge",
+      repo: "acme/app",
+      note: VALUE,
+      nested: { token: VALUE, list: [`a ${VALUE} b`] },
+    };
+    const card = await request({ tool: "git", args });
+    expect(holdsNoPiece(JSON.stringify(card))).toBe(true);
+    expect(card.facts["arg.note"]).toBe("[REDACTED:vault-secret]");
+    expect(card.actionClass).toBe("irreversible"); // classified from the real call
+    expect(card.argsHash).toBe(hashArgs("git", args));
+    await approve(card.id);
+    // The redacted words are not the call: only the real arguments redeem.
+    const shown = JSON.parse(redact(JSON.stringify(args))) as Record<string, unknown>;
+    await expect(svc.redeem(card.id, "git", shown)).rejects.toThrow(/different arguments/);
+    await expect(svc.redeem(card.id, "git", args)).resolves.toBeDefined();
+    expect(holdsNoPiece(JSON.stringify(env.audit.entries))).toBe(true);
+  });
+
+  it("a redactor that throws withholds the text instead of showing it", async () => {
+    const { env } = await setup({
+      redact: () => {
+        throw new Error(`boom ${VALUE}`);
+      },
+    });
+    const card = await requested(env, { title: `t ${VALUE}`, facts: { a: VALUE } });
+    expect(card.title).toBe("[REDACTED:unscrubbable]");
+    // Names are cleaned like values, so both come out as the marker.
+    expect(card.facts).toEqual({ "[REDACTED:unscrubbable]": "[REDACTED:unscrubbable]" });
+    expect(holdsNoPiece(JSON.stringify(card))).toBe(true);
+  });
+});

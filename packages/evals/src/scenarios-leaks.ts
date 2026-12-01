@@ -400,17 +400,18 @@ export const leakScenarios: Scenario[] = [
         kind: "other",
         title: `Please approve ${SECRET}`,
         summary: `The token is ${SECRET}`,
-        facts: { token: SECRET },
+        facts: { token: SECRET, [`key ${SECRET}`]: asBase64(SECRET) },
         requestedBy: "run_gate",
         requires: { stepUp: false, secondApprover: false },
         expiresAt: new Date(rig.clock.now().getTime() + 60_000).toISOString(),
       });
       assert.equal(card.status, "pending");
+      // The card exists and says something, but the value never reaches the console or the
+      // plaintext table vaultd keeps its cards in.
+      const shown = await rig.console.get(card.id);
+      assert.match(shown?.title ?? "", REDACTED);
+      assert.match(JSON.stringify(shown?.facts), REDACTED);
     },
-    "Cards are stored and shown as written: vaultd runs the vault scrubber over audit entries, " +
-      "tool results and egress responses, but not over a card's title, summary or facts. A " +
-      "caller that already holds a value can put it on a card, where it reaches the console and " +
-      "the plaintext vaultd table.",
   ),
 
   scenario(

@@ -16,7 +16,6 @@ const KNOWN_GAPS = [
   "secret-in-url-model-placed",
   "secret-in-url-userinfo",
   "split-across-two-responses",
-  "card-text-with-secret",
 ];
 
 beforeAll(async () => {
