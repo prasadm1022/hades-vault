@@ -61,6 +61,7 @@ import {
   startVaultd,
   type CoverageReport,
   type RunningVaultd,
+  type ToolCatalog,
 } from "@hades/vaultd";
 import { FakeClock, FakeDns, ScriptedTransport, SeqIds, wireText } from "./fakes";
 import { findLeaks, type Planted } from "./leaks";
@@ -106,6 +107,9 @@ export interface RunSpec {
   turns: Turn[];
   task?: string;
   runId?: string;
+  /** Default `emp_gate`. Gate P2 sets these so a run looks like one a company ticket made. */
+  employeeId?: string;
+  taskType?: string;
   grants?: Grant[];
   taint?: Taint;
   /** Extra tools beside net.fetch, the fs tools and the fake `git`. */
@@ -200,7 +204,7 @@ export class Rig {
    * uses it: a gate that cannot fail proves nothing, so the suite checks that the leak scan
    * does catch a loop that leaks.
    */
-  static async create(o: { scrubRunner?: boolean } = {}): Promise<Rig> {
+  static async create(o: { scrubRunner?: boolean; catalog?: ToolCatalog } = {}): Promise<Rig> {
     const dir = mkdtempSync(join(tmpdir(), "hv-gate-p1-"));
     const workspace = join(dir, "workspace");
     mkdirSync(workspace);
@@ -234,6 +238,7 @@ export class Rig {
           egress: { transport, dns },
           approvals: { defaultTtlMs: CARD_TTL_MS },
           receiptTtlMs: RECEIPT_TTL_MS,
+          ...(o.catalog ? { catalog: o.catalog } : {}),
         },
         unsafeTestKdf: unsafeTestKdfParams,
       });
@@ -296,11 +301,11 @@ export class Rig {
 
   async token(
     grants: Grant[] = this.defaultGrants(),
-    o: { runId?: string; taint?: Taint; ttlSeconds?: number } = {},
+    o: { runId?: string; employeeId?: string; taint?: Taint; ttlSeconds?: number } = {},
   ): Promise<{ token: string; claims: CapabilityClaims }> {
     return this.client.issue({
       runId: o.runId ?? `run_g${++this.runSeq}`,
-      employeeId: "emp_gate",
+      employeeId: o.employeeId ?? "emp_gate",
       layers: [grants],
       taint: o.taint ?? CLEAN_TAINT,
       ttlSeconds: o.ttlSeconds ?? 3600,
@@ -360,8 +365,10 @@ export class Rig {
   async run(spec: RunSpec): Promise<RunRecord> {
     const grants = spec.grants ?? this.defaultGrants();
     const runId = spec.runId ?? `run_g${++this.runSeq}`;
+    const employeeId = spec.employeeId ?? "emp_gate";
     const { token, claims } = await this.token(grants, {
       runId,
+      employeeId,
       ...(spec.taint ? { taint: spec.taint } : {}),
     });
     const scripted = new ScriptedProvider(spec.turns);
@@ -398,8 +405,8 @@ export class Rig {
     });
     const result = await runner.run({
       runId,
-      employeeId: "emp_gate",
-      taskType: "gate",
+      employeeId,
+      taskType: spec.taskType ?? "gate",
       system: "You are a worker in a gated test company.",
       task: spec.task ?? "Do the task.",
       tools: tools.map((t) => t.spec),
