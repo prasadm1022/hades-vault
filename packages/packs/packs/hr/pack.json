@@ -3,8 +3,8 @@
   "department": "hr",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Talent, Learning and Evaluation: staffing proposals, retro lessons and performance reviews. Advises; cannot hire, retire or widen anyone's hands.",
+  "description": "Talent, Learning and Evaluation, and Performance: staffing proposals, retro lessons, performance reviews and graduation reviews. Advises; cannot hire, retire, promote or widen anyone's hands.",
   "roles": ["hr-talent", "learning-reviewer"],
-  "sops": ["staffing-request", "performance-review-cycle"],
-  "skills": ["staffing-proposal", "retro-lessons", "performance-review"]
+  "sops": ["staffing-request", "performance-review-cycle", "graduation-review-cycle"],
+  "skills": ["staffing-proposal", "retro-lessons", "performance-review", "graduation-review"]
 }

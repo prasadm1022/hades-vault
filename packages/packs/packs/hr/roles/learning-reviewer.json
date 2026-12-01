@@ -3,9 +3,13 @@
   "title": "Learning and Evaluation Reviewer",
   "department": "hr",
   "team": "talent",
-  "description": "Reads retros and review records, proposes lessons for the learning plane and advises on retirement. Advice only: the org applies the retirement rule itself.",
-  "defaultSkills": ["retro-lessons", "performance-review"],
+  "description": "Reads retros, review records and graduation records, proposes lessons for the learning plane and advises on retirement and on how employees stand against levels G0 to G3. Advice only: the org applies the retirement rule itself and the learning plane writes every level.",
+  "defaultSkills": ["retro-lessons", "performance-review", "graduation-review"],
   "defaultGrants": [
+    {
+      "tool": "org.level.read",
+      "classes": ["read"]
+    },
     {
       "tool": "org.review.read",
       "classes": ["read"]

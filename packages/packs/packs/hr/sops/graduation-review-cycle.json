@@ -1,0 +1,28 @@
+{
+  "id": "graduation-review-cycle",
+  "title": "Graduation review for Learning and Evaluation",
+  "version": "0.1.0",
+  "department": "hr",
+  "taskTypes": ["hr.graduation-review"],
+  "stages": {
+    "brief": {
+      "instructions": "Name the employees, the task types and the period. An employee's own account of their work is not evidence; the learning plane's graduation records are."
+    },
+    "build": {
+      "roles": ["learning-reviewer"],
+      "requires": [["report"]],
+      "instructions": "Use the graduation-review skill. Report each criterion with the figure from the records. You advise; the learning plane writes every level."
+    },
+    "verify": {
+      "roles": ["hr-talent"],
+      "requires": [["report"]],
+      "instructions": "Recheck each reported figure and each ready, close or demoted claim against the stored report and the level records."
+    },
+    "deliver": {
+      "roles": ["learning-reviewer"],
+      "requires": [["report"]],
+      "instructions": "Deliver the advice. You promote and demote no one, a reserved task type stays preparation-only at every level, and a level is never grounds for retirement."
+    }
+  },
+  "maxFixRounds": 3
+}
