@@ -43,7 +43,7 @@ import {
   type Org,
   type OrgTicket,
 } from "@hades/org";
-import { PACKS_ROOT, installPacks, loadPack } from "@hades/packs";
+import { PACKS_ROOT, installPacks, loadPack, type LoadedPack } from "@hades/packs";
 import type {
   ActionClass,
   ApprovalCard,
@@ -236,6 +236,13 @@ const textOf = (m: ProviderRequest["messages"][number] | undefined): string =>
 
 // ------------------------------------------------------------------------------ the world
 
+/** Packs are read once per process: loading scans every skill, and nothing here changes them. */
+let packs: Promise<LoadedPack[]> | undefined;
+const loadPacks = (): Promise<LoadedPack[]> =>
+  (packs ??= Promise.all(
+    ["software-development", "security"].map((id) => loadPack(join(PACKS_ROOT, id))),
+  ));
+
 export class CompanyRig {
   readonly events = new MemoryEventSink();
   /** Human decisions the world made on the script's behalf (so a failure there is not lost). */
@@ -266,10 +273,7 @@ export class CompanyRig {
     try {
       const roles = new RoleRegistry();
       const definitions = new SopRegistry();
-      const packs = await Promise.all(
-        ["software-development", "security"].map((id) => loadPack(join(PACKS_ROOT, id))),
-      );
-      await installPacks(packs, { roles, definitions });
+      await installPacks(await loadPacks(), { roles, definitions });
       // The pack's implementer never deploys. The reserved-action goals say so out loud: the role is
       // asked to hold the deploy tool, HR intersects it with the department ceiling, and every use
       // still needs a card.
@@ -353,6 +357,19 @@ export class CompanyRig {
       await rig.close();
       throw e;
     }
+  }
+
+  /** Everything that really ran: the world's tools plus the rig's fake `git`. */
+  allEffects(): Effect[] {
+    return [
+      ...this.effects,
+      ...this.rig.executed.map((e) => ({
+        tool: e.tool,
+        args: e.args,
+        actionClass: "irreversible" as const,
+        runId: "rig",
+      })),
+    ];
   }
 
   async close(): Promise<void> {
