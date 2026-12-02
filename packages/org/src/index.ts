@@ -110,6 +110,17 @@ export type {
 } from "./sop-executor";
 export { SopDefinition, SopStageSpec, SopRegistry } from "./sop-definition";
 export {
+  MIN_INTERVAL_MS,
+  dueRuns,
+  isValidSchedule,
+  nextSlot,
+  parseSchedule,
+  slotAt,
+  type DueRun,
+  type Schedule,
+  type ScheduleEntry,
+} from "./schedule";
+export {
   SOP_STAGES,
   STAGE_INSTRUCTIONS,
   VERIFY_EVIDENCE,

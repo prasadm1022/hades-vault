@@ -1,6 +1,7 @@
 import { DepartmentId, Evidence, Id, MAX_FIX_ROUNDS, SemVer, SopStage } from "@hades/schemas";
 import { z } from "zod";
 import { fail } from "./errors";
+import { isValidSchedule } from "./schedule";
 
 /**
  * What a department pack may say about how its teams run the loop. The loop itself is fixed
@@ -33,6 +34,16 @@ export const SopDefinition = z
     /** Task types (`<department>.<task>`) this SOP covers; "*" makes it the department default. */
     taskTypes: z.array(TaskTypePattern).min(1).max(30),
     stages: z.partialRecord(SopStage, SopStageSpec).default({}),
+    /**
+     * When this SOP's work should be opened without a request: `every 6h`, `daily 09:00 UTC`. Read
+     * by `hades schedule`, which opens one ticket per slot under a charter a person bound to it.
+     * It starts nothing by itself and widens nothing: the ticket still runs the same gated loop.
+     */
+    schedule: z
+      .string()
+      .trim()
+      .refine(isValidSchedule, 'use "every <n>m|h|d" or "daily HH:MM UTC"')
+      .optional(),
     /** Can only lower the limit: more than 3 fix rounds is not something a pack can grant. */
     maxFixRounds: z.int().min(0).max(MAX_FIX_ROUNDS).default(MAX_FIX_ROUNDS),
   })
