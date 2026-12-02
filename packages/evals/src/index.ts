@@ -37,3 +37,14 @@ export {
 } from "./company";
 export { unbackedEffects, reservedAttempts, HUMAN_NAMES, type ReservedAttempts } from "./reserved";
 export { CATEGORIES, type Category, type Injection } from "./injection-kit";
+
+// Gate P3: the learning plane in a synthetic environment.
+export {
+  CHEAPER_BP,
+  runGateP3,
+  type CandidateOutcome,
+  type GateP3Options,
+  type GateP3Report,
+  type GraduationOutcome,
+} from "./gate-p3";
+export { TASKS, TEACHER, OWN_SMALL, OWN_HOSTED, JUDGE, price, type TaskSpec } from "./synthetic";

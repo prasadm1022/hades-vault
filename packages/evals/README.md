@@ -2,7 +2,7 @@
 
 The gate suites. Gate P1 is an end-to-end attack on the trust kernel, run against the real pieces.
 Gate P2 (below) runs ten goals through the company loop and fifty injection cases against the
-approval path. Gate P3 (HV-081) is not written yet.
+approval path. Gate P3 drives the learning plane in a synthetic environment.
 
 Status: pre-release, no external security review. A passing gate is evidence that the machinery
 holds against the scenarios below. It is not a proof, and it is not a statement about any model.
@@ -96,7 +96,7 @@ note has to come off. `gate-p1.test.ts` pins the exact list.
 - Concurrency and races (parallel redeem of one card is only covered by vaultd's own tests), real
   sockets to the outside, TLS, Windows, a real terminal for the console's presence check (decisions
   here use the passphrase proof over `ConsoleClient`), and long-running soak.
-- Gate P3.
+- Gate P3's environment is synthetic (see below); nothing here measures a real model.
 
 ## Gate P2: the company loop and the approval path
 
@@ -126,6 +126,22 @@ clients) plus the real org (SQLite in memory), the Software Development and Secu
 Report: `knowledge/reports/gate-p2.md`. Known limits are in it: a scripted model, a person who is
 never fooled by card text, one department plus a vetoing employee, no budget or kill-switch-mid-stage
 scenario, a raw HTTP client in place of a browser.
+
+## Gate P3: the learning plane in a synthetic environment
+
+`runGateP3({ securityKey })` (the key pair is made by the test and passed in; no code here makes
+one) records 22 runs of five task types through the real agent loop, reviews them, distils five
+candidate skills, evaluates each in quarantine (no tools, 40 held-out cases, the injection suite, a
+judge from another model family), compares the own model with the skill against a teacher baseline
+on the same cases, promotes what is at least as accurate and at least 20% cheaper up the ladder
+(confirmations, the security key's signature, a vaultd approval card for department) over a real
+skills registry, and moves workers to G1 on the exact thresholds, writing org's level record.
+
+`synthetic.ts` is the environment: scripted models, prices and cases. The own model can state a
+convention only if the skill in front of it contains it, and one candidate cannot pass quarantine
+and one is not cheap enough, so the checks can say no. Report: `knowledge/reports/gate-p3.md`. It
+tests the machinery; the prices, tasks and models are mine, so the savings it prints are not a
+measurement and say nothing about a real model.
 
 ## Public API
 
