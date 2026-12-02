@@ -150,6 +150,8 @@ export interface Env {
 
 export interface IssueOpts {
   runId?: string;
+  employeeId?: string;
+  ticketId?: string;
   taint?: Taint;
   ttlSeconds?: number;
   maxToolCalls?: number;
@@ -186,7 +188,8 @@ export function makeEnv(over: Partial<VaultdCoreOptions> = {}): Env {
   const issue: Env["issue"] = (grants, o = {}) =>
     core.tokens.issue({
       runId: o.runId ?? "run_1",
-      employeeId: "emp_1",
+      employeeId: o.employeeId ?? "emp_1",
+      ...(o.ticketId !== undefined ? { ticketId: o.ticketId } : {}),
       layers: o.layers ?? [grants],
       taint: o.taint ?? { tainted: false, sources: [] },
       ttlSeconds: o.ttlSeconds ?? 3600,

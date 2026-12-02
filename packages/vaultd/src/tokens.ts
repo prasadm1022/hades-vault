@@ -15,6 +15,7 @@ import {
   CapabilityClaims,
   Grant,
   Id,
+  mergeTaint,
   RunBudget,
   Taint,
   type AuditPort,
@@ -99,6 +100,11 @@ export interface TokenServiceOptions {
   maxTtlSeconds?: number;
   /** Tolerated clock skew for `iat` in the future. Default 0. */
   skewSeconds?: number;
+  /**
+   * Taint already recorded for the work a token is for (its ticket, or its employee without a
+   * ticket). Merged into every token, so a fresh run id or a "clean" request cannot launder it.
+   */
+  scopeTaint?: (w: { ticketId?: string | undefined; employeeId: string }) => Promise<Taint>;
 }
 
 export class TokenService implements TokenIssuerPort, TokenVerifier {
@@ -140,6 +146,13 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
     } catch (e) {
       throw e instanceof GrantError ? e : new GrantError("grant narrowing failed");
     }
+    // Whatever taint was asked for, the work's own history is added: taint only ever rises here.
+    const taint = this.opts.scopeTaint
+      ? mergeTaint(
+          r.taint,
+          await this.opts.scopeTaint({ ticketId: r.ticketId, employeeId: r.employeeId }),
+        )
+      : r.taint;
     const now = this.opts.clock.now();
     const claims: CapabilityClaims = StrictClaims.parse({
       jti: this.opts.ids.next("tok"),
@@ -148,7 +161,7 @@ export class TokenService implements TokenIssuerPort, TokenVerifier {
       ...(r.ticketId !== undefined ? { ticketId: r.ticketId } : {}),
       grants,
       budget: r.budget ?? {},
-      taint: r.taint,
+      taint,
       iat: now.toISOString(),
       exp: new Date(now.getTime() + r.ttlSeconds * 1000).toISOString(),
       kid: this.opts.signingKey.kid,

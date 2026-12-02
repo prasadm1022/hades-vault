@@ -68,7 +68,7 @@ export {
   type DecideInput,
   type Digest,
 } from "./approvals";
-export { TaintTracker, type TaintReader } from "./taint";
+export { TaintTracker, scopeOf, type TaintReader, type TaintScope } from "./taint";
 export { RunCounters, type CounterLimit, type TakeResult } from "./counters";
 export { Gateway, type Executor, type ExecutorContext, type GatewayOptions } from "./gateway";
 export { receiptCoverage, type CoverageReport, type CoverageProblem } from "./coverage";

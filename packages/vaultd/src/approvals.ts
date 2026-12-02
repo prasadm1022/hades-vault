@@ -191,6 +191,14 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     });
     const facts: Record<string, string> = {};
     for (const [k, v] of Object.entries(d.facts)) facts[this.clean(k)] = this.clean(v);
+    // What the human should know about taint before approving: the work's history, including
+    // taint that someone already cleared (a run that is tainted now never gets a card).
+    const history = await this.opts.taint?.historyFacts({
+      runId: claims.sub,
+      employeeId: claims.employeeId,
+      ...(claims.ticketId !== undefined ? { ticketId: claims.ticketId } : {}),
+    });
+    for (const [k, v] of Object.entries(history ?? {})) facts[k] = renderFact(this.clean(v));
     return this.create({
       kind: "reserved-action",
       actionClass: cls,

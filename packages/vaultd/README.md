@@ -137,6 +137,14 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   roots) is one more layer. A request with no layers is refused. Deployments that want approval cards
   for money, publishing, deploys or irreversible actions must say so explicitly when they start vaultd;
   the in-process demo, the CLI test helper and the eval rig are such operators.
+- **Taint follows the work, not the run id (F2).** Taint is kept per run, and also per ticket (per
+  employee when a token has no ticket) as a history of entries (employee, run, sources). Every token
+  issued for tainted work is tainted whatever taint was requested, and a token issued earlier is
+  tainted from the moment its ticket is. Only the console's clear-taint (a human, with a step-up
+  proof) lifts a run's taint and the entries that run left; entries stay as history, marked cleared,
+  and an approval card shows them (`taint.ticket`, `taint.employee`, `taint.run`). A token's own
+  taint claim still seeds its run once, so clearing the work does not clear runs that were already
+  tainted by an earlier token: clear those runs too.
 - **Runtime audit entries are namespaced** (`actor` `runtime:<x>`, `action` `runtime.<x>`) so they
   cannot pass for vaultd's own records such as `gateway.allow` or `kill.reset`.
 - **Presence checks are serialised and persisted**, so parallel guesses are judged against one

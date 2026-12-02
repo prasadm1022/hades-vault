@@ -31,7 +31,7 @@ import type { ToolCatalog } from "../catalog";
 import type { RunCounters } from "../counters";
 import { EgressError, VaultdError } from "../errors";
 import { hostAllowed, intersectHosts, resolveGrant } from "../grants";
-import type { TaintReader } from "../taint";
+import { scopeOf, type TaintReader } from "../taint";
 import type { TokenVerifier } from "../tokens";
 import { classifyAddress } from "./ip";
 import {
@@ -359,7 +359,7 @@ export class EgressBroker implements EgressPort {
       }
 
       const taint: Taint = { tainted: true, sources: visited.map((h) => `web:${safeHost(h)}`) };
-      await this.o.taint.observe(claims.sub, taint);
+      await this.o.taint.observe(scopeOf(claims), taint);
       const text = new TextDecoder("utf-8").decode(res.body);
       const outHeaders: Record<string, string> = {};
       for (const [k, v] of Object.entries(res.headers)) outHeaders[k] = this.scrub(v, secrets);

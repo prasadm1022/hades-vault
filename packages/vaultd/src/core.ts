@@ -57,6 +57,7 @@ export function createVaultdCore(o: VaultdCoreOptions) {
   const presence =
     o.presence ?? new StepUpVerifier({ clock: o.clock, store: o.store, ...(o.stepUp ?? {}) });
   const killSwitch = new KillSwitch({ store: o.store, audit: o.audit, clock: o.clock, presence });
+  const taint = new TaintTracker({ store: o.store, audit: o.audit, clock: o.clock, presence });
   const tokens = new TokenService({
     signingKey: o.signingKey ?? generateSigningKey("k1"),
     clock: o.clock,
@@ -64,9 +65,10 @@ export function createVaultdCore(o: VaultdCoreOptions) {
     store: o.store,
     audit: o.audit,
     killSwitch,
+    // A ticket or employee with tainted history gets tainted tokens (F2).
+    scopeTaint: (w) => taint.scopeTaint(w),
     ...(o.maxTtlSeconds !== undefined ? { maxTtlSeconds: o.maxTtlSeconds } : {}),
   });
-  const taint = new TaintTracker({ store: o.store, audit: o.audit, clock: o.clock, presence });
   const receipts = new ReceiptBook({
     store: o.store,
     clock: o.clock,

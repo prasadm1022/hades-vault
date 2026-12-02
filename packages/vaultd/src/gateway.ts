@@ -38,7 +38,7 @@ import { ApprovalError, ReceiptError, VaultdError } from "./errors";
 import { resolveGrant, toolMatches } from "./grants";
 import type { ReceiptBook } from "./receipts";
 import { Mutex } from "./store";
-import type { TaintTracker } from "./taint";
+import { scopeOf, type TaintTracker } from "./taint";
 import type { TokenVerifier } from "./tokens";
 
 export interface ExecutorContext {
@@ -186,7 +186,7 @@ export class Gateway implements GatewayPort {
           ? { tainted: true, sources: [...new Set([...taint.sources, ...t.sources])] }
           : t;
       }
-      if (taint?.tainted) await this.o.taint.observe(d.claims.sub, taint);
+      if (taint?.tainted) await this.o.taint.observe(scopeOf(d.claims), taint);
       const content = this.o.redact ? this.o.redact(r.content) : r.content;
       outcome = { status: "ok", content, ...(taint ? { taint } : {}) };
     } catch (e) {
@@ -250,16 +250,16 @@ export class Gateway implements GatewayPort {
         data: { reason: "malformed report" },
       });
       // A malformed report cannot be trusted to say the output was clean.
-      await this.o.taint.observe(claims.sub, {
+      await this.o.taint.observe(scopeOf(claims), {
         tainted: true,
         sources: ["vaultd:malformed-report"],
       });
       return;
     }
     const tool = c.data.tool;
-    if (r.data.taint?.tainted) await this.o.taint.observe(claims.sub, r.data.taint);
+    if (r.data.taint?.tainted) await this.o.taint.observe(scopeOf(claims), r.data.taint);
     if (this.o.catalog.isUntrustedOutput(tool)) {
-      await this.o.taint.observe(claims.sub, {
+      await this.o.taint.observe(scopeOf(claims), {
         tainted: true,
         sources: [this.o.catalog.taintSource(c.data)],
       });
