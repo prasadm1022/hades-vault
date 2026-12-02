@@ -24,3 +24,12 @@ They talk over a versioned, schema-validated JSON API on a Unix socket, or on lo
 - On Windows the loopback bearer secret is weaker than socket permissions.
 - The boundary protects against a hijacked agent, not against a compromised operating system or another process running as the same user. The [threat model](../security/threat-model.md) says so.
 - Stronger isolation (a separate container or machine for `vaultd`) is possible later without changing the interface.
+
+## Amendment (internal review F1): who may issue tokens, and what a token can hold
+
+The first version let whoever reached the runtime socket choose its own grant layers, taint and run id, so one `tokens/issue` call returned every tool with every class. Two controls now sit on that route:
+
+- **A ceiling that vaultd owns.** Every `tokens/issue` over the runtime listener is intersected with a layer the caller never sees. By default it holds only the tools vaultd's catalog knows and **no reserved class**. Money, trading, credentials, cloud resources, publishing and irreversible actions can reach a token only if the operator lists them in `allowReservedClasses` when vaultd starts. A request with no layers is refused, not read as "the ceiling alone".
+- **An issuer credential.** `tokens/issue`, `tokens/revoke` and `tokens/kill-all` need a second secret (the `x-hades-issuer` header, on Unix sockets and over TCP) on top of access to the runtime listener. `authorize`, `invoke`, `report` and `egress/fetch` do not. The `hades` command and the orchestrator hold both; the agent loop and the tools get `runOnlyEndpoint(endpoint)` and only ever see the run tokens they were handed.
+
+What this does not do: code that runs in the same process as the orchestrator, or as the same operating-system user, can still read the issuer secret. **Tool code must additionally be sandboxed so that it cannot reach vaultd's sockets or the daemon state file** (a container with no socket mount, as the threat model already asks for `exec`). Until that sandbox exists, treat the runtime listener as trusted code only; the credential split limits what a tool that holds only the run endpoint can do, and the ceiling limits what even the orchestrator can mint.

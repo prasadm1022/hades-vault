@@ -55,6 +55,17 @@ export const RUNTIME_ROUTES = [
 ] as const;
 export type RuntimeRoute = (typeof RUNTIME_ROUTES)[number];
 
+/**
+ * Runtime-listener routes that mint or revoke authority. They need the issuer credential (the
+ * `x-hades-issuer` header) on top of whatever reaches the listener, so code that holds only the
+ * run endpoint (see `runOnlyEndpoint`) can authorize, invoke and report but cannot issue a token,
+ * revoke one or engage the kill switch. The CLI or orchestrator holds both.
+ */
+export const ISSUER_ROUTES = ["tokens/issue", "tokens/revoke", "tokens/kill-all"] as const;
+export const ISSUER_HEADER = "x-hades-issuer";
+export const isIssuerRoute = (route: string): boolean =>
+  (ISSUER_ROUTES as readonly string[]).includes(route);
+
 /** Routes the console-facing listener serves (a separate socket, a separate secret). */
 export const CONSOLE_ROUTES = [
   "approvals/get",
@@ -76,9 +87,16 @@ export const routePath = (audience: Audience, route: string): string =>
 
 /** Where a listener is, as the client needs it. */
 export type Endpoint =
-  | { kind: "unix"; path: string }
+  /** `issuerSecret` is on the runtime endpoint only: whoever holds it can issue tokens. */
+  | { kind: "unix"; path: string; issuerSecret?: string }
   /** Loopback only. The secret is sent as `Authorization: Bearer <secret>` on every request. */
-  | { kind: "tcp"; host: string; port: number; secret: string };
+  | { kind: "tcp"; host: string; port: number; secret: string; issuerSecret?: string };
+
+/** The same endpoint without the issuer credential: what the agent loop and its tools get. */
+export const runOnlyEndpoint = (e: Endpoint): Endpoint =>
+  e.kind === "unix"
+    ? { kind: "unix", path: e.path }
+    : { kind: "tcp", host: e.host, port: e.port, secret: e.secret };
 
 export interface WireError {
   code: string;

@@ -2,6 +2,7 @@
 import {
   canonicalJson,
   GENESIS_HASH,
+  RESERVED_CLASSES,
   sha256Hex,
   type AuditEntry,
   type AuditPort,
@@ -23,6 +24,9 @@ import {
   type TransportResponse,
   type VaultdCoreOptions,
 } from "../src/index";
+
+/** A token ceiling that lets every tool and class through: for tests that exercise reserved classes. */
+export const OPEN_CEILING = { tools: ["*"], allowReservedClasses: [...RESERVED_CLASSES] };
 
 export class FakeClock implements ClockPort {
   constructor(public t = Date.parse("2026-11-30T12:00:00.000Z")) {}

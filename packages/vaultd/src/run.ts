@@ -14,6 +14,7 @@ import type { Grant } from "@hades/schemas";
 import type { Vault, VaultOpenOptions } from "@hades/vault";
 import { API_VERSION } from "./api/protocol";
 import type { ListenSpec } from "./api/server";
+import type { TokenCeilingOptions } from "./ceiling";
 import { startVaultd } from "./daemon";
 
 export interface RunVaultdOptions {
@@ -27,6 +28,8 @@ export interface RunVaultdOptions {
   passphrase: string;
   /** The user's own grant ceiling: one more layer in every token request. */
   ceiling?: Grant[];
+  /** Tools and reserved classes any token may hold; the default holds no reserved class. */
+  tokenCeiling?: TokenCeilingOptions;
   /** TEST ONLY: accept the vault's test-strength KDF settings. */
   unsafeTestKdf?: VaultOpenOptions["unsafeTestKdf"];
   /**
@@ -79,6 +82,7 @@ export async function runVaultd(o: RunVaultdOptions): Promise<void> {
         runtime: spec("runtime.sock"),
         console: spec("console.sock"),
         ...(o.ceiling ? { ceiling: o.ceiling } : {}),
+        ...(o.tokenCeiling ? { tokenCeiling: o.tokenCeiling } : {}),
         ...kdf,
       });
     } catch (e) {

@@ -66,7 +66,12 @@ secret per listener and start). Every call is `POST /v1/<route>` with a JSON obj
 | console (separate socket/secret)  | `/v1/console/` + `approvals/{get,list,wait,digest,decide}`, `taint/clear`, `kill/{state,all,reset}`                                                      |
 
 The runtime listener has no route that decides, redeems, clears taint or resets the switch: those
-paths answer 404 there (tested). Every approval over the console needs a fresh presence proof
+paths answer 404 there (tested). `tokens/issue`, `tokens/revoke` and `tokens/kill-all` additionally need the
+**issuer credential** (`x-hades-issuer`, generated at start, carried in the runtime `Endpoint` as
+`issuerSecret`): `new VaultClient(runOnlyEndpoint(ep))` can authorize, invoke and report but not mint,
+revoke or kill. The CLI and orchestrator keep the full endpoint; the agent loop and tool code get the
+run-only one. Tool code must still be sandboxed so it cannot reach the sockets or the daemon state file
+(ADR 0002); the credential split does not help against code in the orchestrator's own process. Every approval over the console needs a fresh presence proof
 (`requireStepUpForAll`), whatever the card asks for; denials need none.
 
 Requests are checked in order and fail closed at the first problem: transport credentials (TCP:
@@ -125,8 +130,13 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   down, so a restart invalidates every token and receipt (fail closed). Cards, taint, counters,
   revocations, step-up lockouts and the kill switch persist.
 - **Two listeners.** The console is a different socket (and secret over TCP), not a different
-  route on the runtime's. A grant ceiling configured in vaultd (`ceiling`) is intersected into
-  every token request, so a compromised caller cannot ask for more than the user allows.
+  route on the runtime's.
+- **A token ceiling vaultd owns (F1).** Every `tokens/issue` is intersected with a layer the caller
+  cannot see: the catalog's tools (or `tokenCeiling.tools`) and no reserved class unless the operator
+  lists it in `tokenCeiling.allowReservedClasses`. The operator's own `ceiling` (for example workspace
+  roots) is one more layer. A request with no layers is refused. Deployments that want approval cards
+  for money, publishing, deploys or irreversible actions must say so explicitly when they start vaultd;
+  the in-process demo, the CLI test helper and the eval rig are such operators.
 - **Runtime audit entries are namespaced** (`actor` `runtime:<x>`, `action` `runtime.<x>`) so they
   cannot pass for vaultd's own records such as `gateway.allow` or `kill.reset`.
 - **Presence checks are serialised and persisted**, so parallel guesses are judged against one

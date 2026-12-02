@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { ActionClass, type Grant } from "@hades/schemas";
+import { ActionClass, isReserved, type Grant } from "@hades/schemas";
 import { ConsoleClient, VaultClient, VaultdStartError, runVaultd } from "@hades/vaultd";
 import type { HadesConfig, Paths } from "./config";
 import type { CliContext } from "./context";
@@ -205,7 +205,9 @@ export async function serveDaemon(
     ? [
         {
           tool: "*",
-          classes: [...ActionClass.options],
+          // No reserved class: vaultd applies the same class ceiling to every token anyway, and
+          // enabling money, publishing or deploys is the operator's own, explicit decision.
+          classes: ActionClass.options.filter((c) => !isReserved(c)),
           constraints: { roots: [resolve(o.workspace)] },
         },
       ]

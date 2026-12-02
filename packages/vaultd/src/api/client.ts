@@ -34,6 +34,8 @@ import {
   NullableCard,
   ToolOutcome,
   errorFromWire,
+  ISSUER_HEADER,
+  isIssuerRoute,
   routePath,
   WireErrorSchema,
   type Audience,
@@ -97,6 +99,10 @@ class HttpApi {
           "content-type": "application/json",
           "content-length": Buffer.byteLength(body),
           ...(ep.kind === "tcp" ? { authorization: `Bearer ${ep.secret}` } : {}),
+          // Only the routes that issue or revoke authority carry the issuer credential.
+          ...(this.audience === "runtime" && ep.issuerSecret && isIssuerRoute(route)
+            ? { [ISSUER_HEADER]: ep.issuerSecret }
+            : {}),
         },
       });
       let done = false;

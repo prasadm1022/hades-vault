@@ -16,7 +16,7 @@ import {
   type Endpoint,
 } from "../src/index";
 import { makeHarness, type Harness, type HarnessKind } from "./harness";
-import { SECRET, stepUp } from "./helpers";
+import { OPEN_CEILING, SECRET, stepUp } from "./helpers";
 
 /**
  * HV-026, the hostile side of the socket: malformed, oversized and out-of-place requests are
@@ -43,6 +43,8 @@ function raw(
     chunks?: Buffer[];
     /** TCP only: false sends no credentials, a string sends that secret. */
     auth?: boolean | string;
+    /** Issuer routes: false sends no issuer credential, a string sends that one. */
+    issuer?: boolean | string;
   },
 ): Promise<Reply> {
   return new Promise((resolve) => {
@@ -51,6 +53,10 @@ function raw(
       ...(o.body !== undefined ? { "content-length": String(Buffer.byteLength(o.body)) } : {}),
       ...(ep.kind === "tcp" && o.auth !== false
         ? { authorization: `Bearer ${typeof o.auth === "string" ? o.auth : ep.secret}` }
+        : {}),
+      // Like the real client: the issuer credential goes with the routes that need it.
+      ...(ep.issuerSecret && o.issuer !== false && /\/tokens\/(issue|revoke|kill-all)$/.test(o.path)
+        ? { "x-hades-issuer": typeof o.issuer === "string" ? o.issuer : ep.issuerSecret }
         : {}),
       ...o.headers,
     };
@@ -501,7 +507,11 @@ describe("Unix socket: where it lives and who can reach it", () => {
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), "hv-vaultd-sock-"));
     const h = await makeHarness("in-process");
-    api = createRuntimeApi({ core: h.env.core, audit: h.env.audit });
+    api = createRuntimeApi({
+      core: h.env.core,
+      audit: h.env.audit,
+      tokenCeiling: OPEN_CEILING,
+    });
   });
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
@@ -586,7 +596,11 @@ describe("Unix socket: where it lives and who can reach it", () => {
 describe("what the server says when things go wrong inside", () => {
   it("unexpected failures become a fixed message; vaultd errors are redacted and keep their code", async () => {
     const h = await makeHarness("in-process");
-    const api = createRuntimeApi({ core: h.env.core, audit: h.env.audit });
+    const api = createRuntimeApi({
+      core: h.env.core,
+      audit: h.env.audit,
+      tokenCeiling: OPEN_CEILING,
+    });
     api.tokens.revoke = async (jti) => {
       if (jti === "boom") throw new Error(`database said ${SECRET}`);
       throw new TokenError("rejected hunter2 by policy");

@@ -13,6 +13,7 @@ import type { SecretStore, Vault, VaultOpenOptions } from "@hades/vault";
 import { createVaultdCore, type VaultdCore, type VaultdCoreOptions } from "./core";
 import type { SecretResolver } from "./egress/broker";
 import { createConsoleApi, createRuntimeApi } from "./api/local";
+import type { TokenCeilingOptions } from "./ceiling";
 import type { Endpoint } from "./api/protocol";
 import { VaultdServer, type ListenSpec, type ServerLimits } from "./api/server";
 import { keystorePassphraseVerifier } from "./passphrase";
@@ -46,6 +47,12 @@ export interface StartVaultdOptions {
   console?: ListenSpec;
   /** The user's own grant: one more layer in every token request, outside the runtime's reach. */
   ceiling?: Grant[];
+  /**
+   * Tools and reserved classes any token may hold (default: the catalog's tools, no reserved
+   * class). A deployment that wants approval cards for money, publishing, deploys or irreversible
+   * actions must list those classes here: it is the operator's explicit decision (F1).
+   */
+  tokenCeiling?: TokenCeilingOptions;
   limits?: ServerLimits;
   clock?: ClockPort;
   ids?: IdPort;
@@ -94,6 +101,7 @@ export async function startVaultd(o: StartVaultdOptions): Promise<RunningVaultd>
       core,
       audit: vault.audit,
       ...(o.ceiling ? { ceiling: o.ceiling } : {}),
+      ...(o.tokenCeiling ? { tokenCeiling: o.tokenCeiling } : {}),
     }),
     ...(o.console ? { console: createConsoleApi(core) } : {}),
     ...(o.limits ? { limits: o.limits } : {}),

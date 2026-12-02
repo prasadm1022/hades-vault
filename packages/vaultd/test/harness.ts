@@ -16,7 +16,7 @@ import {
   type ServerLimits,
   type VaultPorts,
 } from "../src/index";
-import { makeEnv, type Env } from "./helpers";
+import { makeEnv, OPEN_CEILING, type Env } from "./helpers";
 
 export type HarnessKind = "in-process" | "unix" | "tcp";
 
@@ -39,7 +39,11 @@ export async function makeHarness(
 ): Promise<Harness> {
   const env = opts.env ?? makeEnv({ approvals: { defaultTtlMs: 60_000 } });
   env.core.catalog.register({ name: "pay.send", actionClass: "money" });
-  const runtime = createRuntimeApi({ core: env.core, audit: env.audit });
+  const runtime = createRuntimeApi({
+    core: env.core,
+    audit: env.audit,
+    tokenCeiling: OPEN_CEILING,
+  });
   const console_ = createConsoleApi(env.core);
   if (kind === "in-process") {
     return { kind, env, ports: runtime, console: console_, close: async () => {} };

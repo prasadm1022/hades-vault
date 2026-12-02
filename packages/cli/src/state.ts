@@ -9,12 +9,18 @@ import net from "node:net";
 import { z } from "zod";
 
 export const EndpointSchema = z.union([
-  z.strictObject({ kind: z.literal("unix"), path: z.string().min(1) }),
+  // `issuerSecret` (runtime endpoint only) lets the holder issue tokens; the file is 0600.
+  z.strictObject({
+    kind: z.literal("unix"),
+    path: z.string().min(1),
+    issuerSecret: z.string().min(32).optional(),
+  }),
   z.strictObject({
     kind: z.literal("tcp"),
     host: z.string().min(1),
     port: z.int().min(1).max(65535),
     secret: z.string().min(16),
+    issuerSecret: z.string().min(32).optional(),
   }),
 ]);
 export type EndpointJson = z.infer<typeof EndpointSchema>;

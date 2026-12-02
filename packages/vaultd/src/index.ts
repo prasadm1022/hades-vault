@@ -89,6 +89,7 @@ export {
   type TransportRequest,
   type TransportResponse,
 } from "./egress/transport";
+export { ceilingGrants, checkCeilingOptions, type TokenCeilingOptions } from "./ceiling";
 export { createVaultdCore, type VaultdCore, type VaultdCoreOptions } from "./core";
 export { keystorePassphraseVerifier } from "./passphrase";
 export {
@@ -108,7 +109,11 @@ export {
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_MAX_WAIT_MS,
   errorFromWire,
+  ISSUER_HEADER,
+  ISSUER_ROUTES,
+  isIssuerRoute,
   routePath,
+  runOnlyEndpoint,
   statusForCode,
   type Audience,
   type ConsoleRoute,

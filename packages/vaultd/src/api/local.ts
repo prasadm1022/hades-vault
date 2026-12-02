@@ -2,10 +2,14 @@
  * In-process implementations of the two API surfaces, built from a vaultd core. The server
  * serves exactly these objects, so what a socket caller can do is what these allow and no more.
  */
-import type { AuditPort, Grant } from "@hades/schemas";
+import type { AuditPort, Grant, TokenRequest } from "@hades/schemas";
 import { z } from "zod";
 import { approvalDeciderFacade, approvalPortFacade } from "../approvals";
+import { ceilingGrants, checkCeilingOptions, type TokenCeilingOptions } from "../ceiling";
 import type { VaultdCore } from "../core";
+import { TokenError } from "../errors";
+import { narrow } from "../grants";
+import { TokenRequestSchema } from "../tokens";
 import { ApiError } from "./protocol";
 import type { ConsoleApi, VaultPorts } from "./types";
 
@@ -30,15 +34,25 @@ export interface RuntimeApiDeps {
   core: VaultdCore;
   audit: AuditPort;
   /**
-   * The user's own grant, configured in vaultd and unreachable from the runtime. It is added as
-   * one more layer to every token request, so a caller cannot ask for more than the user allows.
+   * The user's own grant (for example the workspace roots), configured in vaultd and unreachable
+   * from the runtime. One more layer on every token request, on top of `tokenCeiling`.
    */
   ceiling?: Grant[];
+  /**
+   * Which tools and which reserved classes any token may hold. Applied to every request, always:
+   * the default holds no reserved class and only the catalog's tools, so a caller that asks for
+   * `*` with every class gets the safe subset. Reserved classes appear only if the operator lists
+   * them in `allowReservedClasses` (finding F1).
+   */
+  tokenCeiling?: TokenCeilingOptions;
 }
 
 /** What the agent runtime may call. No decide, no redeem, no reset, no taint clearing. */
 export function createRuntimeApi(deps: RuntimeApiDeps): VaultPorts {
   const { core } = deps;
+  // A typo in the operator's ceiling fails here, at wiring time, not on the first token.
+  checkCeilingOptions(deps.tokenCeiling);
+  if (deps.ceiling) narrow([deps.ceiling]);
   const gw = core.gateway;
   return {
     audit: {
@@ -58,9 +72,17 @@ export function createRuntimeApi(deps: RuntimeApiDeps): VaultPorts {
     approvals: approvalPortFacade(core.approvals),
     tokens: {
       issue: async (req) => {
-        const layers = (req as { layers?: unknown } | null)?.layers;
-        if (!deps.ceiling || !Array.isArray(layers)) return core.tokens.issue(req);
-        return core.tokens.issue({ ...req, layers: [...layers, deps.ceiling] as Grant[][] });
+        // The caller's own request is validated first, so a request with no layers is refused
+        // instead of becoming "the ceiling and nothing else". Then vaultd's layers are added
+        // after the caller's: intersection can only narrow what the caller asked for.
+        const p = TokenRequestSchema.safeParse(req);
+        if (!p.success) throw new TokenError("invalid token request");
+        const layers: Grant[][] = [
+          ...p.data.layers,
+          ceilingGrants(core.catalog, deps.tokenCeiling),
+          ...(deps.ceiling ? [deps.ceiling] : []),
+        ];
+        return core.tokens.issue({ ...p.data, layers } as TokenRequest);
       },
       revoke: (jti) => core.tokens.revoke(jti),
       killAll: (reason) => core.tokens.killAll(reason),

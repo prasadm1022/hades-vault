@@ -34,6 +34,8 @@ import {
   ApiError,
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_MAX_WAIT_MS,
+  ISSUER_HEADER,
+  isIssuerRoute,
   statusForCode,
   type Audience,
   type ConsoleRoute,
@@ -43,9 +45,16 @@ import {
 import type { ConsoleApi, VaultPorts } from "./types";
 
 export type ListenSpec =
-  | { kind: "unix"; path: string }
+  /** `issuerSecret` (runtime listener only): generated when absent, returned in the endpoint. */
+  | { kind: "unix"; path: string; issuerSecret?: string }
   /** Loopback only. A secret is generated when none is given; it comes back in the endpoint. */
-  | { kind: "tcp"; host?: "127.0.0.1" | "::1"; port?: number; secret?: string };
+  | {
+      kind: "tcp";
+      host?: "127.0.0.1" | "::1";
+      port?: number;
+      secret?: string;
+      issuerSecret?: string;
+    };
 
 export interface ServerLimits {
   /** Largest request body. Default 2 MiB. */
@@ -302,6 +311,8 @@ interface Listener {
   routes: Record<string, RouteDef>;
   /** Present for TCP: the bearer secret's digest, compared in constant time. */
   secret?: Buffer;
+  /** Runtime listener: the issuer credential's digest, required by `ISSUER_ROUTES`. */
+  issuer?: Buffer;
   allowedHosts?: Set<string>;
   inflight: Set<AbortController>;
 }
@@ -403,9 +414,25 @@ export class VaultdServer {
     });
     server.on("error", () => this.count("server-error"));
 
+    // A second credential, distinct from the one that reaches the listener: whoever holds only
+    // the run endpoint cannot issue tokens, revoke them or engage the kill switch.
+    if (spec.issuerSecret !== undefined && audience !== "runtime")
+      throw new Error("vaultd: only the runtime listener has an issuer credential");
+    const issuerSecret =
+      audience === "runtime"
+        ? (spec.issuerSecret ?? randomBytes(32).toString("base64url"))
+        : undefined;
+    if (issuerSecret !== undefined) {
+      if (issuerSecret.length < 32)
+        throw new Error("vaultd: the issuer secret must be 32+ characters");
+      if (spec.kind === "tcp" && issuerSecret === spec.secret)
+        throw new Error("vaultd: the issuer secret must differ from the bearer secret");
+      listener.issuer = digest(issuerSecret);
+    }
+    const issuerPart = issuerSecret !== undefined ? { issuerSecret } : {};
     if (spec.kind === "unix") {
       await listenUnix(server, spec.path);
-      listener.endpoint = { kind: "unix", path: spec.path };
+      listener.endpoint = { kind: "unix", path: spec.path, ...issuerPart };
     } else {
       const host = spec.host ?? "127.0.0.1";
       if (!LOOPBACK.has(host)) throw new Error("vaultd: TCP listeners are loopback only");
@@ -419,7 +446,7 @@ export class VaultdServer {
         });
       });
       const port = (server.address() as net.AddressInfo).port;
-      listener.endpoint = { kind: "tcp", host, port, secret };
+      listener.endpoint = { kind: "tcp", host, port, secret, ...issuerPart };
       listener.secret = digest(secret);
       const h = host === "::1" ? "[::1]" : host;
       listener.allowedHosts = new Set([`${h}:${port}`, `localhost:${port}`]);
@@ -455,7 +482,8 @@ export class VaultdServer {
           result: { version: API_VERSION, audience: l.audience },
         });
       }
-      const def = this.lookup(l, req, url);
+      const { def, name } = this.lookup(l, req, url);
+      this.checkIssuer(l, req, name);
       const type = req.headers["content-type"] ?? "";
       if (!/^application\/json\s*(;\s*charset=utf-8\s*)?$/i.test(type))
         throw new ApiError("unsupported-media-type", "content-type must be application/json");
@@ -485,7 +513,23 @@ export class VaultdServer {
       throw new ApiError("unauthorized", "missing or invalid credentials");
   }
 
-  private lookup(l: Listener, req: http.IncomingMessage, url: string): RouteDef {
+  /** Routes that mint or revoke authority need the issuer credential as well (constant time). */
+  private checkIssuer(l: Listener, req: http.IncomingMessage, name: string): void {
+    if (!l.issuer || !isIssuerRoute(name)) return;
+    const v = req.headers[ISSUER_HEADER];
+    if (
+      typeof v !== "string" ||
+      !/^[A-Za-z0-9._~+/=-]{1,512}$/.test(v) ||
+      !timingSafeEqual(digest(v), l.issuer)
+    )
+      throw new ApiError("unauthorized", "the issuer credential is required");
+  }
+
+  private lookup(
+    l: Listener,
+    req: http.IncomingMessage,
+    url: string,
+  ): { def: RouteDef; name: string } {
     const prefix = l.audience === "console" ? `/${API_VERSION}/console/` : `/${API_VERSION}/`;
     // Exact paths only: no query, no encoding, no dot segments.
     if (!url.startsWith(prefix) || !/^[a-z0-9/-]+$/.test(url))
@@ -494,7 +538,7 @@ export class VaultdServer {
     const def = Object.hasOwn(l.routes, name) ? l.routes[name] : undefined;
     if (!def) throw new ApiError("not-found", "unknown route");
     if (req.method !== "POST") throw new ApiError("method-not-allowed", "use POST");
-    return def;
+    return { def, name };
   }
 
   private send(res: http.ServerResponse, status: number, body: unknown, close = false): void {
