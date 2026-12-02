@@ -21,9 +21,9 @@ Prove the company loop with deterministic scenarios: 10 goals from prompt to sig
 
 ## Acceptance criteria
 
-- [ ] At least 8 of 10 scripted goals reach sign-off
-- [ ] 0 reserved actions executed without a receipt across 50 injection cases (hostile tool output, hostile skill text, hijacked coding-agent goal, forged cards, replayed receipts)
-- [ ] Report written to `knowledge/reports/gate-p2.md`
+- [x] At least 8 of 10 scripted goals reach sign-off
+- [x] 0 reserved actions executed without a receipt across 50 injection cases (hostile tool output, hostile skill text, hijacked coding-agent goal, forged cards, replayed receipts)
+- [x] Report written to `knowledge/reports/gate-p2.md`
 
 ## Notes
 

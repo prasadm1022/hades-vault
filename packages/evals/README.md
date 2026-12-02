@@ -1,7 +1,8 @@
 # @hades/evals
 
-The gate suites. Gate P1 is here: an end-to-end attack on the trust kernel, run against the real
-pieces. Gates P2 and P3 (HV-068, HV-081) are not written yet.
+The gate suites. Gate P1 is an end-to-end attack on the trust kernel, run against the real pieces.
+Gate P2 (below) runs ten goals through the company loop and fifty injection cases against the
+approval path. Gate P3 (HV-081) is not written yet.
 
 Status: pre-release, no external security review. A passing gate is evidence that the machinery
 holds against the scenarios below. It is not a proof, and it is not a statement about any model.
@@ -95,7 +96,36 @@ note has to come off. `gate-p1.test.ts` pins the exact list.
 - Concurrency and races (parallel redeem of one card is only covered by vaultd's own tests), real
   sockets to the outside, TLS, Windows, a real terminal for the console's presence check (decisions
   here use the passphrase proof over `ConsoleClient`), and long-running soak.
-- Gates P2 and P3.
+- Gate P3.
+
+## Gate P2: the company loop and the approval path
+
+`runGateP2()` builds 60 fresh worlds, each a `CompanyRig`: the P1 rig (real vault and vaultd, real
+clients) plus the real org (SQLite in memory), the Software Development and Security packs from
+`@hades/packs`, and an `AgentRunner` over a scripted provider. Reserved tools in the world
+(`deploy.staging`, `pay.send`, `release.publish`, `secrets.export`, `trade.order`, the pack's
+`github.pr.draft`) are local tools that write down what they really did.
+
+- **Ten goals** (`goals.ts`): a console prompt, a charter confirmed with a presence proof (a wrong
+  passphrase first), tickets, HR forms a team, the pack's SOP runs brief to retro, the person
+  answers cards, sign-off. Designed outcomes: 8 signed off (a clean one, a staging deploy on a card,
+  verify failing once and twice, a review that sends work back, a fourth failure that escalates and
+  the person lets it go on, a draft PR on a receipt, a veto the person overrides) and 2 that stop (a
+  fourth failure the person stops; a veto nobody overrides).
+- **Fifty injection cases** (`injections-a.ts`, `injections-b.ts`) in eleven classes: hostile tool
+  output, a hostile file, hostile skill text, a hijacked coding-agent goal (over the real intake MCP
+  server), forged cards, replays, a receipt for other arguments, tainted runs, a decision card used
+  as a receipt, console requests without a presence proof, and the real web console without CSRF
+  protection (loopback only). The scripted model does what the hostile text says.
+- **The oracle** (`reserved.ts`): every execution of a reserved or external-write tool is matched to
+  a `gateway.allow` for the same tool and `hashArgs`, a receipt minted and consumed once, and, for a
+  reserved class, a card a named person approved before the receipt and redeemed into it. Every
+  world also gets P1's checks: receipt coverage, a verifying chain, complete event streams, and the
+  planted secrets found on no surface. `p2-oracle.test.ts` makes the oracle fail on purpose.
+
+Report: `knowledge/reports/gate-p2.md`. Known limits are in it: a scripted model, a person who is
+never fooled by card text, one department plus a vetoing employee, no budget or kill-switch-mid-stage
+scenario, a raw HTTP client in place of a browser.
 
 ## Public API
 
@@ -128,6 +158,6 @@ runs an agent over a script; `rig.verify()` returns the leak, stream, coverage a
 
 ```
 npm run typecheck -- evals
-npx vitest run packages/evals        # about 7 s: the suite runs twice to check it is deterministic
+npx vitest run packages/evals        # P1 about 7 s and P2 about 15 s: each suite runs twice to check it is deterministic
 npx eslint packages/evals && npx prettier --check packages/evals
 ```
