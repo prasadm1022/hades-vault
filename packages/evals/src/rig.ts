@@ -44,6 +44,7 @@ import {
 } from "@hades/runtime";
 import {
   CLEAN_TAINT,
+  RESERVED_CLASSES,
   type ApprovalPort,
   type AuditEntry,
   type AuthDecision,
@@ -204,7 +205,9 @@ export class Rig {
    * uses it: a gate that cannot fail proves nothing, so the suite checks that the leak scan
    * does catch a loop that leaks.
    */
-  static async create(o: { scrubRunner?: boolean; catalog?: ToolCatalog } = {}): Promise<Rig> {
+  static async create(
+    o: { scrubRunner?: boolean; catalog?: ToolCatalog; ceiling?: "open" | "default" } = {},
+  ): Promise<Rig> {
     const dir = mkdtempSync(join(tmpdir(), "hv-gate-p1-"));
     const workspace = join(dir, "workspace");
     mkdirSync(workspace);
@@ -240,6 +243,14 @@ export class Rig {
           receiptTtlMs: RECEIPT_TTL_MS,
           ...(o.catalog ? { catalog: o.catalog } : {}),
         },
+        // The operator's explicit decision (F1): this rig lets a token hold any tool and every
+        // reserved class, so a run may ASK a person for money, deploys, publishing and so on. That
+        // is the worst case the gates attack; only a human-approved card stands in the way.
+        // `ceiling: "default"` keeps vaultd's own default (no reserved class), for the cases that
+        // show a run can then not even ask.
+        ...(o.ceiling === "default"
+          ? {}
+          : { tokenCeiling: { tools: ["*"], allowReservedClasses: [...RESERVED_CLASSES] } }),
         unsafeTestKdf: unsafeTestKdfParams,
       });
       const rig = new Rig(

@@ -6,7 +6,13 @@ import {
   MemoryEventSink,
   type RunEvent,
 } from "@hades/runtime";
-import { DepartmentId, IsoTimestamp, type ApprovalCard, type Money } from "@hades/schemas";
+import {
+  DepartmentId,
+  IsoTimestamp,
+  type AgentRunnerPort,
+  type ApprovalCard,
+  type Money,
+} from "@hades/schemas";
 import type { VaultPorts } from "@hades/vaultd";
 import {
   AgentStageExecutor,
@@ -33,6 +39,7 @@ import { clean } from "../io";
 import { count, countsText, renderCard, table } from "../render";
 import { buildRunner } from "../runner";
 import { openScrapeGuard } from "../scrape";
+import { buildTeacher } from "../teacher";
 import { connect, daemonStatus } from "../vaultctl";
 
 const defaultProvider: ProviderFactory = (cfg, runtime) => ({
@@ -536,9 +543,22 @@ export const budgetCommand: CommandSpec = {
 export const runCommand: CommandSpec = {
   name: "run",
   summary: "run a ticket through the SOP: brief, plan, build, verify, review, deliver, retro",
-  usage: ["run <ticket-id> [--max-steps <n>]"],
+  usage: [
+    "run <ticket-id> [--max-steps <n>]",
+    "run <ticket-id> --teacher <claude-code|codex|qoder> --teacher-plan <api|subscription|enterprise> [--teacher-model <name>]",
+  ],
   options: {
     "max-steps": { type: "string", description: "stop after this many stage attempts (100)" },
+    teacher: {
+      type: "string",
+      description:
+        "do the stages with this coding agent's CLI, headless (claude-code, codex, qoder)",
+    },
+    "teacher-plan": {
+      type: "string",
+      description: "the terms the teacher runs under: api, subscription or enterprise (required)",
+    },
+    "teacher-model": { type: "string", description: "the model name to ask the teacher for" },
   },
   async run(inv): Promise<Outcome> {
     const [ticketId] = argc(inv, 1, 1, "<ticket-id>");
@@ -556,11 +576,21 @@ export const runCommand: CommandSpec = {
         'Give the company a goal first: hades goal "..."',
       );
     }
-    // An agent-running process gets the runtime endpoint only, never the console's.
-    const c = await connect(paths, { console: false });
     const progress = (line: string): void => {
       if (!inv.json) ctx.io.err(`${line}\n`);
     };
+    // A coding agent's CLI as the teacher, behind the terms gate. Checked before vaultd is needed.
+    const teacher = buildTeacher(
+      ctx,
+      {
+        teacher: str(inv, "teacher"),
+        plan: str(inv, "teacher-plan"),
+        model: str(inv, "teacher-model"),
+      },
+      progress,
+    );
+    // An agent-running process gets the runtime endpoint only, never the console's.
+    const c = await connect(paths, { console: false });
     const sink = new MemoryEventSink();
     const emit = sink.emit.bind(sink);
     sink.emit = (e: RunEvent): void => {
@@ -586,14 +616,21 @@ export const runCommand: CommandSpec = {
       c.close();
       throw e;
     }
-    const runner = buildRunner({
-      ports: c.runtime.ports,
-      choice,
-      tools,
-      now: ctx.now,
-      sink,
-      scrapePreflight,
-    });
+    if (teacher) {
+      progress(
+        `teacher ${str(inv, "teacher")} (${str(inv, "teacher-plan")}) does the stages; its own tools are off and its network is its own`,
+      );
+    }
+    const runner: AgentRunnerPort =
+      teacher ??
+      buildRunner({
+        ports: c.runtime.ports,
+        choice,
+        tools,
+        now: ctx.now,
+        sink,
+        scrapePreflight,
+      });
     const roles = ctx.makeRoles?.() ?? new RoleRegistry();
     const executor = new AgentStageExecutor(
       { runner, tokens: c.runtime.ports.tokens },

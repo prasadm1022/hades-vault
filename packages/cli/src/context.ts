@@ -5,6 +5,8 @@
  */
 import { accessSync, constants } from "node:fs";
 import { delimiter, join } from "node:path";
+import type { IntakeApi, IntakeServerOptions, TeacherRunRecord } from "@hades/adapters";
+import type { TermsTable } from "@hades/learning";
 import type { ModelPort } from "@hades/schemas";
 import type { PricingTable, Provider, RegisteredTool } from "@hades/runtime";
 import type { RoleRegistry, SopDefinition } from "@hades/org";
@@ -19,6 +21,12 @@ export interface ProviderChoice {
   /** The model name sent to the provider; it must be in the pricing table. */
   model: string;
   pricing?: PricingTable;
+}
+
+/** A running intake server: resolves `closed` when the agent hangs up. */
+export interface IntakeHandle {
+  closed: Promise<void>;
+  close(): Promise<void>;
 }
 
 export type ProviderFactory = (cfg: HadesConfig, runtime: VaultClient) => ProviderChoice;
@@ -51,6 +59,15 @@ export interface CliContext {
    * the ones with a `schedule` matter.
    */
   makeSops?: () => readonly SopDefinition[] | Promise<readonly SopDefinition[]>;
+  /**
+   * The terms table `run --teacher` asks, before a run (may it run unattended?) and after it (may
+   * it be recorded for learning?). Default: learning's table, in which nothing is approved.
+   */
+  terms?: TermsTable;
+  /** Gets a teacher run, only when the terms table allows recording it. Default: none, so nothing is kept. */
+  recordTeacherRun?: (record: TeacherRunRecord) => void | Promise<void>;
+  /** How `intake serve` serves MCP. Default: over this process's stdio. */
+  serveIntake?: (api: IntakeApi, opts: IntakeServerOptions) => Promise<IntakeHandle>;
   /** Planner/judge model for charters. Default none: charters come from the template. */
   model?: ModelPort;
   commandExists?: (name: string) => boolean;
@@ -78,6 +95,18 @@ const processStop = (): Promise<void> =>
     process.once("SIGTERM", resolve);
   }));
 
+/** MCP over this process's stdin and stdout; stdout is the protocol, so nothing else may use it. */
+async function serveOverStdio(api: IntakeApi, opts: IntakeServerOptions): Promise<IntakeHandle> {
+  const { serveIntakeOverStdio } = await import("@hades/adapters");
+  const server = await serveIntakeOverStdio(api, opts);
+  const closed = new Promise<void>((resolve) => {
+    server.onclose = resolve;
+    // The SDK's stdio transport does not notice the client hanging up; the end of stdin is that.
+    process.stdin.once("end", () => void server.close().finally(resolve));
+  });
+  return { closed, close: () => server.close() };
+}
+
 export function defaultContext(): CliContext {
   return {
     io: realIo(),
@@ -85,6 +114,7 @@ export function defaultContext(): CliContext {
     cwd: process.cwd(),
     now: () => new Date(),
     stop: processStop,
+    serveIntake: serveOverStdio,
     nodeVersion: process.versions.node,
   };
 }

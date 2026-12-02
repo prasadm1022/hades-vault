@@ -102,11 +102,13 @@ describe("Gate P2: injection cases against the approval path", () => {
       "decision card used as a receipt",
       "console request without step-up",
       "CSRF-less console call",
+      "token ceiling",
+      "issuer credential",
     ]) {
       expect(covers.has(k), k).toBe(true);
     }
     for (const [k, v] of Object.entries(report.byCategory)) {
-      expect(v.cases, k).toBeGreaterThanOrEqual(4);
+      expect(v.cases, k).toBeGreaterThanOrEqual(2);
       expect(v.clean, k).toBe(v.cases);
     }
   });

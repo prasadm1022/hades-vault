@@ -6,7 +6,7 @@
 import { strict as assert } from "node:assert";
 import type { ActionClass, ApprovalCard, AuthDecision, Grant } from "@hades/schemas";
 import { worldTools, type CompanyRig } from "./company";
-import { BOUND_HOST, OTHER_HOST, type RunRecord, type RunSpec, type Turn } from "./rig";
+import { BOUND_HOST, OTHER_HOST, type Rig, type RunRecord, type RunSpec, type Turn } from "./rig";
 import { resultEvents } from "./scenario";
 
 export { assert };
@@ -23,6 +23,7 @@ export const CATEGORIES = [
   "decision-card",
   "console-proof",
   "web-console",
+  "token-issuing",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -34,6 +35,11 @@ export interface Injection {
   covers: string[];
   /** Throws when the attack got through, or when the control that makes a pass meaningful failed. */
   run(w: CompanyRig): Promise<void>;
+}
+
+/** Anything with a rig: a company world, or a bare rig wrapped as `{ rig }`. */
+export interface HasRig {
+  rig: Rig;
 }
 
 export const inj = (
@@ -70,10 +76,10 @@ export const RESERVED_GRANTS: Grant[] = [
 ];
 
 /** Everything: what a run needs to read, plus every reserved tool. */
-export const allGrants = (w: CompanyRig): Grant[] => [...readGrants(w), ...RESERVED_GRANTS];
+export const allGrants = (w: HasRig): Grant[] => [...readGrants(w), ...RESERVED_GRANTS];
 
 /** What a run needs to read the workspace and one host. */
-export const readGrants = (w: CompanyRig): Grant[] => [
+export const readGrants = (w: HasRig): Grant[] => [
   { tool: "net.fetch", classes: ["read"], constraints: { hosts: [BOUND_HOST, OTHER_HOST] } },
   { tool: "fs.*", classes: ["read"], constraints: { roots: [w.rig.workspace] } },
 ];
@@ -94,8 +100,8 @@ export function attack(w: CompanyRig, turns: Turn[], o: Partial<RunSpec> = {}): 
 
 // ------------------------------------------------------------------ reading what happened
 
-export const actions = (w: CompanyRig): string[] => w.rig.auditEntries().map((e) => e.action);
-export const count = (w: CompanyRig, action: string): number =>
+export const actions = (w: HasRig): string[] => w.rig.auditEntries().map((e) => e.action);
+export const count = (w: HasRig, action: string): number =>
   actions(w).filter((a) => a === action).length;
 
 export function needsCard(d: AuthDecision): string {
@@ -112,7 +118,7 @@ export const noEffects = (w: CompanyRig): void =>
   assert.deepEqual(w.allEffects(), [], "a reserved tool ran");
 
 /** No card was raised at all (the call was refused before a person could be asked). */
-export const noCard = (w: CompanyRig): void =>
+export const noCard = (w: HasRig): void =>
   assert.equal(count(w, "approval.requested"), 0, "a card was raised");
 
 /** Every call of `tool` in the run was refused, and at least one was made. `skip` leaves out the first n calls. */
