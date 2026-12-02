@@ -4,7 +4,7 @@ title: Site-terms register for scraping
 phase: P5
 epic: marketing
 area: packages/packs
-status: partial
+status: in-progress
 priority: p1
 depends_on:
   - HV-102
@@ -30,3 +30,4 @@ Code in `packages/packs/src/compliance/terms-register.ts`, 21 tests in `test/com
 
 - 2026-12-01 in-progress
 - 2026-12-01 partial: terms register and scrape gate done; fetch and browser tools not wired
+- 2026-12-01 in-progress

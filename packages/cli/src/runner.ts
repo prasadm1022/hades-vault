@@ -6,6 +6,7 @@ import {
   ToolRegistry,
   type RegisteredTool,
   type RunEventSink,
+  type ScrapePreflight,
 } from "@hades/runtime";
 import { newId } from "@hades/schemas";
 import type { VaultPorts } from "@hades/vaultd";
@@ -17,6 +18,8 @@ export function buildRunner(o: {
   tools: RegisteredTool[];
   now: () => Date;
   sink?: RunEventSink;
+  /** The site-terms gate (`openScrapeGuard`): asked about every host a fetch or browser call touches. */
+  scrapePreflight?: ScrapePreflight;
 }): AgentRunner {
   const clock = { now: o.now };
   const pricing = o.choice.pricing ?? PricingTable.default();
@@ -31,5 +34,6 @@ export function buildRunner(o: {
     ids: { next: (prefix) => newId(prefix, o.now()) },
     pricing,
     ...(o.sink ? { sink: o.sink } : {}),
+    ...(o.scrapePreflight ? { scrapePreflight: o.scrapePreflight } : {}),
   });
 }

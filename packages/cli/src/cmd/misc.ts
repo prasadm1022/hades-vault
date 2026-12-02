@@ -1,12 +1,11 @@
 /** `hades skills`, `hades audit verify` and `hades kill`. */
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { formatAuditReport } from "@hades/packs";
 import { Keyring, SkillRegistry } from "@hades/skills";
 import { Vault } from "@hades/vault";
 import { argc, flag, str, type CommandSpec, type Invocation, type Outcome } from "../command";
 import { auditCheckExit, checkAudit } from "../auditcheck";
-import { readConfig, type HadesConfig, type Paths } from "../config";
+import { readConfig, type HadesConfig } from "../config";
 import { CliError, ExitCode } from "../exit";
 import { clean } from "../io";
 import { table } from "../render";
@@ -92,8 +91,6 @@ async function openVaultForAudit(
   }
 }
 
-const ledgerFileOf = (paths: Paths): string => join(paths.home, "ledger.json");
-
 export const auditCommand: CommandSpec = {
   name: "audit",
   summary: "verify the vault's audit log, or run the deterministic audit checks",
@@ -118,7 +115,7 @@ export const auditCommand: CommandSpec = {
         // The four checks of the QA pack, read-only, over this vault and this company. There is
         // no flag to skip, add or reconfigure one: that is the point of running them here.
         const run = await checkAudit(
-          { vault, orgDb: paths.orgDb, ledgerFile: ledgerFileOf(paths), anchor },
+          { vault, orgDb: paths.orgDb, ledgerFile: paths.ledger, anchor },
           ctx.now,
         );
         const { report, coverage, looked } = run;

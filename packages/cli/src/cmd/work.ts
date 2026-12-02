@@ -32,6 +32,7 @@ import { CliError, ExitCode } from "../exit";
 import { clean } from "../io";
 import { count, countsText, renderCard, table } from "../render";
 import { buildRunner } from "../runner";
+import { openScrapeGuard } from "../scrape";
 import { connect, daemonStatus } from "../vaultctl";
 
 const defaultProvider: ProviderFactory = (cfg, runtime) => ({
@@ -572,7 +573,27 @@ export const runCommand: CommandSpec = {
     };
     const tools = ctx.makeTools?.(cfg) ?? createBuiltinTools({ gh: false });
     const choice = (ctx.makeProvider ?? defaultProvider)(cfg, c.runtime);
-    const runner = buildRunner({ ports: c.runtime.ports, choice, tools, now: ctx.now, sink });
+    // The site-terms gate: a skill that declares scraping reads only hosts a person has reviewed.
+    let scrapePreflight;
+    try {
+      scrapePreflight = await openScrapeGuard({
+        paths,
+        audit: c.runtime.ports.audit,
+        now: ctx.now,
+        ...(ctx.makeSkills ? { skills: ctx.makeSkills } : {}),
+      });
+    } catch (e) {
+      c.close();
+      throw e;
+    }
+    const runner = buildRunner({
+      ports: c.runtime.ports,
+      choice,
+      tools,
+      now: ctx.now,
+      sink,
+      scrapePreflight,
+    });
     const roles = ctx.makeRoles?.() ?? new RoleRegistry();
     const executor = new AgentStageExecutor(
       { runner, tokens: c.runtime.ports.tokens },

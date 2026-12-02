@@ -46,6 +46,12 @@ export interface Paths {
   skillsDir: string;
   /** Where `hades vault start` records the daemon it started. */
   daemonState: string;
+  /** The site-terms register: a reviewed list of hosts a scraping skill may read. Written by people. */
+  siteTerms: string;
+  /** A finance ledger snapshot, if the company keeps books; `audit check` verifies it. */
+  ledger: string;
+  /** When each schedule last ran (`hades schedule run-due`). */
+  scheduleState: string;
 }
 
 export function resolveHome(env: Record<string, string | undefined>, flag?: string): string {
@@ -60,6 +66,9 @@ export const pathsFor = (home: string): Paths => ({
   orgDb: join(home, "org.sqlite"),
   skillsDir: join(home, "skills"),
   daemonState: join(home, "run", "vaultd.json"),
+  siteTerms: join(home, "site-terms.json"),
+  ledger: join(home, "ledger.json"),
+  scheduleState: join(home, "schedule-state.json"),
 });
 
 export function readConfig(paths: Paths): HadesConfig {

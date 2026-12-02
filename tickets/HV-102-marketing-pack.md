@@ -4,7 +4,7 @@ title: Marketing pack
 phase: P5
 epic: packs
 area: packages/packs
-status: partial
+status: in-progress
 priority: p1
 depends_on:
   - HV-101
@@ -41,3 +41,4 @@ Not done:
 
 - 2026-12-01 in-progress
 - 2026-12-01 partial: marketing pack; the 6-hour schedule is declared, no scheduler exists
+- 2026-12-01 in-progress

@@ -12,6 +12,7 @@ import type { unsafeTestKdfParams } from "@hades/vault";
 import type { VaultClient } from "@hades/vaultd";
 import type { HadesConfig } from "./config";
 import { realIo, type CliIo } from "./io";
+import type { SkillInUse } from "./scrape";
 
 export interface ProviderChoice {
   provider: Provider;
@@ -39,6 +40,12 @@ export interface CliContext {
   makeTools?: (cfg: HadesConfig) => RegisteredTool[];
   /** Role templates. Default: org's built-ins; packs register theirs here. */
   makeRoles?: () => RoleRegistry;
+  /**
+   * The skills a run may use: name, the task types each covers and the tools it requires. The
+   * site-terms gate reads them to know which runs declare scraping. Default: the installed,
+   * verified skills in `<home>/skills`; packs plug theirs in here.
+   */
+  makeSkills?: () => readonly SkillInUse[] | Promise<readonly SkillInUse[]>;
   /** Planner/judge model for charters. Default none: charters come from the template. */
   model?: ModelPort;
   commandExists?: (name: string) => boolean;
