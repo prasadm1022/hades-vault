@@ -335,16 +335,28 @@ describe("step-up and second approver", () => {
     ).toBe("approved");
   });
 
-  it("second approver: two distinct humans, each with step-up", async () => {
-    const { request, svc } = await setup({ approvals: { secondApproverFor: ["irreversible"] } });
+  it("second approver: two distinct humans, each with a passphrase of their own", async () => {
+    const { request, svc } = await setup({
+      approvals: { secondApproverFor: ["irreversible"] },
+      stepUp: {
+        verifyPassphrase: async (who, p) => p === `${PASS}/${who}`,
+        passphraseScope: "per-approver",
+      },
+    });
+    const proof = (who: string) =>
+      ({ method: "passphrase", passphrase: `${PASS}/${who}` }) as const;
     const card = await request();
     expect(card.requires.secondApprover).toBe(true);
-    const first = await svc.decide(card.id, { decision: "approve", by: "alice", stepUp });
+    const first = await svc.decide(card.id, {
+      decision: "approve",
+      by: "alice",
+      stepUp: proof("alice"),
+    });
     expect(first.status).toBe("pending");
     await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).rejects.toThrow(/pending/);
-    await expect(svc.decide(card.id, { decision: "approve", by: "alice", stepUp })).rejects.toThrow(
-      /already approved/,
-    );
+    await expect(
+      svc.decide(card.id, { decision: "approve", by: "alice", stepUp: proof("alice") }),
+    ).rejects.toThrow(/already approved/);
     await expect(
       svc.decide(card.id, {
         decision: "approve",
@@ -353,7 +365,11 @@ describe("step-up and second approver", () => {
       }),
     ).rejects.toThrow(StepUpError);
     expect((await svc.get(card.id))?.status).toBe("pending");
-    const second = await svc.decide(card.id, { decision: "approve", by: "bob", stepUp });
+    const second = await svc.decide(card.id, {
+      decision: "approve",
+      by: "bob",
+      stepUp: proof("bob"),
+    });
     expect(second.status).toBe("approved");
     expect(second.decidedBy).toBe("alice,bob");
     await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).resolves.toBeDefined();

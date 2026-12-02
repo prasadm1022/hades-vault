@@ -74,6 +74,23 @@ describe("a card is spent only by the run and employee that asked", () => {
     await expect(svc.redeem(cardId, PAY.tool, PAY.args, right)).resolves.toMatchObject({ cardId });
   });
 
+  it("the stored binding is what counts, not the card's display facts", async () => {
+    const env = makePayEnv();
+    const { cardId } = await approvedCardFor(env);
+    const svc = env.core.approvals;
+    // Facts are text for a human (and pass through the scrubber); tampering with them changes nothing.
+    const rec = await env.store.get<{ card: { facts: Record<string, string> } }>(`cards/${cardId}`);
+    if (!rec) throw new Error("card record missing");
+    rec.card.facts.employee = "e_other";
+    await env.store.put(`cards/${cardId}`, rec);
+    await expect(
+      svc.redeem(cardId, PAY.tool, PAY.args, { runId: "run_victim", employeeId: "e_other" }),
+    ).rejects.toThrow(/different run or employee/);
+    await expect(
+      svc.redeem(cardId, PAY.tool, PAY.args, { runId: "run_victim", employeeId: "e_victim" }),
+    ).resolves.toMatchObject({ cardId });
+  });
+
   it("a card stored before the binding existed falls back to its facts, and fails closed without them", async () => {
     const env = makePayEnv();
     const { cardId } = await approvedCardFor(env);

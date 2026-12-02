@@ -129,6 +129,14 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   that names no identity. Another employee under the same run id gets a card of its own and cannot
   find or spend the first one. Cards stored before the binding existed fall back to their
   `employee` fact, and without it fail closed.
+- **A second approver needs a second credential (F4).** A card that needs two approvers needs a
+  presence proof from each, from two different people and with two different factors. The step-up
+  verifier names the factor: `totp:<hash of the secret>` (per approver, so one secret under two names is
+  one factor), `passphrase:<subject>` (only with `passphraseScope: "per-approver"`) or
+  `passphrase:shared`, the vault passphrase, which is one secret for everybody and so can be only one of
+  the two. With only the vault passphrase configured, which is what the daemon wires, such a card can
+  never be approved (it expires to deny): enrol per-approver TOTP secrets with `core.stepUp.totpSecret`.
+  The factors used are recorded in the card record, the audit entry and the card's `decision.factors` fact.
 - **Receipts never leave.** The gateway mints and consumes receipts itself; callers only name an
   approved card. The runtime port's `redeem` always refuses.
 - **Keys are per process.** Signing and receipt keys are generated at start and never written
@@ -171,7 +179,9 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   malformed requests are counted in `server.stats()` but not audited (a flood would flood the log).
 - No TOTP enrolment storage: pass `core.stepUp.totpSecret` to `startVaultd`. Key rotation is
   supported by `TokenService` (`verifyKeys`) but not wired to a persisted key.
-- The second approver is whoever the console says it is (`by`); there is no user directory.
+- The second approver is whoever the console says it is (`by`); there is no user directory, and
+  nothing stores TOTP enrolments: until `core.stepUp.totpSecret` is wired (the CLI does not),
+  cards that need a second approver cannot be approved.
 - Nothing runs `receiptCoverage` on a schedule.
 - Only the connectors that ship are in the catalog, and nothing runs a connector's code behind the
   gateway yet: classification exists, execution does not.

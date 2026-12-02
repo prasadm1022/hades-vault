@@ -49,6 +49,8 @@ interface CardRecord {
   card: ApprovalCard;
   /** Humans who have approved so far (for second-approver cards). */
   approvals: string[];
+  /** The credential factor each of them proved presence with, same order (F4). */
+  factors?: string[];
   /** Gateway tool cards only. Cards stored before this field existed fall back to their facts. */
   bind?: CardBinding;
 }
@@ -189,7 +191,13 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       ),
       requires: {
         // Requirements can only be strengthened here, never weakened.
-        stepUp: c.requires.stepUp || reserved || c.kind === "credential",
+        stepUp:
+          c.requires.stepUp ||
+          reserved ||
+          c.kind === "credential" ||
+          // Two approvers who prove nothing are one click twice.
+          c.requires.secondApprover ||
+          (c.actionClass !== undefined && this.needsSecond(c.actionClass)),
         secondApprover:
           c.requires.secondApprover ||
           (c.actionClass !== undefined && this.needsSecond(c.actionClass)),
@@ -312,7 +320,22 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     if (!r) return undefined;
     const c = ApprovalCard.safeParse(r.card);
     if (!c.success || !Array.isArray(r.approvals)) throw new ApprovalError("corrupt card record");
-    return { card: c.data, approvals: r.approvals };
+    // Everything the record holds comes through: the binding (F3) and the factors (F4) are what
+    // the checks run on, so dropping them here would quietly turn the checks off.
+    const bind =
+      r.bind && typeof r.bind.runId === "string" && typeof r.bind.employeeId === "string"
+        ? { runId: r.bind.runId, employeeId: r.bind.employeeId }
+        : undefined;
+    const factors =
+      Array.isArray(r.factors) && r.factors.every((f) => typeof f === "string")
+        ? r.factors
+        : undefined;
+    return {
+      card: c.data,
+      approvals: r.approvals,
+      ...(bind ? { bind } : {}),
+      ...(factors ? { factors } : {}),
+    };
   }
 
   /** Load a card, expiring it first if its time is up (must run under the lock). */
@@ -426,7 +449,14 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       }
 
       if (r.approvals.includes(by)) throw new ApprovalError("this approver has already approved");
-      const stepUpNeeded = card.requires.stepUp || this.opts.requireStepUpForAll === true;
+      const stepUpNeeded =
+        card.requires.stepUp ||
+        card.requires.secondApprover ||
+        this.opts.requireStepUpForAll === true;
+      // Approvals recorded before factors were kept count as the shared passphrase: they can
+      // never be the "other" factor of a second approver.
+      const factors = r.approvals.map((_, i) => r.factors?.[i] ?? "passphrase:shared");
+      let factor = "none";
       if (stepUpNeeded) {
         const v = await this.opts.presence.verify(by, input.stepUp);
         if (!v.ok) {
@@ -438,16 +468,35 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
           });
           throw new StepUpError(`step-up failed: ${v.reason}`);
         }
+        // A verifier that names no factor is one secret for everybody: fail closed.
+        factor = v.factor ?? "unknown:shared";
+        if (card.requires.secondApprover && factors.includes(factor)) {
+          await this.opts.audit.append({
+            actor: by,
+            action: "approval.refused",
+            subject: card.id,
+            data: { cardId: card.id, reason: "same credential factor", factor },
+          });
+          throw new ApprovalError(
+            "a second approver needs a different credential: this one has already approved",
+          );
+        }
       }
       const approvals = [...r.approvals, by];
+      const allFactors = [...factors, factor];
       const needed = card.requires.secondApprover ? 2 : 1;
       if (approvals.length < needed) {
-        await this.opts.store.put(`cards/${card.id}`, { card, approvals } satisfies CardRecord);
+        await this.opts.store.put(`cards/${card.id}`, {
+          ...r,
+          card,
+          approvals,
+          factors: allFactors,
+        } satisfies CardRecord);
         await this.opts.audit.append({
           actor: by,
           action: "approval.partial",
           subject: card.id,
-          data: { cardId: card.id, approvals: approvals.length, needed },
+          data: { cardId: card.id, approvals: approvals.length, needed, factor },
         });
         return card;
       }
@@ -456,13 +505,23 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
         status: "approved",
         decidedBy: approvals.join(","),
         decidedAt: now,
+        // Which credential each approver used, for whoever reads the card afterwards.
+        facts: {
+          ...card.facts,
+          "decision.factors": approvals.map((a, i) => `${a}: ${allFactors[i]}`).join("; "),
+        },
       };
-      await this.opts.store.put(`cards/${card.id}`, { card: next, approvals } satisfies CardRecord);
+      await this.opts.store.put(`cards/${card.id}`, {
+        ...r,
+        card: next,
+        approvals,
+        factors: allFactors,
+      } satisfies CardRecord);
       await this.opts.audit.append({
         actor: by,
         action: "approval.approved",
         subject: card.id,
-        data: { cardId: card.id, approvers: approvals, stepUp: stepUpNeeded },
+        data: { cardId: card.id, approvers: approvals, factors: allFactors, stepUp: stepUpNeeded },
       });
       this.notify(next);
       return next;

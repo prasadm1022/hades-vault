@@ -93,7 +93,14 @@ export function verifyTotp(
 }
 
 export type StepUpResult =
-  { ok: true } | { ok: false; reason: "invalid" | "locked" | "rate-limited" | "unavailable" };
+  /**
+   * `factor` names the credential that proved presence: `totp:<hash of the secret>`,
+   * `passphrase:<subject>` (a per-approver passphrase) or `passphrase:shared` (one secret for
+   * everybody). A verifier that does not say is treated as shared. Two approvals of one card
+   * count as two only when both the people and the factors differ (F4).
+   */
+  | { ok: true; factor?: string }
+  | { ok: false; reason: "invalid" | "locked" | "rate-limited" | "unavailable" };
 
 export interface PresenceVerifier {
   verify(subject: string, proof: unknown): Promise<StepUpResult>;
@@ -103,6 +110,12 @@ export interface StepUpOptions {
   clock: ClockPort;
   /** Checks a passphrase for a subject; normally the vault keystore. Should be constant-time. */
   verifyPassphrase?: (subject: string, passphrase: string) => Promise<boolean>;
+  /**
+   * Whose passphrase `verifyPassphrase` checks. `shared` (default, and what the vault keystore
+   * is) is one secret that proves nobody in particular, so it can be the factor of only one
+   * approval of a card. `per-approver` means each subject has a passphrase of their own.
+   */
+  passphraseScope?: "shared" | "per-approver";
   /** TOTP shared secret for a subject, if it has enrolled. */
   totpSecret?: (subject: string) => Promise<Uint8Array | undefined>;
   totp?: TotpOptions;
@@ -232,17 +245,17 @@ export class StepUpVerifier implements PresenceVerifier {
     s.attempts.push(now);
 
     const parsed = StepUpProof.safeParse(proof);
-    let ok = false;
+    let factor: string | undefined;
     if (parsed.success) {
       try {
-        ok = await this.check(subject, parsed.data, s, now);
+        factor = await this.check(subject, parsed.data, s, now);
       } catch {
-        ok = false;
+        factor = undefined;
       }
     }
-    if (ok) {
+    if (factor !== undefined) {
       s.failures = 0;
-      return { ok: true };
+      return { ok: true, factor };
     }
     s.failures += 1;
     if (s.failures >= this.maxFailures) {
@@ -253,23 +266,32 @@ export class StepUpVerifier implements PresenceVerifier {
     return { ok: false, reason: "invalid" };
   }
 
+  /** The factor that proved presence, or undefined when the proof is wrong. */
   private async check(
     subject: string,
     proof: StepUpProof,
     s: SubjectState,
     now: number,
-  ): Promise<boolean> {
+  ): Promise<string | undefined> {
     if (proof.method === "passphrase") {
-      if (!this.opts.verifyPassphrase) return false;
-      return (await this.opts.verifyPassphrase(subject, proof.passphrase)) === true;
+      if (!this.opts.verifyPassphrase) return undefined;
+      if ((await this.opts.verifyPassphrase(subject, proof.passphrase)) !== true) return undefined;
+      return this.opts.passphraseScope === "per-approver"
+        ? `passphrase:${subject}`
+        : "passphrase:shared";
     }
-    if (!this.opts.totpSecret) return false;
+    if (!this.opts.totpSecret) return undefined;
     const secret = await this.opts.totpSecret(subject);
-    if (!secret) return false;
+    if (!secret) return undefined;
     const matched = verifyTotp(secret, proof.code, Math.floor(now / 1000), this.opts.totp);
     // Each code is single use: a code at or before the last accepted step is a replay.
-    if (matched === undefined || matched <= s.lastTotpCounter) return false;
+    if (matched === undefined || matched <= s.lastTotpCounter) return undefined;
     s.lastTotpCounter = matched;
-    return true;
+    // Named by the secret, not the subject: two names enrolled with one secret are one factor.
+    return `totp:${createHash("sha256")
+      .update("hades-vault/totp-factor/v1\0")
+      .update(secret)
+      .digest("hex")
+      .slice(0, 16)}`;
   }
 }

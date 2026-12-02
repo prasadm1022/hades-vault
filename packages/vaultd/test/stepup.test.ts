@@ -95,7 +95,7 @@ const mk = (o: Partial<ConstructorParameters<typeof StepUpVerifier>[0]> = {}) =>
 describe("StepUpVerifier", () => {
   it("accepts the right passphrase for the right subject", async () => {
     const { v } = mk();
-    expect(await v.verify("alice", { method: "passphrase", passphrase: PASS })).toEqual({
+    expect(await v.verify("alice", { method: "passphrase", passphrase: PASS })).toMatchObject({
       ok: true,
     });
     expect(await v.verify("bob", { method: "passphrase", passphrase: PASS })).toEqual({
@@ -107,13 +107,15 @@ describe("StepUpVerifier", () => {
   it("accepts a TOTP code once, then treats the same step as a replay", async () => {
     const { v, clock } = mk();
     const code = totp(S1, 59);
-    expect(await v.verify("alice", { method: "totp", code })).toEqual({ ok: true });
+    expect(await v.verify("alice", { method: "totp", code })).toMatchObject({ ok: true });
     expect(await v.verify("alice", { method: "totp", code })).toEqual({
       ok: false,
       reason: "invalid",
     });
     clock.advance(30_000);
-    expect(await v.verify("alice", { method: "totp", code: totp(S1, 89) })).toEqual({ ok: true });
+    expect(await v.verify("alice", { method: "totp", code: totp(S1, 89) })).toMatchObject({
+      ok: true,
+    });
   });
 
   it("refuses malformed proofs, unknown methods and missing secrets", async () => {
@@ -161,7 +163,7 @@ describe("StepUpVerifier", () => {
     clock.advance(59_999);
     expect(await v.verify("alice", good)).toEqual({ ok: false, reason: "locked" });
     clock.advance(1);
-    expect(await v.verify("alice", good)).toEqual({ ok: true });
+    expect(await v.verify("alice", good)).toMatchObject({ ok: true });
     expect(v.isLocked("alice")).toBe(false);
   });
 
@@ -174,7 +176,7 @@ describe("StepUpVerifier", () => {
     expect((await v.verify("alice", good)).ok).toBe(true);
     await v.verify("alice", bad);
     await v.verify("alice", bad);
-    expect(await v.verify("alice", good)).toEqual({ ok: true });
+    expect(await v.verify("alice", good)).toMatchObject({ ok: true });
   });
 
   it("rate limits attempts per window, then recovers", async () => {
@@ -220,7 +222,7 @@ describe("StepUpVerifier with a store: a restart resets nothing", () => {
     const b = restart(store, clock, opts);
     expect(await b.verify("alice", good)).toEqual({ ok: false, reason: "locked" });
     clock.advance(60_000);
-    expect(await restart(store, clock, opts).verify("alice", good)).toEqual({ ok: true });
+    expect(await restart(store, clock, opts).verify("alice", good)).toMatchObject({ ok: true });
   });
 
   it("a failure streak carries over, so a crash is not a free guess", async () => {
@@ -251,7 +253,7 @@ describe("StepUpVerifier with a store: a restart resets nothing", () => {
     const store = new MemoryStore();
     const clock = new FakeClock(59_000);
     const code = totp(S1, 59);
-    expect(await restart(store, clock).verify("alice", { method: "totp", code })).toEqual({
+    expect(await restart(store, clock).verify("alice", { method: "totp", code })).toMatchObject({
       ok: true,
     });
     expect(await restart(store, clock).verify("alice", { method: "totp", code })).toEqual({
@@ -277,7 +279,7 @@ describe("StepUpVerifier with a store: a restart resets nothing", () => {
       verifyPassphrase: async () => true,
       store,
     });
-    expect(await weird.verify("../../a b\n/c", good)).toEqual({ ok: true });
+    expect(await weird.verify("../../a b\n/c", good)).toMatchObject({ ok: true });
     expect((await store.list("stepup/")).every((r) => /^stepup\/[0-9a-f]{64}$/.test(r.key))).toBe(
       true,
     );
