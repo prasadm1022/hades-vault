@@ -2,6 +2,7 @@ import type { CommandSpec } from "./command";
 import { demoCommand } from "./demo";
 import { doctorCommand, initCommand } from "./cmd/init";
 import { auditCommand, killCommand, skillsCommand } from "./cmd/misc";
+import { scheduleCommand } from "./cmd/schedule";
 import { consoleCommand, vaultCommand } from "./cmd/vault";
 import {
   approveCommand,
@@ -32,5 +33,6 @@ export const COMMANDS: CommandSpec[] = [
   budgetCommand,
   killCommand,
   runCommand,
+  scheduleCommand,
   demoCommand,
 ];

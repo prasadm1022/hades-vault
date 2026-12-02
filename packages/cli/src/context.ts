@@ -7,7 +7,7 @@ import { accessSync, constants } from "node:fs";
 import { delimiter, join } from "node:path";
 import type { ModelPort } from "@hades/schemas";
 import type { PricingTable, Provider, RegisteredTool } from "@hades/runtime";
-import type { RoleRegistry } from "@hades/org";
+import type { RoleRegistry, SopDefinition } from "@hades/org";
 import type { unsafeTestKdfParams } from "@hades/vault";
 import type { VaultClient } from "@hades/vaultd";
 import type { HadesConfig } from "./config";
@@ -46,6 +46,11 @@ export interface CliContext {
    * verified skills in `<home>/skills`; packs plug theirs in here.
    */
   makeSkills?: () => readonly SkillInUse[] | Promise<readonly SkillInUse[]>;
+  /**
+   * SOP definitions, for `hades schedule`. Default: every pack that ships in this checkout. Only
+   * the ones with a `schedule` matter.
+   */
+  makeSops?: () => readonly SopDefinition[] | Promise<readonly SopDefinition[]>;
   /** Planner/judge model for charters. Default none: charters come from the template. */
   model?: ModelPort;
   commandExists?: (name: string) => boolean;
