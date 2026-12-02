@@ -175,7 +175,10 @@ describe("gateway matrix: action class x taint x approval state x grant", () => 
             case "consumed":
               cardId = (await svc.requestForCall(call, claims)).id;
               await approver(cardId);
-              await svc.redeem(cardId, tool, call.args);
+              await svc.redeem(cardId, tool, call.args, {
+                runId: claims.sub,
+                employeeId: claims.employeeId,
+              });
               break;
             case "wrong-args":
               cardId = (

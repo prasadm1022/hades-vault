@@ -65,6 +65,7 @@ export {
   WEEKLY_CARD_TARGET,
   type ApprovalDecider,
   type ApprovalServiceOptions,
+  type CardBinding,
   type DecideInput,
   type Digest,
 } from "./approvals";

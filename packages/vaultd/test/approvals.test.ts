@@ -14,6 +14,9 @@ const DAY = 24 * 60 * 60_000;
 const PUSH = { tool: "git", args: { subcommand: "pull-request-merge", repo: "acme/app" } };
 const MONEY = { tool: "pay.send", args: { to: "acme", amount: "1000", currency: "USD" } };
 
+/** The run and employee `env.issue` names: the only caller that may redeem its own cards. */
+const WHO = { runId: "run_1", employeeId: "emp_1" };
+
 async function setup(over: Parameters<typeof makeEnv>[0] = {}) {
   const env = makeEnv(over);
   const { claims } = await env.issue([grant("*", ["read"])]);
@@ -177,7 +180,7 @@ describe("lifecycle", () => {
     const done = await approve(card.id);
     expect(done.status).toBe("approved");
     expect(done.decidedBy).toBe("alice");
-    const receipt = await svc.redeem(card.id, MONEY.tool, MONEY.args);
+    const receipt = await svc.redeem(card.id, MONEY.tool, MONEY.args, WHO);
     expect((await svc.get(card.id))?.status).toBe("consumed");
     expect(receipt.cardId).toBe(card.id);
     await expect(approve(card.id)).rejects.toThrow(/consumed/);
@@ -187,7 +190,7 @@ describe("lifecycle", () => {
     const { request, svc } = await setup();
     const card = await request();
     expect((await svc.decide(card.id, { decision: "deny", by: "alice" })).status).toBe("denied");
-    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args)).rejects.toThrow(/denied/);
+    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).rejects.toThrow(/denied/);
     await expect(svc.decide(card.id, { decision: "approve", by: "alice", stepUp })).rejects.toThrow(
       /denied/,
     );
@@ -201,7 +204,7 @@ describe("lifecycle", () => {
     await expect(svc.decide(card.id, { decision: "approve", by: "alice", stepUp })).rejects.toThrow(
       /expired/,
     );
-    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args)).rejects.toThrow(/expired/);
+    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).rejects.toThrow(/expired/);
     expect((await svc.list({ status: "expired" })).map((c) => c.id)).toEqual([card.id]);
     expect(env.audit.byAction("approval.expired")).toHaveLength(1);
   });
@@ -211,7 +214,7 @@ describe("lifecycle", () => {
     const card = await request();
     await approve(card.id);
     env.clock.advance(DAY);
-    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args)).rejects.toThrow(/expired/);
+    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).rejects.toThrow(/expired/);
   });
 
   it("the requester cannot decide its own card", async () => {
@@ -236,7 +239,7 @@ describe("lifecycle", () => {
     await expect(svc.decide(card.id, { decision: "maybe" as never, by: "alice" })).rejects.toThrow(
       /decision/,
     );
-    await expect(svc.redeem("card_nope", "t", {})).rejects.toThrow(/unknown/);
+    await expect(svc.redeem("card_nope", "t", {}, WHO)).rejects.toThrow(/unknown/);
   });
 
   it("wait resolves when decided, and as expired when the time passes", async () => {
@@ -338,7 +341,7 @@ describe("step-up and second approver", () => {
     expect(card.requires.secondApprover).toBe(true);
     const first = await svc.decide(card.id, { decision: "approve", by: "alice", stepUp });
     expect(first.status).toBe("pending");
-    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args)).rejects.toThrow(/pending/);
+    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).rejects.toThrow(/pending/);
     await expect(svc.decide(card.id, { decision: "approve", by: "alice", stepUp })).rejects.toThrow(
       /already approved/,
     );
@@ -353,7 +356,7 @@ describe("step-up and second approver", () => {
     const second = await svc.decide(card.id, { decision: "approve", by: "bob", stepUp });
     expect(second.status).toBe("approved");
     expect(second.decidedBy).toBe("alice,bob");
-    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args)).resolves.toBeDefined();
+    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).resolves.toBeDefined();
   });
 
   it("one denial ends a second-approver card", async () => {
@@ -369,8 +372,8 @@ describe("redeem and receipts", () => {
     const { request, approve, svc } = await setup();
     const card = await request();
     await approve(card.id);
-    await svc.redeem(card.id, MONEY.tool, MONEY.args);
-    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args)).rejects.toThrow(/consumed/);
+    await svc.redeem(card.id, MONEY.tool, MONEY.args, WHO);
+    await expect(svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)).rejects.toThrow(/consumed/);
   });
 
   it("different arguments or a different tool are refused, and the card survives the attempt", async () => {
@@ -378,26 +381,33 @@ describe("redeem and receipts", () => {
     const card = await request();
     await approve(card.id);
     await expect(
-      svc.redeem(card.id, MONEY.tool, { ...MONEY.args, amount: "1000000" }),
+      svc.redeem(card.id, MONEY.tool, { ...MONEY.args, amount: "1000000" }, WHO),
     ).rejects.toThrow(/different arguments/);
-    await expect(svc.redeem(card.id, MONEY.tool, { ...MONEY.args, extra: 1 })).rejects.toThrow(
+    await expect(svc.redeem(card.id, MONEY.tool, { ...MONEY.args, extra: 1 }, WHO)).rejects.toThrow(
       /different arguments/,
     );
-    await expect(svc.redeem(card.id, "pay.refund", MONEY.args)).rejects.toThrow(/different tool/);
+    await expect(svc.redeem(card.id, "pay.refund", MONEY.args, WHO)).rejects.toThrow(
+      /different tool/,
+    );
     await expect(
-      svc.redeem(card.id, MONEY.tool, {
-        amount: "1000",
-        to: "acme",
-        currency: "USD",
-        x: undefined,
-        y: () => 1,
-      }),
+      svc.redeem(
+        card.id,
+        MONEY.tool,
+        {
+          amount: "1000",
+          to: "acme",
+          currency: "USD",
+          x: undefined,
+          y: () => 1,
+        },
+        WHO,
+      ),
     ).rejects.toThrow(ApprovalError);
     expect(env.audit.byAction("approval.redeem-refused").length).toBeGreaterThanOrEqual(4);
     expect((await svc.get(card.id))?.status).toBe("approved");
     // Key order does not matter: the hash is over canonical JSON.
     await expect(
-      svc.redeem(card.id, MONEY.tool, { currency: "USD", amount: "1000", to: "acme" }),
+      svc.redeem(card.id, MONEY.tool, { currency: "USD", amount: "1000", to: "acme" }, WHO),
     ).resolves.toBeDefined();
   });
 
@@ -412,7 +422,7 @@ describe("redeem and receipts", () => {
       requires: { stepUp: false, secondApprover: false },
     });
     await svc.decide(card.id, { decision: "approve", by: "alice" });
-    await expect(svc.redeem(card.id, "anything", {})).rejects.toThrow(/not bound/);
+    await expect(svc.redeem(card.id, "anything", {}, WHO)).rejects.toThrow(/not bound/);
   });
 
   it("org-style decision cards keep their binding and never become receipts", async () => {
@@ -437,7 +447,7 @@ describe("redeem and receipts", () => {
     const done = await svc.decide(card.id, { decision: "approve", by: "alice", stepUp });
     expect(done).toMatchObject({ status: "approved", tool, argsHash: card.argsHash });
     // The gateway's redeem refuses it, with the exact args, so no receipt can come from it.
-    await expect(svc.redeem(card.id, tool, args)).rejects.toThrow(/decision card/);
+    await expect(svc.redeem(card.id, tool, args, WHO)).rejects.toThrow(/decision card/);
     expect(env.audit.byAction("receipt.minted")).toHaveLength(0);
     expect(env.audit.byAction("approval.redeemed")).toHaveLength(0);
     expect((await svc.get(card.id))?.status).toBe("approved"); // not consumed by the attempt
@@ -465,12 +475,12 @@ describe("redeem and receipts", () => {
       await svc.findLiveForCall(claims.sub, MONEY.tool, hashArgs(MONEY.tool, MONEY.args)),
     ).toBeUndefined();
     // ... and redeeming it by id is refused, so only a card the catalog restated can pay out.
-    await expect(svc.redeem(own.id, MONEY.tool, MONEY.args)).rejects.toThrow(/decision card/);
+    await expect(svc.redeem(own.id, MONEY.tool, MONEY.args, WHO)).rejects.toThrow(/decision card/);
     const real = await request();
     expect(real.kind).toBe("reserved-action");
     expect(real.id).not.toBe(own.id);
     await approve(real.id);
-    const receipt = await svc.redeem(real.id, MONEY.tool, MONEY.args);
+    const receipt = await svc.redeem(real.id, MONEY.tool, MONEY.args, WHO);
     expect(receipt.cardId).toBe(real.id);
   });
 
@@ -478,7 +488,7 @@ describe("redeem and receipts", () => {
     const { request, approve, svc, env } = await setup();
     const card = await request();
     await approve(card.id);
-    const r = await svc.redeem(card.id, MONEY.tool, MONEY.args);
+    const r = await svc.redeem(card.id, MONEY.tool, MONEY.args, WHO);
     const book = env.core.receipts;
     await expect(book.consume(r, MONEY.tool, { ...MONEY.args, amount: "9" })).rejects.toThrow(
       /different arguments/,
@@ -521,7 +531,7 @@ describe("redeem and receipts", () => {
     const card = await request();
     await approve(card.id);
     const results = await Promise.allSettled(
-      [1, 2, 3, 4].map(() => svc.redeem(card.id, MONEY.tool, MONEY.args)),
+      [1, 2, 3, 4].map(() => svc.redeem(card.id, MONEY.tool, MONEY.args, WHO)),
     );
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   });
@@ -660,8 +670,8 @@ describe("card text and vault secrets", () => {
     await approve(card.id);
     // The redacted words are not the call: only the real arguments redeem.
     const shown = JSON.parse(redact(JSON.stringify(args))) as Record<string, unknown>;
-    await expect(svc.redeem(card.id, "git", shown)).rejects.toThrow(/different arguments/);
-    await expect(svc.redeem(card.id, "git", args)).resolves.toBeDefined();
+    await expect(svc.redeem(card.id, "git", shown, WHO)).rejects.toThrow(/different arguments/);
+    await expect(svc.redeem(card.id, "git", args, WHO)).resolves.toBeDefined();
     expect(holdsNoPiece(JSON.stringify(env.audit.entries))).toBe(true);
   });
 

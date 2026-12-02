@@ -416,7 +416,12 @@ export class Gateway implements GatewayPort {
       if (reserved) {
         cardId = call.approvalCardId;
         if (cardId === undefined) {
-          const live = await this.o.approvals.findLiveForCall(claims.sub, call.tool, argsHash);
+          const live = await this.o.approvals.findLiveForCall(
+            claims.sub,
+            call.tool,
+            argsHash,
+            claims.employeeId,
+          );
           if (live?.status === "approved") cardId = live.id;
           else if (live) return needsApproval(live.id, "awaiting human approval");
         }
@@ -436,7 +441,10 @@ export class Gateway implements GatewayPort {
           return deny("approval", "approval card belongs to a different run", { cardId });
         if (card.status === "pending") return needsApproval(card.id, "awaiting human approval");
         try {
-          const receipt = await this.o.approvals.redeem(card.id, call.tool, call.args);
+          const receipt = await this.o.approvals.redeem(card.id, call.tool, call.args, {
+            runId: claims.sub,
+            employeeId: claims.employeeId,
+          });
           await this.o.receipts.consume(receipt, call.tool, call.args);
           receiptId = receipt.id;
         } catch (e) {

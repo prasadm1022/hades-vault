@@ -39,11 +39,31 @@ import type { TaintTracker } from "./taint";
 export const DEFAULT_CARD_TTL_MS = 24 * 60 * 60_000;
 export const WEEKLY_CARD_TARGET = 25;
 
+/** The run and employee a gateway card was requested for. Only that pair may redeem it (F3). */
+export interface CardBinding {
+  runId: string;
+  employeeId: string;
+}
+
 interface CardRecord {
   card: ApprovalCard;
   /** Humans who have approved so far (for second-approver cards). */
   approvals: string[];
+  /** Gateway tool cards only. Cards stored before this field existed fall back to their facts. */
+  bind?: CardBinding;
 }
+
+/** The binding of a gateway card, or undefined when it has none and cannot be derived. */
+function bindingOf(r: CardRecord): CardBinding | undefined {
+  if (r.bind) return r.bind;
+  const employeeId = r.card.facts.employee;
+  return typeof employeeId === "string" && employeeId.length > 0
+    ? { runId: r.card.requestedBy, employeeId }
+    : undefined;
+}
+
+const sameBinding = (a: CardBinding | undefined, b: CardBinding | undefined): boolean =>
+  a !== undefined && b !== undefined && a.runId === b.runId && a.employeeId === b.employeeId;
 
 export interface DecideInput {
   decision: "approve" | "deny";
@@ -199,23 +219,26 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       ...(claims.ticketId !== undefined ? { ticketId: claims.ticketId } : {}),
     });
     for (const [k, v] of Object.entries(history ?? {})) facts[k] = renderFact(this.clean(v));
-    return this.create({
-      kind: "reserved-action",
-      actionClass: cls,
-      title: this.clean(d.title).slice(0, MAX_TITLE),
-      summary: this.clean(d.summary).slice(0, MAX_SUMMARY),
-      facts: {
-        ...facts,
-        run: claims.sub,
-        employee: claims.employeeId,
-        ...(claims.ticketId ? { ticket: claims.ticketId } : {}),
+    return this.create(
+      {
+        kind: "reserved-action",
+        actionClass: cls,
+        title: this.clean(d.title).slice(0, MAX_TITLE),
+        summary: this.clean(d.summary).slice(0, MAX_SUMMARY),
+        facts: {
+          ...facts,
+          run: claims.sub,
+          employee: claims.employeeId,
+          ...(claims.ticketId ? { ticket: claims.ticketId } : {}),
+        },
+        tool: call.tool,
+        argsHash: hashArgs(call.tool, call.args),
+        requestedBy: claims.sub,
+        ...(claims.ticketId !== undefined ? { ticketId: claims.ticketId } : {}),
+        requires: { stepUp: true, secondApprover: this.needsSecond(cls) },
       },
-      tool: call.tool,
-      argsHash: hashArgs(call.tool, call.args),
-      requestedBy: claims.sub,
-      ...(claims.ticketId !== undefined ? { ticketId: claims.ticketId } : {}),
-      requires: { stepUp: true, secondApprover: this.needsSecond(cls) },
-    });
+      { runId: claims.sub, employeeId: claims.employeeId },
+    );
   }
 
   /** Run the vault scrubber over text meant for a human. Fails closed. */
@@ -245,6 +268,7 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
 
   private async create(
     c: Omit<ApprovalCard, "id" | "status" | "createdAt" | "expiresAt"> & { expiresAt?: string },
+    bind?: CardBinding,
   ): Promise<ApprovalCard> {
     const now = this.now();
     const maxExp = now.getTime() + this.maxTtl;
@@ -258,7 +282,11 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       createdAt: now.toISOString(),
       expiresAt: new Date(exp).toISOString(),
     });
-    await this.opts.store.put(`cards/${card.id}`, { card, approvals: [] } satisfies CardRecord);
+    await this.opts.store.put(`cards/${card.id}`, {
+      card,
+      approvals: [],
+      ...(bind ? { bind } : {}),
+    } satisfies CardRecord);
     await this.opts.audit.append({
       actor: "vaultd",
       action: "approval.requested",
@@ -455,9 +483,10 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
   /**
    * Turn an approved card into a single-use receipt for this exact tool and arguments. The card
    * becomes `consumed`, so a second redeem fails. Wrong tool, wrong args, expired, pending,
-   * denied or argless cards fail. The caller must consume the receipt (the gateway does).
+   * denied or argless cards fail, and so does a caller that is not the run and employee the
+   * card was requested for (`who`). The caller must consume the receipt (the gateway does).
    */
-  async redeem(cardId: string, tool: string, args: unknown): Promise<Receipt> {
+  async redeem(cardId: string, tool: string, args: unknown, who?: CardBinding): Promise<Receipt> {
     return this.lock.run(async () => {
       const r = await this.loadFresh(cardId);
       const fail = async (reason: string): Promise<never> => {
@@ -478,6 +507,10 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       // catalog may become a receipt, whatever tool and hash a decision card names.
       if (card.kind !== "reserved-action") return fail("card is a decision card, not a tool call");
       if (card.tool !== tool) return fail("card is for a different tool");
+      // Only the run and the employee the card was requested for may spend it. A caller that
+      // names no identity gets nothing, so the check cannot be skipped by leaving it out.
+      if (!sameBinding(bindingOf(r), who))
+        return fail("card belongs to a different run or employee");
       let h: string;
       try {
         h = hashArgs(tool, args);
@@ -508,16 +541,28 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     requestedBy: string,
     tool: string,
     argsHash: string,
+    employeeId?: string,
   ): Promise<ApprovalCard | undefined> {
     const cards = await this.list();
-    return cards.find(
-      (c) =>
-        c.kind === "reserved-action" &&
-        c.requestedBy === requestedBy &&
-        c.tool === tool &&
-        c.argsHash === argsHash &&
-        (c.status === "pending" || c.status === "approved"),
-    );
+    for (const c of cards) {
+      if (
+        c.kind !== "reserved-action" ||
+        c.requestedBy !== requestedBy ||
+        c.tool !== tool ||
+        c.argsHash !== argsHash ||
+        (c.status !== "pending" && c.status !== "approved")
+      )
+        continue;
+      // A card for the same run but another employee is not this caller's card.
+      const rec = await this.loadRaw(c.id);
+      if (
+        employeeId !== undefined &&
+        !sameBinding(rec && bindingOf(rec), { runId: requestedBy, employeeId })
+      )
+        continue;
+      return c;
+    }
+    return undefined;
   }
 
   // ------------------------------------------------------------ reporting

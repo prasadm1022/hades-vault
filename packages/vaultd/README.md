@@ -124,6 +124,11 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   `packages/evals` compares them with the real definitions. A connector wired in later registers
   its operations with `catalog.register` (the shape `connectorCatalogEntries` returns); until then
   its tools are unknown, so irreversible.
+- **A card is spent only by the run and employee that asked (F3).** The gateway binds a card to the
+  `sub` and `employeeId` of the requesting token; `redeem` needs both to match and refuses a caller
+  that names no identity. Another employee under the same run id gets a card of its own and cannot
+  find or spend the first one. Cards stored before the binding existed fall back to their
+  `employee` fact, and without it fail closed.
 - **Receipts never leave.** The gateway mints and consumes receipts itself; callers only name an
   approved card. The runtime port's `redeem` always refuses.
 - **Keys are per process.** Signing and receipt keys are generated at start and never written
