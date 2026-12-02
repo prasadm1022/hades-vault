@@ -187,6 +187,41 @@ describe("vaultd on a real vault", () => {
     expect(readdirSync(dir)).not.toContain("console.sock");
   });
 
+  it("passphrase lockouts span subjects and survive a restart of the daemon", async () => {
+    const clock = new FakeClock(Date.now());
+    const boot = () =>
+      startVaultd({
+        vault,
+        runtime: { kind: "unix", path: join(dir, "runtime.sock") },
+        console: { kind: "unix", path: join(dir, "console.sock") },
+        clock,
+        core: { egress: { transport, dns }, stepUp: { globalMaxFailures: 3, maxFailures: 50 } },
+        unsafeTestKdf: unsafeTestKdfParams,
+      });
+    daemon = await boot();
+    let { console: ui } = clients(daemon);
+    // Three wrong guesses, each under a different name: no name reaches its own limit.
+    for (const who of ["a", "b"]) {
+      await expect(ui.resetKill(who, { method: "passphrase", passphrase: "no" })).rejects.toThrow(
+        /invalid/,
+      );
+    }
+    await expect(ui.resetKill("c", { method: "passphrase", passphrase: "no" })).rejects.toThrow(
+      /locked/,
+    );
+    await expect(ui.resetKill("d", proof)).rejects.toThrow(/locked/);
+    ui.close();
+    await daemon.stop();
+
+    // Restarting vaultd is not a way to reset the lockout.
+    daemon = await boot();
+    ({ console: ui } = clients(daemon));
+    await expect(ui.resetKill("e", proof)).rejects.toThrow(/locked/);
+    clock.advance(15 * 60_000 + 1);
+    await expect(ui.resetKill("e", proof)).resolves.toBeUndefined();
+    ui.close();
+  });
+
   it("a restart keeps cards and the kill switch, and ends every token", async () => {
     daemon = await start(vault);
     let { runtime, console: ui } = clients(daemon);

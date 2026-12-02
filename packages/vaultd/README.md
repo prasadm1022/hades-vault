@@ -161,7 +161,14 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
 - **Runtime audit entries are namespaced** (`actor` `runtime:<x>`, `action` `runtime.<x>`) so they
   cannot pass for vaultd's own records such as `gateway.allow` or `kill.reset`.
 - **Presence checks are serialised and persisted**, so parallel guesses are judged against one
-  failure count and a crash is not a way to reset a lockout or replay a TOTP code.
+  failure count and a crash is not a way to reset a lockout or replay a TOTP code. The daemon passes
+  the vault's own store to the verifier, so a lockout survives a restart (tested with a real restart).
+- **The passphrase has one limit for all names (F5).** Failures and attempts are counted per subject
+  and also across every subject, because the vault passphrase is one secret whatever name is typed
+  beside it: 10 failures in a row lock every passphrase proof for 15 minutes, and at most 20 attempts
+  are judged per minute (`globalMaxFailures`, `globalMaxAttemptsPerWindow`). A TOTP proof has only its
+  own subject's limit. The limit also locks out the owner for the lockout while someone guesses; that
+  is the price of the control.
 - **The passphrase check** tries the passphrase against the keystore's wrapped key (Argon2id plus an
   AEAD tag check) and discards the key. There is no string comparison to time.
 

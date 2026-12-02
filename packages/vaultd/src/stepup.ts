@@ -127,6 +127,14 @@ export interface StepUpOptions {
   maxAttemptsPerWindow?: number;
   rateWindowMs?: number;
   /**
+   * The same limits across every subject, for the passphrase factor (F5). The vault passphrase is
+   * one secret whatever name is typed beside it, so guessing it under a hundred names must meet
+   * one limit. Defaults: 10 failures in a row lock every passphrase proof for `lockoutMs`, and at
+   * most 20 attempts per rate window.
+   */
+  globalMaxFailures?: number;
+  globalMaxAttemptsPerWindow?: number;
+  /**
    * Keeps failure counts, lockouts, recent attempts and the last accepted TOTP step across a
    * restart, so crashing vaultd is not a way to reset a lockout or replay a code. Without it
    * the state lives in memory only.
@@ -152,6 +160,9 @@ interface PersistedState {
 const stateKey = (subject: string): string =>
   `stepup/${createHash("sha256").update(subject, "utf8").digest("hex")}`;
 
+/** Where the limit that spans all subjects lives (one per factor; only the passphrase has one). */
+const GLOBAL_PASSPHRASE = "stepup-global/passphrase";
+
 /**
  * Presence verifier with rate limiting and lockout. Checks run one at a time, so a burst of
  * parallel guesses cannot all be judged against the same failure count. With a `store`, the
@@ -164,19 +175,27 @@ export class StepUpVerifier implements PresenceVerifier {
   private readonly lockoutMs: number;
   private readonly maxAttempts: number;
   private readonly windowMs: number;
+  private readonly globalMaxFailures: number;
+  private readonly globalMaxAttempts: number;
 
   constructor(private readonly opts: StepUpOptions) {
     this.maxFailures = opts.maxFailures ?? 5;
     this.lockoutMs = opts.lockoutMs ?? 15 * 60_000;
     this.maxAttempts = opts.maxAttemptsPerWindow ?? 10;
     this.windowMs = opts.rateWindowMs ?? 60_000;
+    this.globalMaxFailures = opts.globalMaxFailures ?? 10;
+    this.globalMaxAttempts = opts.globalMaxAttemptsPerWindow ?? 20;
   }
 
-  private async load(subject: string): Promise<SubjectState> {
-    let s = this.state.get(subject);
+  private load(subject: string): Promise<SubjectState> {
+    return this.loadAt(`s:${subject}`, stateKey(subject));
+  }
+
+  private async loadAt(mapKey: string, storeKey: string): Promise<SubjectState> {
+    let s = this.state.get(mapKey);
     if (s) return s;
     s = { failures: 0, lockedUntil: 0, attempts: [], lastTotpCounter: -1n };
-    const rec = await this.opts.store?.get<PersistedState>(stateKey(subject));
+    const rec = await this.opts.store?.get<PersistedState>(storeKey);
     if (rec !== undefined) {
       const ok =
         typeof rec === "object" &&
@@ -199,12 +218,12 @@ export class StepUpVerifier implements PresenceVerifier {
         s.lockedUntil = this.opts.clock.now().getTime() + this.lockoutMs;
       }
     }
-    this.state.set(subject, s);
+    this.state.set(mapKey, s);
     return s;
   }
 
-  private async save(subject: string, s: SubjectState): Promise<void> {
-    await this.opts.store?.put(stateKey(subject), {
+  private async save(storeKey: string, s: SubjectState): Promise<void> {
+    await this.opts.store?.put(storeKey, {
       failures: s.failures,
       lockedUntil: s.lockedUntil,
       attempts: s.attempts,
@@ -214,34 +233,50 @@ export class StepUpVerifier implements PresenceVerifier {
 
   /** Whether the subject is locked out, as of the last check (state loaded in this process). */
   isLocked(subject: string): boolean {
-    return (this.state.get(subject)?.lockedUntil ?? 0) > this.opts.clock.now().getTime();
+    return (this.state.get(`s:${subject}`)?.lockedUntil ?? 0) > this.opts.clock.now().getTime();
+  }
+
+  /** Whether every passphrase proof is locked out, whoever asks (as of the last check). */
+  isGloballyLocked(): boolean {
+    return (
+      (this.state.get(`g:${GLOBAL_PASSPHRASE}`)?.lockedUntil ?? 0) > this.opts.clock.now().getTime()
+    );
   }
 
   async verify(subject: string, proof: unknown): Promise<StepUpResult> {
     return this.lock.run(async () => {
       const s = await this.load(subject);
-      const before = JSON.stringify([
-        s.failures,
-        s.lockedUntil,
-        s.attempts,
-        String(s.lastTotpCounter),
-      ]);
-      const result = await this.check1(subject, proof, s);
+      // A passphrase proof is also judged against the limit that spans all subjects.
+      const g =
+        StepUpProof.safeParse(proof).data?.method === "passphrase"
+          ? await this.loadAt(`g:${GLOBAL_PASSPHRASE}`, GLOBAL_PASSPHRASE)
+          : undefined;
+      const snap = (x: SubjectState | undefined): string =>
+        JSON.stringify(x && [x.failures, x.lockedUntil, x.attempts, String(x.lastTotpCounter)]);
+      const before = [snap(s), snap(g)];
+      const result = await this.check1(subject, proof, s, g);
       // Save before answering, so a crash cannot turn a failed guess into a free one.
-      if (
-        JSON.stringify([s.failures, s.lockedUntil, s.attempts, String(s.lastTotpCounter)]) !==
-        before
-      )
-        await this.save(subject, s);
+      if (snap(s) !== before[0]) await this.save(stateKey(subject), s);
+      if (g && snap(g) !== before[1]) await this.save(GLOBAL_PASSPHRASE, g);
       return result;
     });
   }
 
-  private async check1(subject: string, proof: unknown, s: SubjectState): Promise<StepUpResult> {
+  private async check1(
+    subject: string,
+    proof: unknown,
+    s: SubjectState,
+    g: SubjectState | undefined,
+  ): Promise<StepUpResult> {
     const now = this.opts.clock.now().getTime();
-    if (s.lockedUntil > now) return { ok: false, reason: "locked" };
+    if (s.lockedUntil > now || (g && g.lockedUntil > now)) return { ok: false, reason: "locked" };
     s.attempts = s.attempts.filter((t) => now - t < this.windowMs);
     if (s.attempts.length >= this.maxAttempts) return { ok: false, reason: "rate-limited" };
+    if (g) {
+      g.attempts = g.attempts.filter((t) => now - t < this.windowMs);
+      if (g.attempts.length >= this.globalMaxAttempts) return { ok: false, reason: "rate-limited" };
+      g.attempts.push(now);
+    }
     s.attempts.push(now);
 
     const parsed = StepUpProof.safeParse(proof);
@@ -255,9 +290,18 @@ export class StepUpVerifier implements PresenceVerifier {
     }
     if (factor !== undefined) {
       s.failures = 0;
+      if (g) g.failures = 0;
       return { ok: true, factor };
     }
     s.failures += 1;
+    if (g) {
+      g.failures += 1;
+      if (g.failures >= this.globalMaxFailures) {
+        g.lockedUntil = now + this.lockoutMs;
+        g.failures = 0;
+        return { ok: false, reason: "locked" };
+      }
+    }
     if (s.failures >= this.maxFailures) {
       s.lockedUntil = now + this.lockoutMs;
       s.failures = 0;

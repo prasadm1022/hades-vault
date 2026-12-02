@@ -88,7 +88,9 @@ export async function startVaultd(o: StartVaultdOptions): Promise<RunningVaultd>
     ids: o.ids ?? randomIds,
     secrets: vaultSecretResolver(vault.secrets),
     redact: vault.scrubber.scrub,
-    presence: new StepUpVerifier({ clock, verifyPassphrase, ...(o.core?.stepUp ?? {}) }),
+    // The store is the vault's own, so lockouts and failure counts survive a restart: crashing
+    // vaultd must not be a way to reset a lockout (F5).
+    presence: new StepUpVerifier({ clock, verifyPassphrase, store, ...(o.core?.stepUp ?? {}) }),
     ...(o.core?.catalog ? { catalog: o.core.catalog } : {}),
     ...(o.core?.receiptTtlMs !== undefined ? { receiptTtlMs: o.core.receiptTtlMs } : {}),
     ...(o.core?.maxTtlSeconds !== undefined ? { maxTtlSeconds: o.core.maxTtlSeconds } : {}),
