@@ -734,7 +734,6 @@ export const runCommand: CommandSpec = {
               : "";
       const spent = state.history.reduce((n, h) => n + h.costMicros, 0);
       // What this run left in the learning store: kept in full, or withheld by the terms gate.
-      await learning?.sealed();
       const mine = (learning?.store.traces.list() ?? []).filter((t) => !before.has(t.id));
       const recorded = {
         on: learning !== undefined,
