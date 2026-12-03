@@ -350,6 +350,29 @@ describe("budget, kill switch, employees and teams", () => {
     );
     expect(by).toMatchObject({ vaultd: "ok", "kill-switch": "ok" });
   });
+
+  it("doctor warns about a git older than the git tool's floor, and says nothing when git is current", async () => {
+    const check = async (version: string | undefined) => {
+      const doctor = await hades(h.home, ["doctor", "--json"], {
+        ctx: { gitVersion: () => version },
+      });
+      const checks = doctor.json().result?.checks as {
+        id: string;
+        status: string;
+        detail: string;
+      }[];
+      return checks.find((c) => c.id === "git-version");
+    };
+    expect(await check("2.34.1")).toMatchObject({
+      status: "warn",
+      detail: expect.stringContaining("2.38"),
+    });
+    expect(await check("1.9.0")).toMatchObject({ status: "warn" });
+    expect(await check("2.38.0")).toMatchObject({ status: "ok", detail: "git 2.38.0" });
+    expect(await check("2.43.0")).toMatchObject({ status: "ok" });
+    expect(await check("3.0.0")).toMatchObject({ status: "ok" });
+    expect(await check(undefined)).toBeUndefined();
+  });
 });
 
 describe("hades run", () => {

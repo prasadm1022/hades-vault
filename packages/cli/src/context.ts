@@ -3,6 +3,7 @@
  * scripted person, a fixed clock and a throwaway home. Nothing here is reachable from the command
  * line or the environment: `testKdf` in particular only exists for tests and the demo.
  */
+import { execFileSync } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { delimiter, join } from "node:path";
 import type { IntakeApi, IntakeServerOptions, TeacherRunRecord } from "@hades/adapters";
@@ -88,6 +89,22 @@ export interface CliContext {
   model?: ModelPort;
   commandExists?: (name: string) => boolean;
   nodeVersion?: string;
+  /** The installed git's version, like "2.43.0"; `doctor` checks it against the git tool's floor. */
+  gitVersion?: () => string | undefined;
+}
+
+/** `git --version`, parsed. Undefined when git is missing or says something unexpected. */
+export function realGitVersion(): string | undefined {
+  try {
+    const out = execFileSync("git", ["--version"], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return /git version (\d+\.\d+(?:\.\d+)?)/.exec(out)?.[1];
+  } catch {
+    return undefined;
+  }
 }
 
 /** Is `name` an executable file on PATH? No process is started. */
@@ -132,5 +149,6 @@ export function defaultContext(): CliContext {
     stop: processStop,
     serveIntake: serveOverStdio,
     nodeVersion: process.versions.node,
+    gitVersion: realGitVersion,
   };
 }

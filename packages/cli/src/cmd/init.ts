@@ -177,6 +177,19 @@ export const doctorCommand: CommandSpec = {
         ? "git is on PATH"
         : "git is not on PATH; the git tool will not work",
     );
+    // The git tool needs git 2.38 for safe.bareRepository (finding F15) and refuses to run without it.
+    const gitVersion = commandOnPath("git", ctx.env) ? ctx.gitVersion?.() : undefined;
+    if (gitVersion !== undefined) {
+      const [major = 0, minor = 0] = gitVersion.split(".").map(Number);
+      const fine = major > 2 || (major === 2 && minor >= 38);
+      add(
+        "git-version",
+        fine ? "ok" : "warn",
+        fine
+          ? `git ${gitVersion}`
+          : `git ${gitVersion} is older than 2.38: the git tool refuses to run (safe.bareRepository)`,
+      );
+    }
     add(
       "docker",
       commandOnPath("docker", ctx.env) ? "ok" : "warn",
