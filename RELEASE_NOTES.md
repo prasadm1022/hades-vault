@@ -17,6 +17,7 @@ hades-vault is an open-source framework for running a small company of AI employ
 npm ci
 npm run build
 node dist/hades.mjs demo
+node dist/hades.mjs packs list     # reads dist/packs, which the build creates
 ```
 
 You need Node 22, and git 2.38 or newer for the `git` tool (older git ignores `safe.bareRepository`, so the tool refuses to run; `hades doctor` warns). The demo needs no key and no network. For a real vault, run `hades init` and read the recovery key runbook first: the recovery key is printed once.
@@ -30,8 +31,8 @@ You need Node 22, and git 2.38 or newer for the `git` tool (older git ignores `s
 
 ## Security status
 
-- **No external security review has happened** (HV-108 needs an independent firm). Four internal adversarial passes were run by reviewers who did not write the code; they found and fixed several high-severity issues (token layers chosen by the caller, taint laundering by re-minting a run id, a card redeemed by another run, bare-repository and multi-URL tricks in the git tool) and a number of lower ones. Findings, fixes and the risks that stay are in [`knowledge/security/review-internal.md`](knowledge/security/review-internal.md). An internal review is not a substitute for an external one.
-- Accepted residual risks, documented rather than fixed: whoever holds the issuer credential chooses run, ticket and employee ids (F9); a second-approver card cannot be approved until per-approver secrets are enrolled (F13); a teacher CLI runs as your OS user and can read what you can read (F19). The structural answer to the first and last is to run tool code and teachers in a container or as another OS user; nothing here does that for you.
+- **No external security review has happened** (HV-108 needs an independent firm). Four internal adversarial passes were run by reviewers who did not write the code; they found and fixed several high-severity issues (token layers chosen by the caller, taint laundering by re-minting a run id, a card redeemed by another run, bare-repository, multi-URL and planted-`.git` tricks in the git tool) and a number of lower ones. Findings, fixes and the risks that stay are in [`knowledge/security/review-internal.md`](knowledge/security/review-internal.md). An internal review is not a substitute for an external one.
+- Accepted residual risks, documented rather than fixed: whoever holds the issuer credential chooses run, ticket and employee ids (F9); a second-approver card cannot be approved until per-approver secrets are enrolled (F13); a teacher CLI runs as your OS user and can read what you can read (F19); a skill signature binds no level, so the signing key's role decides how far a signed skill can be promoted (F23). The structural answer to the first and last is to run tool code and teachers in a container or as another OS user; nothing here does that for you.
 - The [threat model](knowledge/security/threat-model.md) lists what the design does not defend, and the [security invariants](knowledge/policies/security-invariants.md) are the rules every change is reviewed against.
 
 ## Known limitations
@@ -40,11 +41,12 @@ You need Node 22, and git 2.38 or newer for the `git` tool (older git ignores `s
 - The CI workflows have never run on hosted runners (HV-010), and macOS and Windows have not been run (HV-069).
 - No real accounting, bank, CRM, ads or broker connectors (HV-098), no licensed market data (HV-094), no OS keychain or hardware-key backends (HV-113), no SQLCipher backend (HV-112), no live trading (HV-116) and no auto-send rules (HV-117). Document production tools (HV-099), a skill signing command and pack activation (HV-124), optional weight training (HV-114) and a Rust port of vaultd (HV-115) are deferred.
 - Approving a card needs a person at a terminal, or the console on loopback with a presence check. This is on purpose.
-- The `git` tool pushes to network hosts the grant names; pushing to a local path is off by default.
+- The `git` tool pushes one named branch to a named remote on a network host the grant names: no tags, no force, no `--all`, and pushing to a local path is off by default. It refuses a repository whose own config can run a program or redirect a push, and any path inside a `.git` directory. It needs git 2.38 or newer, and so does the `gh` tool, which is tested with a fake runner: no test drives the real `gh` binary.
+- `hades.mjs` reads the department packs from a `packs` folder beside itself. The archive has both; a `hades.mjs` copied away on its own has no packs, and `hades packs` and `hades schedule` say so.
 
 ## Verify what you download
 
-The release attaches `hades.mjs` (the bundled command), its SHA-256, a CycloneDX SBOM, `THIRD_PARTY_NOTICES.md` and `LICENSE`, and a build provenance attestation for the bundle. Check the hash before you run it.
+The release attaches an archive, `hades-v0.1.0.tar.gz` (the bundled command, the department packs it reads from beside itself, `LICENSE` and `THIRD_PARTY_NOTICES.md`), the bundled `hades.mjs` on its own, a SHA-256 file for each, a CycloneDX SBOM, and a build provenance attestation for both. Check the hash before you run anything. The workflow that builds them has never run on a hosted runner (HV-010).
 
 ## License
 
