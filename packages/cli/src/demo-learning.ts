@@ -29,6 +29,7 @@ import {
 import { PricingTable, ScriptedProvider, type LocalTool, type ScriptStep } from "@hades/runtime";
 import { newId, type ProviderRequest, type ProviderResponse } from "@hades/schemas";
 import { loadSkillFromFiles, type CompleteFn } from "@hades/skills";
+import { DEMO_WORKSPACE } from "./ceiling";
 import type { DemoWorld } from "./demo";
 import { clean } from "./io";
 import { buildRunner } from "./runner";
@@ -38,7 +39,7 @@ const OWN = "qwen-demo-small";
 const JUDGE = "gemini-demo-judge";
 /** What this team does that a bare small model would not know. */
 const CONVENTIONS = ["npm run lint", "autofix"] as const;
-const ROOT = "/srv/demo-workspace";
+const ROOT = DEMO_WORKSPACE;
 const CASES = 10;
 
 const stamp = (s: string): string => clean(s).slice(0, 160);

@@ -6,8 +6,8 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { ActionClass, isReserved, type Grant } from "@hades/schemas";
 import { ConsoleClient, VaultClient, VaultdStartError, runVaultd } from "@hades/vaultd";
+import { operatorCeiling } from "./ceiling";
 import type { HadesConfig, Paths } from "./config";
 import type { CliContext } from "./context";
 import { CliError, ExitCode } from "./exit";
@@ -201,17 +201,9 @@ export async function serveDaemon(
   }
   const passphrase = await ctx.io.readStdinLine();
   if (!passphrase) throw new CliError(ExitCode.denied, "no passphrase on stdin");
-  const ceiling: Grant[] | undefined = o.workspace
-    ? [
-        {
-          tool: "*",
-          // No reserved class: vaultd applies the same class ceiling to every token anyway, and
-          // enabling money, publishing or deploys is the operator's own, explicit decision.
-          classes: ActionClass.options.filter((c) => !isReserved(c)),
-          constraints: { roots: [resolve(o.workspace)] },
-        },
-      ]
-    : undefined;
+  // Always a ceiling, and always with file roots: with no workspace the file tools get none, which
+  // is what `vault start` tells the person. vaultd does not start without one (F12).
+  const ceiling = operatorCeiling(o.workspace ? [o.workspace] : []);
   // The start-up sequence is vaultd's own (`main.ts` calls the same function): unlock, listen,
   // print one ready line, wait for the stop signal, shut down.
   const stop = new AbortController();
@@ -222,7 +214,7 @@ export async function serveDaemon(
       runDir: o.runDir,
       tcp: o.tcp,
       passphrase,
-      ...(ceiling ? { ceiling } : {}),
+      ceiling,
       ...(ctx.testKdf ? { unsafeTestKdf: ctx.testKdf } : {}),
       signal: stop.signal,
       onReady: (line) => ctx.io.out(line),

@@ -12,6 +12,7 @@ import {
 } from "@hades/vaultd";
 import { runCli, type CliContext, type CliIo } from "../src";
 import { pathsFor, type Paths } from "../src/config";
+import { operatorCeiling } from "../src/ceiling";
 import { demoCatalog } from "../src/demo";
 import { writeDaemonState } from "../src/state";
 
@@ -146,6 +147,9 @@ export async function startInProcessDaemon(h: Home, vaultDir: string): Promise<D
     runtime: { kind: "unix", path: join(h.paths.runDir, "runtime.sock") },
     console: { kind: "unix", path: join(h.paths.runDir, "console.sock") },
     core: { catalog: demoCatalog() },
+    // The user's own grant, rooted as vaultd requires (F12): the file tools get this home and no more.
+    // It allows the one reserved class below too: the two layers intersect.
+    ceiling: operatorCeiling([h.home], ["cloud-resource"]),
     // The operator's choice, made here as the demo story needs it: tokens may carry the
     // cloud-resource class, so `deploy.staging` can ask a person for a card. Without this vaultd
     // gives no token any reserved class, whatever a role asks for.

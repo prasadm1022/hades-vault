@@ -54,6 +54,7 @@ import {
   type ToolCatalog,
 } from "@hades/vaultd";
 import type { CliContext, ProviderChoice } from "./context";
+import { DEMO_WORKSPACE, operatorCeiling } from "./ceiling";
 import { learningStep } from "./demo-learning";
 import { clean } from "./io";
 
@@ -294,6 +295,9 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
       runtime: { kind: "unix", path: join(runDir, "runtime.sock") },
       console: { kind: "unix", path: join(runDir, "console.sock") },
       core: { catalog: demoCatalog() },
+      // The user's own grant: the file tools stay inside the demo's scripted workspace (F12), and
+      // the one reserved class below is allowed here too, because the two layers intersect.
+      ceiling: operatorCeiling([DEMO_WORKSPACE], ["cloud-resource"]),
       // The operator's explicit decision (F1): runs of this company may ask a person for one
       // reserved class, cloud resources (the staging deploy). Money, publishing and the rest stay out
       // of reach: a token cannot even ask for them.

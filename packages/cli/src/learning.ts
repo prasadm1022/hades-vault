@@ -9,7 +9,8 @@
  * has no route that hands one out, so sealing needs the passphrase in this process, for the length
  * of one run. That is why recording is a switch a person turns on (`hades learn on`) and why a
  * run with no terminal and no `--passphrase-stdin` is not recorded: the alternative would be a
- * key lying next to the data. The key is zeroed when the run ends.
+ * key lying next to the data. What the process keeps is one purpose key (see `unlockTraceKey`),
+ * zeroed when the run ends.
  *
  * What is never here: a signing key, a promotion, an approval. This file builds no
  * `PromotionLadder`; moving a candidate skill up is the security lead's signature plus a card a
@@ -72,8 +73,17 @@ export interface TraceKey {
   lock(): void;
 }
 
+/** The purpose key learning's traces are sealed with: one label under the vault's `memory` domain. */
+const TRACE_PURPOSE = "learning-traces";
+
 /**
- * Unlocks the vault's key ring with the passphrase and returns a cipher over its `memory` domain.
+ * Unlocks the vault's keystore with the passphrase and returns a cipher over the vault's
+ * `FieldCipher` (domain `memory`). The agent loop runs in this same process, so what is kept here
+ * is the least that works: the master key is used once, to derive the `memory/learning-traces`
+ * purpose key, and is zeroed; the cipher then runs on a key ring whose only root is that one
+ * purpose key. The process never holds the master key, a secret's key or the audit key while a
+ * run is going, and what leaks if it is compromised is the ability to read learning traces.
+ *
  * Only the keystore file is read: the vault database is not opened and nothing is written to it,
  * so this cannot disturb the audit chain vaultd is appending to. A wrong passphrase is the
  * vault's `UNLOCK_FAILED` (exit 5) and opens nothing.
@@ -91,8 +101,16 @@ export async function unlockTraceKey(
     testKdf ? { params: testKdf, unsafeTestKdf: testKdf } : {},
   );
   const master = await wrapper.unwrap(record, { vaultId: ks.vaultId });
-  const keys = new KeyRing(master, ks.vaultId); // keeps its own copy
+  const full = new KeyRing(master, ks.vaultId); // keeps its own copy
   master.fill(0);
+  let purpose: Buffer;
+  try {
+    purpose = Buffer.from(full.key("memory", TRACE_PURPOSE)); // a copy: the ring's own is zeroed below
+  } finally {
+    full.zeroize();
+  }
+  const keys = new KeyRing(purpose, ks.vaultId);
+  purpose.fill(0);
   return {
     cipher: new FieldTraceCipher(new FieldCipher(keys, "memory")),
     lock: () => keys.zeroize(),
