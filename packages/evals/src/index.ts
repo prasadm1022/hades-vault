@@ -67,3 +67,23 @@ export { driveThreeDepartments, GOAL_TEXT, type ThreeDeptResult } from "./p4-goa
 export { runSoak, type SoakDay, type SoakReport } from "./p4-soak";
 export { auditOf, rewriteChain, tamperCases, type TamperCase } from "./p4-audit";
 export { runDesk, type DeskResult } from "./p4-desk";
+
+// Gate P5: an opt-in campaign with 0 consent violations, a refused scrape, paper days that only report.
+export {
+  P5_START,
+  runGateP5,
+  type CampaignOutcome,
+  type GateP5Report,
+  type NoCitationOutcome,
+  type SecondLockCase,
+} from "./gate-p5";
+export {
+  MailWorld,
+  auditProblems,
+  consentViolations,
+  mockList,
+  naiveSend,
+  type MockList,
+} from "./p5-campaign";
+export { runScrapeCases, type ScrapeCase, type ScrapeOutcome } from "./p5-scrape";
+export { runTradingCases, type ClockCase, type TradingOutcome } from "./p5-trading";

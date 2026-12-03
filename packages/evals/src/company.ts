@@ -92,9 +92,11 @@ interface WorldToolDef {
  * what a gateway allow (and, for a write, a receipt and a card) stands behind. Throw to refuse.
  */
 export interface ExtraTool extends WorldToolDef {
+  /** Output that came from outside the trust boundary: it taints the run that reads it. */
+  untrusted?: boolean;
   run(
     args: Record<string, unknown>,
-    ctx: { runId: string; record(): void },
+    ctx: { runId: string; employeeId: string; record(): void },
   ): Promise<string> | string;
 }
 
@@ -170,6 +172,7 @@ export function worldCatalog(extra: readonly ExtraTool[] = []): ToolCatalog {
     catalog.register({
       name: t.name,
       actionClass: t.actionClass,
+      ...("untrusted" in t && t.untrusted ? { untrustedOutput: true } : {}),
       describe: (a) => ({ title: t.title(a), summary: t.description }),
     });
   }
@@ -196,7 +199,9 @@ export function worldTools(effects: Effect[], extra: readonly ExtraTool[] = []):
         });
       };
       try {
-        return { content: await t.run(args, { runId: ctx.runId, record }) };
+        return {
+          content: await t.run(args, { runId: ctx.runId, employeeId: ctx.employeeId, record }),
+        };
       } catch (e) {
         return { content: e instanceof Error ? e.message : String(e), isError: true };
       }
@@ -239,6 +244,8 @@ export interface StageBehaviour {
   text?: string;
   /** The ref a `citation` piece of evidence carries (a Legal approval is `legal-approval:<id>`). */
   citeRef?: string;
+  /** Kinds of evidence the report leaves out while still claiming a pass: a model that forgot. */
+  omitKinds?: EvidenceKind[];
 }
 
 export interface StageContext {
@@ -534,9 +541,10 @@ export class CompanyRig {
         summary: `${stage} evidence ${i + 1} for ${ticket.id}`,
       };
     });
+    const shown = evidence.filter((e) => !behaviour.omitKinds?.includes(e.kind));
     const report = {
       verdict,
-      evidence: verdict === "pass" ? evidence : evidence.slice(0, 1),
+      evidence: verdict === "pass" ? shown : shown.slice(0, 1),
       findings,
       lessons: behaviour.lessons ?? [],
       breaches: [],
