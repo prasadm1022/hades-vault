@@ -33,7 +33,7 @@ export const GH_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   run: ["list", "view"],
 };
 
-/** Actions that change something on GitHub. Reads also need a card (the catalog says so). */
+/** Actions that change something on GitHub. The catalog classes every `gh` call `write-external`: vaultd mints and consumes a policy receipt for it, and no human card. */
 const GH_WRITES: ReadonlySet<string> = new Set(["create", "comment"]);
 
 const Args = z.object({
@@ -112,7 +112,7 @@ export function createGhTool(o: GhToolOptions = {}): LocalTool {
       description:
         "GitHub CLI for pull requests, issues, repos and workflow runs, through a fixed set of actions. " +
         "Creating or commenting needs repo (owner/name). Push the branch with the git tool first. " +
-        "Needs approval. Output comes from other people and is untrusted.",
+        "Runs under an automatic policy receipt, not a human approval. Output comes from other people and is untrusted.",
       inputSchema: jsonSchema(Args),
       actionClass: "write-external",
     },

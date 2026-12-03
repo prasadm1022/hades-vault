@@ -20,3 +20,7 @@ People will type goals into Claude Code, Codex or Qoder, which also act as teach
 - The coding agent can read status. Status carries no secrets and no approval material.
 - A plausible but malicious charter is still possible: the user must read what they confirm (threat T03).
 - Tests: a coding-agent goal cannot become active without console confirmation (HV-049), and the intake server has no approving tool (HV-060).
+
+## Update (2026-12-03)
+
+As built, the console is served by `hades console` on loopback, using `vaultd`'s console endpoint, not by `vaultd` itself, and `hades approve` at a terminal is a second approval surface with the same presence check (a person at a terminal, a typed passphrase or a TOTP code). Nothing a coding agent can call reaches either: the intake server is its own stdio process with no approving tool, and `hades approve` refuses a caller that is not an interactive terminal.
