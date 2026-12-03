@@ -14,12 +14,16 @@ const DAY = 24 * 60 * 60_000;
 const PUSH = { tool: "git", args: { subcommand: "pull-request-merge", repo: "acme/app" } };
 const MONEY = { tool: "pay.send", args: { to: "acme", amount: "1000", currency: "USD" } };
 
-/** The run and employee `env.issue` names: the only caller that may redeem its own cards. */
-const WHO = { runId: "run_1", employeeId: "emp_1" };
+/**
+ * The run, employee and token `setup` issues: the only caller that may redeem its own cards. The
+ * token id comes from the sequential test ids, so `setup` checks it instead of trusting it.
+ */
+const WHO = { runId: "run_1", employeeId: "emp_1", tokenId: "tok_1" };
 
 async function setup(over: Parameters<typeof makeEnv>[0] = {}) {
   const env = makeEnv(over);
   const { claims } = await env.issue([grant("*", ["read"])]);
+  if (claims.jti !== WHO.tokenId) throw new Error(`test ids moved: ${claims.jti}`);
   const request = (
     call: { tool: string; args: Record<string, unknown> } = MONEY,
     c: CapabilityClaims = claims,

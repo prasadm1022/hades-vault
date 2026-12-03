@@ -178,6 +178,7 @@ describe("gateway matrix: action class x taint x approval state x grant", () => 
               await svc.redeem(cardId, tool, call.args, {
                 runId: claims.sub,
                 employeeId: claims.employeeId,
+                tokenId: claims.jti,
               });
               break;
             case "wrong-args":

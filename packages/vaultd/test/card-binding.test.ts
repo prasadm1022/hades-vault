@@ -24,8 +24,14 @@ async function approvedCardFor(env: Env) {
   const asked = await env.core.gateway.authorize(PAY, victim.token);
   if (asked.status !== "needs-approval") throw new Error(`expected a card, got ${asked.status}`);
   await env.core.approvals.decide(asked.cardId, { decision: "approve", by: "alice", stepUp });
-  return { victim, cardId: asked.cardId };
+  return { victim, cardId: asked.cardId, who: whoOf(victim.claims) };
 }
+
+const whoOf = (c: { sub: string; employeeId: string; jti: string }) => ({
+  runId: c.sub,
+  employeeId: c.employeeId,
+  tokenId: c.jti,
+});
 
 describe("a card is spent only by the run and employee that asked", () => {
   it("a token with the victim's run id and another employee cannot redeem the approved card", async () => {
@@ -59,9 +65,8 @@ describe("a card is spent only by the run and employee that asked", () => {
 
   it("redeem itself needs both identities, and a refusal leaves the card spendable", async () => {
     const env = makePayEnv();
-    const { cardId } = await approvedCardFor(env);
+    const { cardId, who: right } = await approvedCardFor(env);
     const svc = env.core.approvals;
-    const right = { runId: "run_victim", employeeId: "e_victim" };
     await expect(svc.redeem(cardId, PAY.tool, PAY.args)).rejects.toThrow(ApprovalError);
     await expect(
       svc.redeem(cardId, PAY.tool, PAY.args, { ...right, employeeId: "e_other" }),
@@ -76,7 +81,7 @@ describe("a card is spent only by the run and employee that asked", () => {
 
   it("the stored binding is what counts, not the card's display facts", async () => {
     const env = makePayEnv();
-    const { cardId } = await approvedCardFor(env);
+    const { cardId, who } = await approvedCardFor(env);
     const svc = env.core.approvals;
     // Facts are text for a human (and pass through the scrubber); tampering with them changes nothing.
     const rec = await env.store.get<{ card: { facts: Record<string, string> } }>(`cards/${cardId}`);
@@ -84,16 +89,14 @@ describe("a card is spent only by the run and employee that asked", () => {
     rec.card.facts.employee = "e_other";
     await env.store.put(`cards/${cardId}`, rec);
     await expect(
-      svc.redeem(cardId, PAY.tool, PAY.args, { runId: "run_victim", employeeId: "e_other" }),
+      svc.redeem(cardId, PAY.tool, PAY.args, { ...who, employeeId: "e_other" }),
     ).rejects.toThrow(/different run or employee/);
-    await expect(
-      svc.redeem(cardId, PAY.tool, PAY.args, { runId: "run_victim", employeeId: "e_victim" }),
-    ).resolves.toMatchObject({ cardId });
+    await expect(svc.redeem(cardId, PAY.tool, PAY.args, who)).resolves.toMatchObject({ cardId });
   });
 
   it("a card stored before the binding existed falls back to its facts, and fails closed without them", async () => {
     const env = makePayEnv();
-    const { cardId } = await approvedCardFor(env);
+    const { cardId, who } = await approvedCardFor(env);
     const svc = env.core.approvals;
     const rec = await env.store.get<{ card: { facts: Record<string, string> }; bind?: unknown }>(
       `cards/${cardId}`,
@@ -102,12 +105,64 @@ describe("a card is spent only by the run and employee that asked", () => {
     delete rec.bind;
     await env.store.put(`cards/${cardId}`, rec);
     await expect(
-      svc.redeem(cardId, PAY.tool, PAY.args, { runId: "run_victim", employeeId: "e_other" }),
+      svc.redeem(cardId, PAY.tool, PAY.args, { ...who, employeeId: "e_other" }),
     ).rejects.toThrow(/different run or employee/);
+    // The facts say who the card is for, but a token id lives only in the stored binding (F10), so
+    // a card without one is never spent, even by the right run and employee.
+    await expect(svc.redeem(cardId, PAY.tool, PAY.args, who)).rejects.toThrow(/different token/);
     delete rec.card.facts.employee;
     await env.store.put(`cards/${cardId}`, rec);
+    await expect(svc.redeem(cardId, PAY.tool, PAY.args, who)).rejects.toThrow(
+      /different run or employee/,
+    );
+  });
+
+  it("F10: a token re-minted for the same run and employee cannot redeem the approved card", async () => {
+    const env = makePayEnv();
+    const { victim, cardId } = await approvedCardFor(env);
+    // The issuer mints another token for the very same run and employee (a crash-resume, or a
+    // caller that holds the issuer credential): same sub, same employee, new jti.
+    const standIn = await env.issue(GRANTS, { runId: "run_victim", employeeId: "e_victim" });
+    expect(standIn.claims.sub).toBe(victim.claims.sub);
+    expect(standIn.claims.employeeId).toBe(victim.claims.employeeId);
+    expect(standIn.claims.jti).not.toBe(victim.claims.jti);
+
+    // Named: refused at once, not told to wait. Not named: it does not find the card either and
+    // gets a card of its own, which a human would have to approve again (fails closed).
+    const named = await env.core.gateway.authorize(
+      { ...PAY, approvalCardId: cardId },
+      standIn.token,
+    );
+    expect(named).toMatchObject({ status: "deny", reason: expect.stringContaining("token") });
+    const unnamed = await env.core.gateway.authorize(PAY, standIn.token);
+    expect(unnamed.status).toBe("needs-approval");
+    expect((unnamed as { cardId: string }).cardId).not.toBe(cardId);
     await expect(
-      svc.redeem(cardId, PAY.tool, PAY.args, { runId: "run_victim", employeeId: "e_victim" }),
-    ).rejects.toThrow(/different run or employee/);
+      env.core.approvals.redeem(cardId, PAY.tool, PAY.args, whoOf(standIn.claims)),
+    ).rejects.toThrow(/different token/);
+    // Nothing was spent: the token that asked still redeems its card, exactly once.
+    expect((await env.core.approvals.get(cardId))?.status).toBe("approved");
+    expect(await env.core.gateway.authorize(PAY, victim.token)).toMatchObject({ status: "allow" });
+    expect((await env.core.approvals.get(cardId))?.status).toBe("consumed");
+    expect(
+      await env.core.gateway.authorize({ ...PAY, approvalCardId: cardId }, victim.token),
+    ).toMatchObject({ status: "deny" });
+  });
+
+  it("F10: a pending card is not offered to another token of the same run", async () => {
+    const env = makePayEnv();
+    const first = await env.issue(GRANTS, { runId: "run_victim", employeeId: "e_victim" });
+    const second = await env.issue(GRANTS, { runId: "run_victim", employeeId: "e_victim" });
+    const a = await env.core.gateway.authorize(PAY, first.token);
+    const b = await env.core.gateway.authorize(PAY, second.token);
+    if (a.status !== "needs-approval" || b.status !== "needs-approval")
+      throw new Error("expected two cards");
+    expect(a.cardId).not.toBe(b.cardId);
+    // Each token keeps finding its own card, so retries still do not flood the inbox.
+    expect(await env.core.gateway.authorize(PAY, first.token)).toMatchObject({ cardId: a.cardId });
+    expect(await env.core.gateway.authorize(PAY, second.token)).toMatchObject({ cardId: b.cardId });
+    expect(
+      await env.core.gateway.authorize({ ...PAY, approvalCardId: a.cardId }, second.token),
+    ).toMatchObject({ status: "deny", reason: expect.stringContaining("token") });
   });
 });

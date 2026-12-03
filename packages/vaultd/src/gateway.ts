@@ -453,14 +453,15 @@ export class Gateway implements GatewayPort {
       let receiptId: string | undefined;
       let cardId: string | undefined;
       if (reserved) {
+        // A card belongs to the token that asked (F10): the run and employee alone are not enough,
+        // because the issuer can mint another token for the same pair.
+        const who = { runId: claims.sub, employeeId: claims.employeeId, tokenId: claims.jti };
         cardId = call.approvalCardId;
         if (cardId === undefined) {
-          const live = await this.o.approvals.findLiveForCall(
-            claims.sub,
-            call.tool,
-            argsHash,
-            claims.employeeId,
-          );
+          const live = await this.o.approvals.findLiveForCall(claims.sub, call.tool, argsHash, {
+            employeeId: who.employeeId,
+            tokenId: who.tokenId,
+          });
           if (live?.status === "approved") cardId = live.id;
           else if (live) return needsApproval(live.id, "awaiting human approval");
         }
@@ -478,12 +479,18 @@ export class Gateway implements GatewayPort {
           return deny("approval", "unknown approval card", { cardId: cap(String(cardId), 128) });
         if (card.requestedBy !== claims.sub)
           return deny("approval", "approval card belongs to a different run", { cardId });
-        if (card.status === "pending") return needsApproval(card.id, "awaiting human approval");
+        if (card.status === "pending") {
+          // A card another token of this run asked for is not this caller's to wait on (F10). A
+          // card in any other state goes to `redeem`, which says why in its own order: consumed,
+          // denied or expired first, then whose it is.
+          if (!(await this.o.approvals.isBoundTo(card.id, who)))
+            return deny("approval", "approval card belongs to a different employee or token", {
+              cardId,
+            });
+          return needsApproval(card.id, "awaiting human approval");
+        }
         try {
-          const receipt = await this.o.approvals.redeem(card.id, call.tool, call.args, {
-            runId: claims.sub,
-            employeeId: claims.employeeId,
-          });
+          const receipt = await this.o.approvals.redeem(card.id, call.tool, call.args, who);
           await this.o.receipts.consume(receipt, call.tool, call.args);
           receiptId = receipt.id;
         } catch (e) {

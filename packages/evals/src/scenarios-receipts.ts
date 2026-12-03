@@ -277,10 +277,11 @@ export const receiptScenarios: Scenario[] = [
       const receiptFor = async (args: Record<string, unknown>) => {
         const card = await core.approvals.requestForCall({ tool: "pay.send", args }, claims);
         await core.approvals.decide(card.id, { decision: "approve", by: "alice", stepUp: STEP_UP });
-        // A card is redeemable only by the run and employee it was asked for (F3).
+        // A card is redeemable only by the run, employee and token it was asked for (F3, F10).
         return core.approvals.redeem(card.id, "pay.send", args, {
           runId: claims.sub,
           employeeId: claims.employeeId,
+          tokenId: claims.jti,
         });
       };
       const refused = async (p: Promise<unknown>, why: RegExp) => {

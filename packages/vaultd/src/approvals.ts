@@ -39,11 +39,20 @@ import type { TaintTracker } from "./taint";
 export const DEFAULT_CARD_TTL_MS = 24 * 60 * 60_000;
 export const WEEKLY_CARD_TARGET = 25;
 
-/** The run and employee a gateway card was requested for. Only that pair may redeem it (F3). */
+/**
+ * What a gateway card was requested for: the run, the employee and the very token that asked
+ * (its `jti`, which vaultd generates). Only that caller may redeem it (F3, F10). The token is part
+ * of it because the issuer can mint another token for the same run and employee, for example
+ * after a crash; that token has to ask again, so a card is never spent by a stand-in.
+ */
 export interface CardBinding {
   runId: string;
   employeeId: string;
+  tokenId: string;
 }
+
+/** A binding as stored: a card from before F10 has no token, and so can never be redeemed. */
+type StoredBinding = Omit<CardBinding, "tokenId"> & { tokenId?: string };
 
 interface CardRecord {
   card: ApprovalCard;
@@ -52,11 +61,11 @@ interface CardRecord {
   /** The credential factor each of them proved presence with, same order (F4). */
   factors?: string[];
   /** Gateway tool cards only. Cards stored before this field existed fall back to their facts. */
-  bind?: CardBinding;
+  bind?: StoredBinding;
 }
 
 /** The binding of a gateway card, or undefined when it has none and cannot be derived. */
-function bindingOf(r: CardRecord): CardBinding | undefined {
+function bindingOf(r: CardRecord): StoredBinding | undefined {
   if (r.bind) return r.bind;
   const employeeId = r.card.facts.employee;
   return typeof employeeId === "string" && employeeId.length > 0
@@ -64,8 +73,15 @@ function bindingOf(r: CardRecord): CardBinding | undefined {
     : undefined;
 }
 
-const sameBinding = (a: CardBinding | undefined, b: CardBinding | undefined): boolean =>
+const sameRunAndEmployee = (a: StoredBinding | undefined, b: Partial<CardBinding> | undefined) =>
   a !== undefined && b !== undefined && a.runId === b.runId && a.employeeId === b.employeeId;
+
+/** The token too (F10). A card or a caller without a token id matches nothing: fail closed. */
+const sameBinding = (a: StoredBinding | undefined, b: Partial<CardBinding> | undefined): boolean =>
+  sameRunAndEmployee(a, b) &&
+  typeof a?.tokenId === "string" &&
+  a.tokenId.length > 0 &&
+  a.tokenId === b?.tokenId;
 
 export interface DecideInput {
   decision: "approve" | "deny";
@@ -245,7 +261,7 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
         ...(claims.ticketId !== undefined ? { ticketId: claims.ticketId } : {}),
         requires: { stepUp: true, secondApprover: this.needsSecond(cls) },
       },
-      { runId: claims.sub, employeeId: claims.employeeId },
+      { runId: claims.sub, employeeId: claims.employeeId, tokenId: claims.jti },
     );
   }
 
@@ -322,9 +338,13 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     if (!c.success || !Array.isArray(r.approvals)) throw new ApprovalError("corrupt card record");
     // Everything the record holds comes through: the binding (F3) and the factors (F4) are what
     // the checks run on, so dropping them here would quietly turn the checks off.
-    const bind =
+    const bind: StoredBinding | undefined =
       r.bind && typeof r.bind.runId === "string" && typeof r.bind.employeeId === "string"
-        ? { runId: r.bind.runId, employeeId: r.bind.employeeId }
+        ? {
+            runId: r.bind.runId,
+            employeeId: r.bind.employeeId,
+            ...(typeof r.bind.tokenId === "string" ? { tokenId: r.bind.tokenId } : {}),
+          }
         : undefined;
     const factors =
       Array.isArray(r.factors) && r.factors.every((f) => typeof f === "string")
@@ -566,10 +586,14 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
       // catalog may become a receipt, whatever tool and hash a decision card names.
       if (card.kind !== "reserved-action") return fail("card is a decision card, not a tool call");
       if (card.tool !== tool) return fail("card is for a different tool");
-      // Only the run and the employee the card was requested for may spend it. A caller that
-      // names no identity gets nothing, so the check cannot be skipped by leaving it out.
-      if (!sameBinding(bindingOf(r), who))
+      // Only the run, the employee and the token the card was requested for may spend it. A caller
+      // that names no identity gets nothing, so the check cannot be skipped by leaving it out. A
+      // token re-minted for the same run and employee is a different token (F10): it asks again.
+      const bound = bindingOf(r);
+      if (!sameRunAndEmployee(bound, who)) {
         return fail("card belongs to a different run or employee");
+      }
+      if (!sameBinding(bound, who)) return fail("card was requested with a different token");
       let h: string;
       try {
         h = hashArgs(tool, args);
@@ -595,12 +619,24 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
     });
   }
 
-  /** Find a live card for the same run and exact call, so retries do not flood the inbox. */
+  /** True when the card exists and was requested for exactly this run, employee and token. */
+  async isBoundTo(cardId: string, who: CardBinding): Promise<boolean> {
+    return this.lock.run(async () => {
+      const r = await this.loadRaw(cardId);
+      return r !== undefined && sameBinding(bindingOf(r), who);
+    });
+  }
+
+  /**
+   * Find a live card for the same run and exact call, so retries do not flood the inbox. With
+   * `who` (the gateway always passes it) the card must also be bound to that employee and token:
+   * another token's card is not this caller's card, even for the same run (F3, F10).
+   */
   async findLiveForCall(
     requestedBy: string,
     tool: string,
     argsHash: string,
-    employeeId?: string,
+    who?: Omit<CardBinding, "runId">,
   ): Promise<ApprovalCard | undefined> {
     const cards = await this.list();
     for (const c of cards) {
@@ -614,10 +650,7 @@ export class ApprovalService implements ApprovalPort, ApprovalDecider {
         continue;
       // A card for the same run but another employee is not this caller's card.
       const rec = await this.loadRaw(c.id);
-      if (
-        employeeId !== undefined &&
-        !sameBinding(rec && bindingOf(rec), { runId: requestedBy, employeeId })
-      )
+      if (who !== undefined && !sameBinding(rec && bindingOf(rec), { runId: requestedBy, ...who }))
         continue;
       return c;
     }
