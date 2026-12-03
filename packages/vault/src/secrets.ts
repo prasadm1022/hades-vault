@@ -2,11 +2,24 @@
  * Secret store. Agents see only handles (`hv-secret://<path>`); values leave this class only
  * through `resolveForHost`, which is for vaultd's egress broker and nothing else.
  *
- * At rest each secret is one sealed payload `{ path, value, hosts, description, version }`
- * (AES-GCM under the secrets domain key, AAD = secrets.payload.<id>). Host bindings and the
- * path live inside the seal, so someone with file access cannot widen the allowed hosts, move a
- * value to another name, or swap two secrets without failing authentication. Only the path,
- * version and timestamps are plaintext columns.
+ * At rest each secret is one sealed payload `{ v, path, value, hosts, description, version }`
+ * (AES-GCM under the secrets domain key, AAD = secrets.payload.<id>.<version>). Host bindings and
+ * the path live inside the seal. `version` counts every change to the record, a rotation or a
+ * change of host binding, and it is part of the AAD. So someone who can write the SQLite file but
+ * has no key cannot widen the allowed hosts, move a value to another name, swap two secrets or
+ * put an OLDER payload back over a newer one: each fails authentication. Only the path, version
+ * and timestamps are plaintext columns; the timestamps are not checked and decide nothing.
+ *
+ * The seal alone cannot stop an older ROW (payload and `version` column restored together, say
+ * from a backup): that pair is authentic. Two things cover it:
+ * - Every put, rotate, bind and delete writes the row id and the new version to the audit log in
+ *   the same transaction, and opening a row checks the log does not hold a HIGHER version of that
+ *   row, or its deletion. A rolled-back row then fails closed (INTEGRITY) while the audit entries
+ *   are intact. The check is an indexed lookup, not `verifyChain`: it trusts the audit rows it
+ *   reads apart from requiring each to authenticate.
+ * - Rolling the audit entries back too, or the whole database file to one older snapshot, leaves
+ *   a consistent older state. Nothing in the file alone shows it; only an audit anchor kept
+ *   elsewhere does (`AuditLog.verifyChain({ anchor })`, `latestAnchor()`).
  *
  * Every access is audited in the same transaction as the access itself, and an audit failure
  * aborts the access (no value is returned without a record). Audit data never holds a value.
@@ -14,7 +27,7 @@
 import { SecretHandle, newId } from "@hades/schemas";
 import type { Db, Migration } from "./db";
 import { VaultError, isVaultError } from "./errors";
-import { FieldCipher } from "./fields";
+import { FieldCipher, type FieldRef } from "./fields";
 import type { AuditLog } from "./audit";
 import type { KeyRing } from "./keystore";
 
@@ -38,6 +51,14 @@ export const MAX_SECRET_LENGTH = 32 * 1024;
 const MAX_HANDLE_PATH = 200;
 const MAX_HOSTS = 32;
 const HANDLE_PREFIX = "hv-secret://";
+/**
+ * Payload format. 2 puts the version in the AAD. Format 1 (AAD = secrets.payload.<id>, no
+ * version) was never migrated: pre-release, so no vault in the wild holds one, and a stored v1
+ * payload fails authentication and is refused rather than read.
+ */
+const PAYLOAD_FORMAT = 2;
+/** Audit actions that record a row's id and version, newest of which is what a row is checked against. */
+const RECORDING_ACTIONS = ["secret.create", "secret.rotate", "secret.bind", "secret.delete"];
 
 /** What the scrubber registers: every value the vault holds, so it can be redacted anywhere. */
 export interface SecretValueSink {
@@ -51,8 +72,10 @@ export interface SecretMeta {
   description?: string;
   /** Hosts the value may be sent to; null means unbound. */
   hosts: string[] | null;
+  /** Counts every change to the record: a rotation and a change of host binding each add one. */
   version: number;
   createdAt: string;
+  /** When the value was last rotated. A change of host binding does not move it. */
   rotatedAt: string;
 }
 
@@ -62,7 +85,7 @@ export interface AccessContext {
 }
 
 interface Payload {
-  v: 1;
+  v: typeof PAYLOAD_FORMAT;
   path: string;
   value: string;
   hosts: string[] | null;
@@ -188,28 +211,99 @@ export class SecretStore {
     opts.db.migrate("secrets", SECRET_MIGRATIONS);
   }
 
-  /** Registers the sink and feeds it every value currently stored (used by the scrubber). */
+  /**
+   * Registers the sink and feeds it every value currently stored (used by the scrubber). Opening
+   * the vault runs this, so a row that fails any check below makes the whole vault refuse to open.
+   */
   attachSink(sink: SecretValueSink): void {
     this.#sink = sink;
-    for (const row of this.#db.all<SecretRow & Record<string, unknown>>("SELECT * FROM secrets")) {
-      sink.track(row.id, this.#open(row as SecretRow).value);
-    }
+    // One transaction, so the rows and the audit entries they are checked against are one
+    // snapshot even if a second process writes meanwhile.
+    this.#db.transaction(() => {
+      for (const row of this.#db.all<SecretRow & Record<string, unknown>>(
+        "SELECT * FROM secrets",
+      )) {
+        sink.track(row.id, this.#open(row as SecretRow).value);
+      }
+    });
+  }
+
+  /**
+   * What the payload is authenticated against. The version is in it, so a payload sealed at an
+   * older version of this row is a different message and fails to decrypt. (Row ids are random
+   * and never reused, so the id half cannot collide with another row's.)
+   */
+  #ref(id: string, version: number): FieldRef {
+    return { table: "secrets", column: "payload", rowId: `${id}.${version}` };
   }
 
   #seal(id: string, p: Payload): Buffer {
-    return this.#fields.encryptJson({ table: "secrets", column: "payload", rowId: id }, p);
+    return this.#fields.encryptJson(this.#ref(id, p.version), p);
   }
 
-  /** Decrypts and checks that the sealed path and version agree with the plaintext columns. */
+  /**
+   * Decrypts a row and fails closed (INTEGRITY) unless: the payload authenticates for exactly the
+   * id and version the row claims, it is format 2, its sealed path and version agree with the
+   * plaintext columns, and the audit log has not recorded a higher version of this row or its
+   * deletion (a rolled-back row, see the header). LOCKED passes through untouched.
+   */
   #open(row: SecretRow): Payload {
-    const p = this.#fields.decryptJson<Payload>(
-      { table: "secrets", column: "payload", rowId: row.id },
-      row.payload,
-    );
-    if (p.v !== 1 || p.path !== row.path || p.version !== Number(row.version)) {
+    const version = Number(row.version);
+    if (!Number.isSafeInteger(version) || version < 1) {
+      throw new VaultError("INTEGRITY", "secret record has an invalid version");
+    }
+    let p: Payload;
+    try {
+      p = this.#fields.decryptJson<Payload>(this.#ref(row.id, version), row.payload);
+    } catch (e) {
+      if (isVaultError(e, "INTEGRITY")) {
+        // Fixed text: says what an operator can do about it, never what was inside.
+        throw new VaultError(
+          "INTEGRITY",
+          "secret record failed authentication: it was edited, an older copy was put back, or it was sealed by an older build and must be created again",
+        );
+      }
+      throw e;
+    }
+    if (
+      typeof p !== "object" ||
+      p === null ||
+      p.v !== PAYLOAD_FORMAT ||
+      p.path !== row.path ||
+      p.version !== version
+    ) {
       throw new VaultError("INTEGRITY", "secret record does not match its sealed payload");
     }
+    const recorded = this.#recorded(row);
+    if (recorded !== undefined && (recorded === "deleted" || recorded > version)) {
+      throw new VaultError(
+        "INTEGRITY",
+        "secret record is older than the audit log says: it was rolled back, or restored after it was deleted",
+      );
+    }
     return p;
+  }
+
+  /**
+   * The newest thing the audit log says about this row: the highest version it was written at
+   * (the log only grows, so the newest entry is the highest), or "deleted". Entries are matched on
+   * the row id, not just the subject, because the scrubber can rewrite a path that looks like a
+   * credential (an AWS access key id, say) and then unrelated secrets share one subject.
+   * Undefined when the log has nothing for this row, which accepts it: the check is a tripwire
+   * for a row restored under intact audit entries, and edited or missing entries are what
+   * `verifyChain` is for.
+   */
+  #recorded(row: SecretRow): number | "deleted" | undefined {
+    return this.#audit.newestForSubject(
+      `${HANDLE_PREFIX}${row.path}`,
+      RECORDING_ACTIONS,
+      ({ action, data }) => {
+        if (data.id !== row.id) return undefined;
+        if (action === "secret.delete") return "deleted";
+        const v = data.version;
+        return typeof v === "number" && Number.isSafeInteger(v) ? v : undefined;
+      },
+    );
   }
 
   #meta(row: SecretRow, p: Payload): SecretMeta {
@@ -253,7 +347,14 @@ export class SecretStore {
         this.#record(ctx, "secret.create", path, { outcome: "exists" });
         return undefined;
       }
-      const payload: Payload = { v: 1, path, value, hosts, description, version: 1 };
+      const payload: Payload = {
+        v: PAYLOAD_FORMAT,
+        path,
+        value,
+        hosts,
+        description,
+        version: 1,
+      };
       this.#db.run(
         "INSERT INTO secrets (id, path, payload, version, created_at, rotated_at) VALUES (?, ?, ?, 1, ?, ?)",
         id,
@@ -262,7 +363,8 @@ export class SecretStore {
         ts,
         ts,
       );
-      this.#record(ctx, "secret.create", path, { outcome: "created", version: 1, hosts });
+      // The id is what later opens of this row are checked against (see #recorded).
+      this.#record(ctx, "secret.create", path, { outcome: "created", id, version: 1, hosts });
       return this.#meta(
         { id, path, payload: new Uint8Array(), version: 1, created_at: ts, rotated_at: ts },
         payload,
@@ -298,7 +400,7 @@ export class SecretStore {
         ts,
         row.id,
       );
-      this.#record(ctx, "secret.rotate", path, { outcome: "rotated", version });
+      this.#record(ctx, "secret.rotate", path, { outcome: "rotated", id: row.id, version });
       return { id: row.id, meta: this.#meta({ ...row, version, rotated_at: ts }, next) };
     });
     if (!out) throw new VaultError("NOT_FOUND", "no such secret");
@@ -306,7 +408,12 @@ export class SecretStore {
     return out.meta;
   }
 
-  /** Sets or clears (null) the hosts a secret may be sent to. */
+  /**
+   * Sets or clears (null) the hosts a secret may be sent to. Bumps the version, in the sealed
+   * payload and the column in one transaction: a re-seal that kept the version would leave the
+   * payload it replaced valid under the same AAD, and putting it back would undo a narrowing
+   * (F17). `rotatedAt` stays: the value did not change.
+   */
   async setHosts(
     handle: string,
     hosts: readonly string[] | null,
@@ -320,10 +427,21 @@ export class SecretStore {
         this.#record(ctx, "secret.bind", path, { outcome: "not-found" });
         return undefined;
       }
-      const next: Payload = { ...this.#open(row), hosts: bound };
-      this.#db.run("UPDATE secrets SET payload = ? WHERE id = ?", this.#seal(row.id, next), row.id);
-      this.#record(ctx, "secret.bind", path, { outcome: "updated", hosts: bound });
-      return this.#meta(row, next);
+      const version = Number(row.version) + 1;
+      const next: Payload = { ...this.#open(row), hosts: bound, version };
+      this.#db.run(
+        "UPDATE secrets SET payload = ?, version = ? WHERE id = ?",
+        this.#seal(row.id, next),
+        version,
+        row.id,
+      );
+      this.#record(ctx, "secret.bind", path, {
+        outcome: "updated",
+        id: row.id,
+        version,
+        hosts: bound,
+      });
+      return this.#meta({ ...row, version }, next);
     });
     if (!out) throw new VaultError("NOT_FOUND", "no such secret");
     return out;
@@ -338,7 +456,8 @@ export class SecretStore {
         return undefined;
       }
       this.#db.run("DELETE FROM secrets WHERE id = ?", row.id);
-      this.#record(ctx, "secret.delete", path, { outcome: "deleted" });
+      // Recording the id lets a later open refuse this row if it is restored (see #recorded).
+      this.#record(ctx, "secret.delete", path, { outcome: "deleted", id: row.id });
       return row.id;
     });
     if (id === undefined) throw new VaultError("NOT_FOUND", "no such secret");

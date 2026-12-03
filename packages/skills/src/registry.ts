@@ -14,6 +14,7 @@ import semver from "semver";
 import { z } from "zod";
 import type { CodecMode } from "./codec";
 import { SkillError } from "./errors";
+import { higher, VersionFloors } from "./floors";
 import {
   DEFAULT_LIMITS,
   decodeUtf8,
@@ -110,10 +111,11 @@ export interface RegistryOptions {
 
 /**
  * Directory-based skill registry: `<root>/<level>/<name>/<version>/...` plus a `state.json` per
- * name and level. Every install validates, scans and (team and above) verifies the signature
- * before anything lands; files are written from the bytes already read and checked, never
- * re-copied from the source, so a source that changes mid-install cannot slip content past the
- * checks. Writes are staged under `<root>/.staging` and committed with a rename.
+ * name and level, and a downgrade floor per name in `<root>/floors/` (see `floors.ts`). Every
+ * install validates, scans and (team and above) verifies the signature before anything lands;
+ * files are written from the bytes already read and checked, never re-copied from the source, so
+ * a source that changes mid-install cannot slip content past the checks. Writes are staged under
+ * `<root>/.staging` and committed with a rename.
  *
  * Not handled: concurrent writers from several processes (one registry writer at a time).
  */
@@ -122,12 +124,14 @@ export class SkillRegistry {
   private revocations: RevocationList;
   private readonly limits: SkillLimits;
   private readonly now: () => Date;
+  private readonly floors: VersionFloors;
 
   constructor(private readonly opts: RegistryOptions) {
     this.policy = opts.policy ?? new ScanPolicy();
     this.revocations = opts.revocations ?? RevocationList.empty();
     this.limits = opts.limits ?? DEFAULT_LIMITS;
     this.now = opts.now ?? (() => new Date());
+    this.floors = new VersionFloors(opts.root);
   }
 
   /**
@@ -221,8 +225,14 @@ export class SkillRegistry {
     }
 
     // 2. Version history: same content is a no-op, new content under an old version number is
-    //    refused, and anything older than the newest installed is a downgrade (use rollback).
+    //    refused, and anything older than the newest installed at this level, or older than the
+    //    registry-wide floor (the highest version ever installed at any level, which outlives
+    //    `remove` and `demote`), is a downgrade. The only way back to an older version is
+    //    `rollback` to one that is still installed.
     const state = await this.readState(level, name);
+    // Read before the no-op check below, so a floor that cannot be trusted refuses every install
+    // of the name, a repeat of the same content included, instead of being treated as absent.
+    const floor = await this.floors.get(name);
     const existing = state?.versions[version];
     if (existing) {
       if (existing.contentHash !== skill.contentHash) {
@@ -243,6 +253,14 @@ export class SkillRegistry {
     if (newest && semver.lt(version, newest)) {
       throw new SkillError("downgrade", `${version} is older than installed ${newest}`);
     }
+    if (floor && semver.lt(version, floor)) {
+      throw new SkillError(
+        "downgrade",
+        `${name}@${version} is older than ${floor}, the highest version ever installed at any level`,
+        { floor },
+      );
+    }
+    const minVersion = higher(newest, floor);
 
     // 3. Signature and revocation.
     const sigFile = skill.files.find((f) => f.path === SIGNATURE_FILE);
@@ -259,7 +277,7 @@ export class SkillRegistry {
         keyring: this.opts.keyring,
         level,
         revocations: this.revocations,
-        minVersion: newest,
+        minVersion,
       });
       if (!res.ok) {
         const code =
@@ -311,6 +329,10 @@ export class SkillRegistry {
     const pinned = state?.pinned ?? false;
     const active = pinned && state ? state.active : version;
     try {
+      // The floor is raised first, so no version is ever visible without the floor covering it.
+      // If the state write then fails, the files are taken back out and the floor stays raised:
+      // that errs on the refusing side, and installing the same version again still works.
+      await this.floors.raise(name, version);
       await this.writeState(level, name, { active, pinned, versions });
     } catch (e) {
       await rm(join(this.nameDir(level, name), version), { recursive: true, force: true });
@@ -431,12 +453,19 @@ export class SkillRegistry {
     return result;
   }
 
-  /** Remove one installed version. The active version moves to the newest remaining. */
+  /**
+   * Remove one installed version. The active version moves to the newest remaining. The
+   * downgrade floor is not touched except to catch up: removing never lets an older release back in.
+   */
   async remove(name: string, level: SkillLevel, version: string): Promise<void> {
     const state = await this.readState(level, name);
     if (!state?.versions[version]) {
       throw new SkillError("not-installed", `${name}@${version} is not installed at ${level}`);
     }
+    // Last chance to record what this level held: removing its final version deletes the state
+    // record, and with it the only history a registry from before floors existed has. Done first,
+    // so a floor that cannot be written or trusted stops the removal instead of losing history.
+    await this.floors.raise(name, semver.rsort(Object.keys(state.versions))[0] as string);
     const versions = { ...state.versions };
     delete versions[version];
     const left = semver.rsort(Object.keys(versions));
@@ -473,6 +502,11 @@ export class SkillRegistry {
   /**
    * Roll back to the newest installed version older than the active one (or `toVersion`), and
    * pin it so the next install does not silently roll forward again.
+   *
+   * This is the only sanctioned way to run an older release, and it only chooses among versions
+   * still installed at this level. It never lowers the downgrade floor, so afterwards installing
+   * anything below the floor is still refused, and a release that was removed or demoted cannot
+   * come back through here or through `install`: it has to ship again under a higher version.
    */
   async rollback(name: string, level: SkillLevel, toVersion?: string): Promise<string> {
     const state = await this.readState(level, name);

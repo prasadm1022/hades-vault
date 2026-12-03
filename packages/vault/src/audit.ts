@@ -72,10 +72,27 @@ export const AUDIT_MIGRATIONS: readonly Migration[] = [
       END;
     `,
   },
+  {
+    version: 2,
+    name: "audit-subject-index",
+    // `newestForSubject` finds one subject's newest entries of a few actions without scanning the
+    // log. Action is in the index because a busy subject has far more of other actions (every
+    // secret resolve is one) than of the ones asked for. Both columns are plaintext already.
+    up: "CREATE INDEX audit_subject_action_seq ON audit (subject, action, seq)",
+  },
 ];
 
 export const DEFAULT_CHECKPOINT_EVERY = 100;
 const MAX_DATA_BYTES = 64 * 1024;
+const MAX_LOOKUP_ACTIONS = 16;
+const LOOKUP_PAGE = 64;
+
+/**
+ * The statement `AuditLog.newestForSubject` runs for `n` actions. Exported (not from the package
+ * index) so a test can ask SQLite for its plan and fail if the lookup ever turns into a scan.
+ */
+export const subjectLookupSql = (n: number): string =>
+  `SELECT seq, action, data FROM audit WHERE subject = ? AND action IN (${Array.from({ length: n }, () => "?").join(", ")}) AND seq < ? ORDER BY seq DESC LIMIT ${LOOKUP_PAGE}`;
 
 export type VerifyResult =
   | { ok: true; entries: number; checkpoints: number; head?: { seq: number; hash: string } }
@@ -202,14 +219,7 @@ export class AuditLog implements AuditPort {
   appendSync(input: AuditInput): AuditEntry {
     const actor = this.#text(input.actor, "actor", 256);
     const action = this.#text(input.action, "action", 256);
-    const subjectRaw =
-      input.subject === undefined ? undefined : this.#text(input.subject, "subject", 512);
-    const subject =
-      subjectRaw === undefined
-        ? undefined
-        : this.#sanitize
-          ? (this.#sanitize(subjectRaw) as string)
-          : subjectRaw;
+    const subject = input.subject === undefined ? undefined : this.#subject(input.subject);
     const raw = input.data ?? {};
     const data = (this.#sanitize ? this.#sanitize(raw) : raw) as Record<string, unknown>;
     const dataJson = canonicalJson(data); // Rejects bigint, NaN, cycles and the like.
@@ -277,6 +287,12 @@ export class AuditLog implements AuditPort {
     return v;
   }
 
+  /** The subject as stored: validated, then sanitised. Append and lookup both use it. */
+  #subject(raw: string): string {
+    const s = this.#text(raw, "subject", 512);
+    return this.#sanitize ? (this.#sanitize(s) as string) : s;
+  }
+
   #toEntry(row: Row): AuditEntry {
     const seq = Number(row.seq);
     const data = JSON.parse(this.#open("data", seq, row.data)) as Record<string, unknown>;
@@ -315,6 +331,49 @@ export class AuditLog implements AuditPort {
       limit,
     );
     return rows.map((r) => this.#toEntry(r as Row));
+  }
+
+  /**
+   * Walks one subject's entries of the given actions, newest first, and returns the first value
+   * `pick` makes of one (only `data` is decrypted). It uses the (subject, action, seq) index, so it
+   * costs a few index probes however long the log is. `subject` goes through the same sanitiser as
+   * `append`, so a subject the scrubber rewrote is looked up as it was stored; a rewritten subject
+   * can be shared by unrelated things, which is why `pick` must check `data` for what it needs.
+   *
+   * NOT a chain check: `verifyChain` is the full scan. This trusts the `subject`, `action` and
+   * `seq` columns it reads (an attacker with the file can edit them; the chain then breaks) and
+   * only requires each `data` it opens to authenticate. Use it as a tripwire for a caller that
+   * cross-checks its own state against the log, never as proof the log is intact.
+   */
+  newestForSubject<T>(
+    subject: string,
+    actions: readonly string[],
+    pick: (entry: { seq: number; action: string; data: Record<string, unknown> }) => T | undefined,
+  ): T | undefined {
+    if (actions.length === 0 || actions.length > MAX_LOOKUP_ACTIONS) {
+      throw new VaultError("INVALID", `lookup needs 1..${MAX_LOOKUP_ACTIONS} actions`);
+    }
+    const stored = this.#subject(subject);
+    const sql = subjectLookupSql(actions.length);
+    let before = Number.MAX_SAFE_INTEGER;
+    for (;;) {
+      const rows = this.#db.all<{ seq: number; action: string; data: Uint8Array }>(
+        sql,
+        stored,
+        ...actions,
+        before,
+      );
+      for (const r of rows) {
+        const seq = Number(r.seq);
+        const parsed: unknown = JSON.parse(this.#open("data", seq, r.data));
+        if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+          const hit = pick({ seq, action: r.action, data: parsed as Record<string, unknown> });
+          if (hit !== undefined) return hit;
+        }
+        before = seq;
+      }
+      if (rows.length < LOOKUP_PAGE) return undefined;
+    }
   }
 
   /** The newest entry's seq and hash, to pin outside the vault directory. */
