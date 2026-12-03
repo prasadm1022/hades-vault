@@ -146,7 +146,8 @@ function dedupe(list, key) {
  * Every finding in history, `{ commit, file, rule, pushed }`. It reads the lines each commit added (a
  * line that was added and then removed is still in history) and every commit's author, committer and
  * message. `pushed` says whether the commit is reachable from a remote-tracking ref: those cannot be
- * changed and are reported, not failed on.
+ * changed and are reported, not failed on. A clone often tracks only the default branch, so fetch the
+ * rest first (`git fetch origin '+refs/heads/*:refs/remotes/origin/*'`) or `pushed` undercounts.
  */
 export function scanHistory({ root, privateTerms = [] } = {}) {
   const remote = new Set(git(root, ["rev-list", "--remotes"]).split("\n").filter(Boolean));

@@ -24,7 +24,7 @@ CHANGELOG, version bump, tag, GitHub release with the CLI bundle and checksums.
 ## Notes
 
 - Done: version 0.1.0 in every `package.json` and the lockfile, `CHANGELOG.md` entry, `RELEASE_NOTES.md`, a release workflow that builds the archive (bundle, packs, licence, notices), its checksum, an SBOM and a provenance attestation, and a local tag `v0.1.0` with the same assets built by hand under `dist/`.
-- Not done: the tag and a GitHub release do not exist on GitHub. Nothing has been pushed (GitHub push protection, see HV-121), and the workflow has never run on a hosted runner (HV-010). Once the push goes through, pushing the tag runs the workflow.
+- Not done: the tag and a GitHub release do not exist on GitHub. The remote's `claude/build-v0.1` is still at an early commit (`64fdec6`, 2026-11-30) and the 201 commits after it are not pushed (GitHub push protection, see HV-121). The workflow has never run on a hosted runner (HV-010). Once the push goes through, pushing the tag runs the workflow.
 
 ## Progress
 
