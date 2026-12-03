@@ -105,7 +105,9 @@ hades (this program)                        vaultd = `hades vault serve`, detach
   provides is still the built-in; a pack role with a built-in's id replaces it), the SOPs into its
   `SopRegistry` (which SOP a ticket runs under is decided by its department and task type), and the
   skills into `<home>/skills` **in quarantine**: no tools, no network, until a person signs and
-  promotes them with a key this program never holds. A pack the loader refuses stops the command
+  promotes them with a key this program never holds. Installed is not used: nothing in a run loads a
+  skill's body into a prompt or supplies org's `skillLayerFor`, so a pack's SOP instructions and
+  role reach the model and its skills do not (yet). A pack the loader refuses stops the command
   with its own message (`a department pack is refused (above-ceiling): ...`, exit 1) before vaultd
   or a model is touched; nothing is skipped, half installed or audited. The bundled `hades.mjs` has no
   packs directory beside it: `run` then says so and goes on with the built-in roles, `packs list`
@@ -311,6 +313,9 @@ deploy); a token cannot even ask for money, publishing or the rest.
 - `audit verify` unlocks the vault in the CLI process for the length of the check, because the log is
   encrypted and vaultd has no verify route.
 - **No TOTP enrolment:** `--totp` is accepted and fails closed until vaultd's daemon enrols a secret.
+- **Pack skills are installed, not used.** The skill library is not wired into `run`: no skill
+  body reaches a prompt and no skill grant layer reaches a token, so what a pack gives a run today
+  is its role templates and SOP instructions.
 - **Packs install every skill, not only the ones a run needs.** The first `run` puts all of the
   shipped packs' skills into `<home>/skills` in quarantine (inert: no tools, no network, scanned),
   so `hades skills list` shows them. There is no CLI to sign, promote or remove a skill, and
