@@ -146,7 +146,9 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   the runtime's git tool resolved and put in the call, so the receipt's argument hash binds the URL and
   not only the remote's name. The gateway refuses a push with no URL, credentials in it, `ext::`, an
   unknown scheme or a relative path; a network push needs a grant that names the host (an absent
-  `hosts` is not enough, unlike for `net.fetch`); a local remote must be inside the grant's roots.
+  `hosts` is not enough, unlike for `net.fetch`); a local remote must be inside the grant's roots. The
+  runtime's git tool goes further (F15, F16): it binds a remote only when it has exactly one push URL,
+  and refuses local-path targets unless the operator turned them on.
 - **One grant allows a call, under its own cap (F8).** When several grants match a tool and class, each
   is judged on its own: the call is allowed only if a single grant allows the tool, the class and
   everywhere the call goes (the catalog names the targets: a file call's path, a fetch's host, a git

@@ -51,13 +51,17 @@ function fakeRunner(
     config?: string[];
     main?: Partial<CommandResult>;
     local?: Partial<CommandResult>;
-    /** What `git remote get-url --push` reports. */
+    /** What `git remote get-url --push --all` reports. */
     pushUrl?: string;
+    /** What `git --version` reports. */
+    version?: string;
   } = {},
 ) {
   const calls: Call[] = [];
   const run: CommandRunner = async (file, args, opts) => {
     calls.push({ file, args, opts });
+    if (file === "git" && args[0] === "--version")
+      return done({ stdout: `${o.version ?? "git version 2.43.0"}\n` });
     if (file === "git" && args[0] === "config")
       return done({ stdout: `${(o.config ?? []).join("\0")}\0`, ...o.local });
     if (file === "git" && args[0] === "remote")
@@ -66,7 +70,9 @@ function fakeRunner(
   };
   /** The calls that were the real command, not the config scan or the push URL lookup. */
   const main = () =>
-    calls.filter((c) => !(c.file === "git" && (c.args[0] === "config" || c.args[0] === "remote")));
+    calls.filter(
+      (c) => !(c.file === "git" && ["--version", "config", "remote"].includes(c.args[0] as string)),
+    );
   return { run, calls, main };
 }
 const PUSH_URL = "https://github.com/acme/app.git";
@@ -257,11 +263,13 @@ describe("git tool: how it runs git", () => {
     const { root } = tree();
     const fr = fakeRunner();
     await gitTool({ run: fr.run }).execute({ subcommand: "log" }, toolCtx([root]));
-    expect(fr.calls.slice(0, 2).map((c) => c.args)).toEqual([
+    // The version probe comes first (F15); then the config scan, before the command itself.
+    expect(fr.calls[0]?.args).toEqual(["--version"]);
+    expect(fr.calls.slice(1, 3).map((c) => c.args)).toEqual([
       ["config", "--local", "--list", "--name-only", "-z"],
       ["config", "--worktree", "--list", "--name-only", "-z"],
     ]);
-    expect(fr.calls).toHaveLength(3);
+    expect(fr.calls).toHaveLength(4); // probe, two scans, the command
   });
 
   it("adds a commit identity only where git needs one", async () => {
@@ -444,7 +452,7 @@ describe("git tool: a cloned repository is attacker-controlled", () => {
     const { root } = tree();
     const fr = fakeRunner();
     await gitTool({ run: fr.run }).execute({ subcommand: "init" }, toolCtx([root]));
-    expect(fr.calls.map((c) => subArgs(c.args)[0])).toEqual(["init"]);
+    expect(fr.calls.map((c) => subArgs(c.args)[0])).toEqual(["--version", "init"]);
   });
 });
 
@@ -828,7 +836,11 @@ describe.skipIf(!hasGit)("git tool against real git", () => {
 
   it("push to a named remote needs the receipt and, with one, reaches git", async () => {
     const { root } = tree();
-    const t = createGitTool({ identity: { name: "Hades Test", email: "test@hades.invalid" } });
+    // Local-path targets are off by default (F16); this test is the operator who turned them on.
+    const t = createGitTool({
+      identity: { name: "Hades Test", email: "test@hades.invalid" },
+      allowLocalPush: true,
+    });
     const git = (args: Record<string, unknown>, c = toolCtx([root])): Promise<ToolExecResult> =>
       t.execute(args, c);
     ok(await git({ subcommand: "init" }));

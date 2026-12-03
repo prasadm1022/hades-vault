@@ -100,12 +100,15 @@ function runner(state: { url: string; config?: string[] }) {
   const calls: Array<{ args: string[]; env: Record<string, string> }> = [];
   const run: CommandRunner = async (file, args, opts) => {
     calls.push({ args, env: opts.env });
+    if (file === "git" && args[0] === "--version") return done("git version 2.43.0\n");
     if (file === "git" && args[0] === "config") return done(`${(state.config ?? []).join("\0")}\0`);
     if (file === "git" && args[0] === "remote") return done(`${state.url}\n`);
     return done("pushed");
   };
   const pushes = (): string[][] =>
-    calls.filter((c) => !["config", "remote"].includes(c.args[0] as string)).map((c) => c.args);
+    calls
+      .filter((c) => !["--version", "config", "remote"].includes(c.args[0] as string))
+      .map((c) => c.args);
   return { run, calls, pushes };
 }
 
@@ -228,10 +231,17 @@ describe("git push is bound to the URL git resolves", () => {
     const out = await t.execute(local, ctxFor(root));
     expect(out.isError).toBe(true);
     expect(r.pushes()).toHaveLength(1); // only the ssh one
+    // Inside the roots is not enough either (F16): git runs the target's own config on receive, and
+    // the file tools can write it. A local target is refused unless the operator turned it on.
     st.url = join(root, "inside.git");
     const inside = call(root);
     await t.gatewayName?.(inside);
-    expect((await t.execute(inside, ctxFor(root))).isError).toBeFalsy();
+    const refused = await t.execute(inside, ctxFor(root));
+    expect(refused).toMatchObject({
+      isError: true,
+      content: expect.stringContaining("turned off"),
+    });
+    expect(r.pushes()).toHaveLength(1);
   });
 
   it("refuses a repository that sets url.*.insteadOf, and runs git without the user's config or HOME", async () => {
@@ -275,7 +285,9 @@ describe("git push is bound to the URL git resolves", () => {
         const c = call(root);
         await t.gatewayName?.(c);
         await t.execute(c, ctxFor(root));
-        const push = r.calls.find((k) => k.args[0] !== "config" && k.args[0] !== "remote");
+        const push = r.calls.find(
+          (k) => !["--version", "config", "remote"].includes(k.args[0] as string),
+        );
         expect(push?.env.HOME, `${url} ${forward}`).toBe(home);
       }
     } finally {

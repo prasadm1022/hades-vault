@@ -151,6 +151,23 @@ Simulated or not exercised here:
   the host against the grant's `hosts` itself. Git runs with `GIT_CONFIG_GLOBAL=/dev/null`,
   `GIT_CONFIG_NOSYSTEM=1` and `HOME=/dev/null` (so no credential helper, `.netrc` or user
   `insteadOf`); an ssh push the operator allowed an agent socket for keeps `HOME` for known_hosts.
+- **A directory laid out like a repository is not one (F15).** Git finds a bare repository by its
+  layout (`HEAD`, `objects/`, `refs/`, `config`), and the file tools can write all of those names
+  anywhere in the roots: only `.git` is blocked. A bare repository built that way carried two
+  `pushurl`s, so `git remote get-url --push` named the one inside the roots while `git push` also
+  sent to the one outside. Every git call (the push URL lookup and the config scan included) now
+  runs with `safe.bareRepository=explicit`, set through `GIT_CONFIG_COUNT` so the model cannot
+  change it, and the tool refuses to run on a git older than 2.38, which would ignore the key. The
+  push URL is read with `--all` and a remote with more than one push URL (or, with no `pushurl`, more
+  than one `url`) is not bound or pushed to. A config scan that fails is a refusal, not a pass.
+- **A local push target is not trusted because it is local (F16).** For a push to a local path git
+  starts `receive-pack` inside the target and drops our `-c` overrides, so the target's own config
+  applies there; `core.alternateRefsCommand` is a shell command. Local-path push targets are off by
+  default (`allowLocalPush`, set by tests and demos, not by the CLI). When on, the target must be a
+  plain repository directory (no `.git` file or link, no `objects/info/alternates`), its config may
+  hold only layout keys and receive deny switches, and it may hold no executable hook that is not
+  a `.sample`. The check reads the config with `git config --file`, which runs nothing. A target
+  swapped between that check and the push is not covered; the default (off) is the control.
 - **`git` paths are relative to `cwd`,** as in git itself, and must stay inside both the granted
   roots and the repository directory. File tools take paths relative to the first root.
 - **MCP servers are third-party code.** Only allowlisted tools exist; the action class comes from the
@@ -177,6 +194,11 @@ Simulated or not exercised here:
   roots are not known before the gateway answers, so a relative one cannot be resolved and the
   push is refused. There is no move tool; `fs.write`, `fs.edit` and `fs.delete` are the writers. The child environment is minimal, but the
   vault does not inject these credentials by handle; that needs a vaultd credential helper.
+- The `git` tool needs git 2.38 or newer (`safe.bareRepository`) and works in working trees only: a
+  bare repository, or a directory that merely looks like one, is refused. With `allowLocalPush` on,
+  a target changed between the check of its files and the push is not caught (a race the default of
+  off avoids). The target allowlist is a short list of keys: a target with a `gc.*` or other
+  setting is refused, which is stricter than it needs to be.
 - `net.fetch` is executed by vaultd's gateway. The runtime only declares the tool; whether every
   fetch really goes through the egress broker is vaultd's to test.
 - The scrape preflight sees the host a call asks for, not where a redirect ends up: `net.fetch` runs

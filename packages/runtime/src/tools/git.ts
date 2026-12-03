@@ -21,9 +21,21 @@
  *   again and refuses if it changed or was never bound. Git runs with no global or system config
  *   and no HOME, so no credential helper, `.netrc` or `url.*.insteadOf` of the user's is in play,
  *   and a repository that sets `url.*.insteadOf` itself is refused.
+ * - F15: git finds a bare repository by its layout (HEAD, objects, refs, config), not only under
+ *   `.git`, and the file tools can write all of those names. A directory the model built that way
+ *   could carry a config with remotes, extra `pushurl`s or program keys. Every git call therefore
+ *   runs with `safe.bareRepository=explicit` (set through GIT_CONFIG_COUNT, so it also reaches the
+ *   URL lookup and the config scan), and the tool refuses to run on a git older than 2.38, which
+ *   would ignore the setting. The push URL is read with `--all` and must be exactly one: git pushes
+ *   to every `pushurl` (or every `url`), so binding only the first would hide the others.
+ * - F16: for a push to a local path, git starts `receive-pack` inside the target and drops our
+ *   `-c` overrides on the way, so the target's own config applies there (`core.alternateRefsCommand`
+ *   runs a shell command). Local targets are off unless the operator sets `allowLocalPush`, and even
+ *   then the target's config may hold only keys from a short allowlist, with no alternates and no
+ *   executable hook.
  */
-import { stat } from "node:fs/promises";
-import { isAbsolute, relative } from "node:path";
+import { lstat, readdir, stat } from "node:fs/promises";
+import { isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
 import { nodePathFs, PathDeniedError, PathGuard, type PathFs } from "./path";
 import { clipOutput, minimalEnv, nodeCommandRunner, type CommandRunner } from "./command";
@@ -101,7 +113,7 @@ type GitArgs = z.infer<typeof Args>;
 
 /** Config keys in a repository's own config that git could turn into program execution. */
 const DANGEROUS_LOCAL_KEY =
-  /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy)|sequence\.editor|gpg\.(.+\.)?program|credential\.(.+\.)?helper|filter\..+\.(clean|smudge|process)|diff\..+\.(command|textconv)|merge\..+\.(driver|recursivedriver)|remote\..+\.(receivepack|uploadpack|vcs)|url\..+\.(pushinsteadof|insteadof)|include\..+|includeif\..+)$/i;
+  /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand)|sequence\.editor|gpg\.(.+\.)?program|credential\.(.+\.)?helper|filter\..+\.(clean|smudge|process)|diff\.external|diff\..+\.(command|textconv)|merge\..+\.(driver|recursivedriver)|pager\..+|uploadpack\.packobjectshook|receive\.procreceiverefs|remote\..+\.(receivepack|uploadpack|vcs)|url\..+\.(pushinsteadof|insteadof)|include\..+|includeif\..+)$/i;
 
 export function dangerousConfigKeys(names: readonly string[]): string[] {
   return names.filter((k) => DANGEROUS_LOCAL_KEY.test(k));
@@ -155,9 +167,14 @@ const hostGranted = (hosts: readonly string[], host: string): boolean =>
   });
 
 /**
- * The URL git would push this remote to (`git remote get-url --push`), or undefined. Reading
+ * The URL git would push this remote to (`git remote get-url --push --all`), or undefined. Reading
  * config runs nothing. Global and system config are off, so only the repository's own `url` and
  * `pushurl` count, and its `insteadOf` rewrites are refused elsewhere.
+ *
+ * `git push` sends to EVERY push URL of a remote (every `pushurl`, or every `url` when there is no
+ * `pushurl`), while `get-url --push` alone prints only the first (finding F15). So all of them are
+ * listed, and a remote with more than one is not a remote this tool pushes to: the receipt binds
+ * one URL, and that has to be the whole destination.
  */
 async function resolvePushUrl(
   run: CommandRunner,
@@ -165,24 +182,51 @@ async function resolvePushUrl(
   remote: string,
   ceiling?: string,
 ): Promise<string | undefined> {
-  const r = await run("git", ["remote", "get-url", "--push", remote], {
+  const r = await run("git", ["remote", "get-url", "--push", "--all", remote], {
     cwd,
     env: minimalEnv({ ...CONFIG_OFF, ...(ceiling ? { GIT_CEILING_DIRECTORIES: ceiling } : {}) }),
     timeoutMs: 10_000,
     maxBuffer: 64 * 1024,
   });
   if (r.code !== 0) return undefined;
-  const url = r.stdout.trim();
+  const urls = r.stdout.split("\n").filter((l) => l.trim() !== "");
+  const url = urls.length === 1 ? (urls[0] as string).trim() : "";
   return url !== "" && !CONTROL.test(url) ? url : undefined;
 }
 
-/** Nothing of the user's reaches git: no global or system config, and HOME points nowhere. */
+/**
+ * Nothing of the user's reaches git: no global or system config, and HOME points nowhere.
+ * `safe.bareRepository=explicit` (F15) makes git refuse to treat a directory as a bare repository
+ * just because it has the right files in it; this tool only works in working trees, and the file
+ * tools can write `HEAD`, `refs/` and `config` anywhere inside the roots. It rides in the
+ * environment, not in argv, so the URL lookup and the config scan carry it too. Git older than
+ * 2.38 ignores the key, so `gitHonoursBareGuard` refuses such a git before anything runs.
+ */
 const CONFIG_OFF = {
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: "/dev/null",
   HOME: "/dev/null",
   GIT_TERMINAL_PROMPT: "0",
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "safe.bareRepository",
+  GIT_CONFIG_VALUE_0: "explicit",
 };
+
+/** `safe.bareRepository` arrived in git 2.38; an older git would silently ignore it. */
+const MIN_GIT: readonly [number, number] = [2, 38];
+
+async function gitHonoursBareGuard(run: CommandRunner, cwd: string): Promise<boolean> {
+  const r = await run("git", ["--version"], {
+    cwd,
+    env: minimalEnv({ ...CONFIG_OFF }),
+    timeoutMs: 10_000,
+    maxBuffer: 4 * 1024,
+  });
+  const m = r.code === 0 ? /git version (\d+)\.(\d+)/.exec(r.stdout) : null;
+  if (!m) return false;
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  return major > MIN_GIT[0] || (major === MIN_GIT[0] && minor >= MIN_GIT[1]);
+}
 
 /** Always-on overrides. These beat anything in repo, user or system config. */
 const HARDENING = [
@@ -210,10 +254,18 @@ export interface GitToolOptions {
   untrustedOutput?: boolean;
   /** Forwarded to push only: lets git use the user's ssh agent. Never read from the model. */
   forwardSshAuthSock?: boolean;
+  /**
+   * Allow `push` to a local path inside the workspace roots (a local bare repository). Off by
+   * default (F16): git runs `receive-pack` inside the target with the target's own config, so a
+   * target the agent can write to is a way to run a program. When on, the target is checked first
+   * (see `localTargetProblem`). Tests and offline demos set it; the CLI does not.
+   */
+  allowLocalPush?: boolean;
 }
 
 export function createGitTool(o: GitToolOptions = {}): LocalTool {
   const run = o.run ?? nodeCommandRunner;
+  let guardOk = false; // the version check passes once per tool; a failure is asked again next call
   const identity = o.identity ?? { name: "Hades Agent", email: "agent@hades.invalid" };
   const timeoutMs = o.timeoutMs ?? 60_000;
   const maxChars = o.maxOutputChars ?? 100_000;
@@ -235,9 +287,10 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
         "push is an external write. It needs a named remote and an absolute cwd. The tool resolves " +
         "the remote's push URL itself (git remote get-url --push) and the call carries it as remoteUrl, " +
         "so the receipt covers the URL, not only the remote's name. vaultd refuses the push unless the " +
-        "grant names the URL's host (a push to a local path needs the path inside the workspace). The " +
-        "tool refuses a URL that changed after approval, URLs with credentials, a repository that sets " +
-        "url.*.insteadOf, and runs git with no global or system config and no HOME.",
+        "grant names the URL's host. The tool refuses a remote with more than one push URL, a URL that " +
+        "changed after approval, URLs with credentials, local-path remotes (unless the operator turned " +
+        "them on), a repository that sets url.*.insteadOf, and bare repositories; it runs git with no " +
+        "global or system config and no HOME.",
       inputSchema: jsonSchema(Args),
       actionClass: "write-external",
     },
@@ -270,6 +323,13 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
         if (isPush && !ctx.receiptId)
           return {
             content: `git ${a.subcommand} needs a human-approved receipt for this exact call`,
+            isError: true,
+          };
+
+        if (!guardOk) guardOk = await gitHonoursBareGuard(run, cwd.real);
+        if (!guardOk)
+          return {
+            content: `refusing to run git: this tool needs git ${MIN_GIT.join(".")} or newer (safe.bareRepository), and could not confirm it`,
             isError: true,
           };
 
@@ -308,8 +368,19 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
               isError: true,
             };
           if (target.kind === "local") {
-            // A local remote is a write into the filesystem: it must stay inside the granted roots.
-            await guard.resolve(target.path);
+            // A local remote is a write into the filesystem: it must stay inside the granted roots,
+            // and git runs the target's own config there (F16), so it is off unless the operator
+            // opted in and the target's files pass `localTargetProblem`.
+            if (o.allowLocalPush !== true)
+              return {
+                content:
+                  "refusing to push: pushing to a local path is turned off (the target's own config would run inside git)",
+                isError: true,
+              };
+            const t = await guard.resolve(target.path);
+            const problem = await localTargetProblem(run, cwd.real, t);
+            if (problem !== undefined)
+              return { content: `refusing to push: ${problem}`, isError: true };
           } else {
             const hosts = ctx.constraints.hosts;
             if (!hosts || !hostGranted(hosts, target.host))
@@ -390,10 +461,93 @@ async function localConfigKeys(
       maxBuffer: 1024 * 1024,
     });
     if (r.code === 0) keys.push(...r.stdout.split("\0").filter(Boolean));
-    else if (scope === "--local" && /not a git repository/i.test(r.stderr))
-      throw new ToolInputError("not a git repository");
+    else if (scope === "--local") {
+      // The scan is what lets the command run, so a scan that failed is a refusal, not a pass.
+      // A bare repository (or a directory laid out like one) reads as "not a repository" under
+      // safe.bareRepository=explicit; this tool works in working trees only.
+      if (
+        /not a git repository|can only be used inside a git repository|not in a git directory/i.test(
+          r.stderr,
+        )
+      )
+        throw new ToolInputError("not a git repository");
+      throw new ToolInputError("could not read this repository's config, so git was not run");
+    }
   }
   return keys;
+}
+
+/** What a local push target's own config may hold: layout and permissions, nothing git could run. */
+const TARGET_CONFIG_OK =
+  /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|receive\.(denycurrentbranch|denydeletes|denynonfastforwards|denydeletecurrent)|remote\.[^.]+\.(url|fetch|pushurl)|branch\..+\.(remote|merge))$/i;
+
+/**
+ * Why a local path is not a push target this tool will use, or undefined (F16). Git starts
+ * `receive-pack` inside the target and hands it none of our `-c` overrides, so whatever the
+ * target's config names runs as the user (`core.alternateRefsCommand` is a shell command). The
+ * file tools can write the files of a bare repository, so a target inside the roots is not
+ * trustworthy by being local. The target must be a plain repository directory (no gitfile or
+ * symlink indirection, no alternates), its config must use only keys from `TARGET_CONFIG_OK`
+ * (reading a file with `--file` runs nothing), and no hook may be executable.
+ */
+async function localTargetProblem(
+  run: CommandRunner,
+  cwd: string,
+  target: { real: string; exists: boolean },
+): Promise<string | undefined> {
+  if (!target.exists) return "the local push target does not exist";
+  let gitDir = target.real;
+  const dotGit = join(target.real, ".git");
+  const dot = await lstat(dotGit).catch(() => undefined);
+  if (dot) {
+    if (!dot.isDirectory())
+      return "the local push target points elsewhere through a .git file or link";
+    gitDir = dotGit;
+  }
+  const isFile = async (p: string): Promise<boolean> =>
+    (await lstat(p).catch(() => undefined))?.isFile() === true;
+  const isDir = async (p: string): Promise<boolean> =>
+    (await lstat(p).catch(() => undefined))?.isDirectory() === true;
+  if (
+    !(await isFile(join(gitDir, "HEAD"))) ||
+    !(await isDir(join(gitDir, "objects"))) ||
+    !(await isDir(join(gitDir, "refs")))
+  )
+    return "the local push target is not a git repository directory";
+  for (const extra of ["objects/info/alternates", "commondir", "config.worktree"])
+    if (await lstat(join(gitDir, extra)).catch(() => undefined))
+      return `the local push target has ${extra}, which redirects where git reads from`;
+
+  const r = await run(
+    "git",
+    ["config", "--file", join(gitDir, "config"), "--list", "--name-only", "-z"],
+    {
+      cwd,
+      env: minimalEnv({ ...CONFIG_OFF }),
+      timeoutMs: 10_000,
+      maxBuffer: 1024 * 1024,
+    },
+  );
+  if (r.code !== 0) return "the local push target's config could not be read";
+  const bad = [
+    ...new Set(
+      r.stdout
+        .split("\0")
+        .filter(Boolean)
+        .filter((k) => !TARGET_CONFIG_OK.test(k)),
+    ),
+  ];
+  if (bad.length)
+    return `the local push target's config sets ${bad.slice(0, 5).join(", ")}, which git could act on when it receives`;
+
+  const hooks = await readdir(join(gitDir, "hooks"), { withFileTypes: true }).catch(() => []);
+  for (const h of hooks) {
+    if (h.name.endsWith(".sample")) continue;
+    const st = await lstat(join(gitDir, "hooks", h.name)).catch(() => undefined);
+    if (st && (st.mode & 0o111) !== 0)
+      return `the local push target has an executable hook (${h.name})`;
+  }
+  return undefined;
 }
 
 export function buildGitArgs(a: GitArgs, pathspecs: string[]): string[] {
