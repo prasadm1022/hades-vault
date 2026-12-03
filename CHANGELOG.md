@@ -2,13 +2,17 @@
 
 All notable changes to hades-vault are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project intends to follow [Semantic Versioning](https://semver.org/) from its first release.
 
-Nothing has been released. The first release, v0.1.0, is tracked by HV-122 and will be a pre-release. Until then everything is under Unreleased, and [`tickets/INDEX.md`](tickets/INDEX.md) says what is done, partial or planned.
+The first release, v0.1.0, is a pre-release: see [RELEASE_NOTES.md](RELEASE_NOTES.md). [`tickets/INDEX.md`](tickets/INDEX.md) says what is done, partial or planned.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
+Pre-release, built in one autonomous pass. No external security review.
+
 ### Added
 
-- TypeScript monorepo on Node 22 with 16 packages, strict types, zod at every boundary, vitest and fast-check, and one command (`npm run check`) for format, lint, typecheck, tests, license, secret-literal and ticket checks.
+- TypeScript monorepo on Node 22 with 16 packages, strict types, zod at every boundary, vitest and fast-check, and one command (`npm run check`) for format, lint, typecheck, tests, license, secret-literal, notices, audit and ticket checks.
 - Trust kernel: a keystore with passphrase and printed recovery key, field-encrypted SQLite storage, an encrypted blob store, a secret store that returns handles, a secret scrubber and a hash-chained audit log (`@hades/vault`); and the `vaultd` process with capability tokens, approval cards, single-use receipts, step-up checks, a kill switch, an egress broker, a tool gateway and taint tracking (`@hades/vaultd`).
 - Agent runtime: provider interface with Anthropic Messages and OpenAI-compatible providers, scripted and replay providers for tests, the agent loop, cost accounting, a model router, reversible context compaction, an MCP client pool, built-in tools and an execution sandbox policy (`@hades/runtime`).
 - Skills: SKILL.md codec and validator, a static scanner, ed25519 signing and revocation, a registry with quarantine, a loader and an evaluation harness (`@hades/skills`).
@@ -17,12 +21,19 @@ Nothing has been released. The first release, v0.1.0, is tracked by HV-122 and w
 - Domain engines: a double-entry ledger with reports (`@hades/finance`) and a paper trading engine with scorecard, replay and paper clock (`@hades/trading`). Nothing routes a live order.
 - Connector SDK with a conformance kit, and mock-backed email and calendar connectors (`@hades/connectors`).
 - Department packs for software development, maintenance, research and development, executive, HR, ops, security, QA and audit, data and finance, with legal and compliance and marketing in part, and a consent and send gate (`@hades/packs`).
-- The `hades` command with an offline scripted demo, a local approval console, coding-agent adapters and the goal-intake MCP server (`@hades/cli`, `@hades/console`, `@hades/adapters`). The demo and the console are partial; see their tickets.
+- The `hades` command with an offline scripted demo, a local approval console, coding-agent adapters and the goal-intake MCP server (`@hades/cli`, `@hades/console`, `@hades/adapters`). The demo is scripted and offline, and the console is server-rendered on loopback.
+- Gate suites and an offline demo on scripted providers (`@hades/evals`): they test the machinery, not model quality.
+- User documentation under `docs/`: quick start, concepts, a reference for every `hades` command, how to write a pack and a connector, and what is simulated versus real.
+- Release tooling: `npm run audit` scans the tracked files and git history for secrets, private terms, local paths and stray email addresses; `npm run build` writes `dist/hades.mjs` with the department packs in `dist/packs` beside it; a release workflow packages both (never run on a hosted runner).
 - Project documents: architecture, ADRs, license and reuse policy, provider terms, threat model, security invariants, survey, plan and runbooks under `knowledge/`; `SECURITY.md`; `CONTRIBUTING.md`; `THIRD_PARTY_NOTICES.md` and its generator; Claude Code skills for contributors under `.claude/`.
+
+### Security
+
+- Four internal adversarial passes (F1 to F24). Every high finding is fixed with a regression test: token layers chosen by the caller, taint cleared by re-minting a run id, a card redeemed by another run, a shared passphrase standing in for a second approver, bare-repository and multi-URL pushes, and a repository planted under `.git` by `git mv`. Accepted residual risks (F9, F13, F19, F23) are in `knowledge/security/review-internal.md`.
 
 ### Known limits
 
-- No external security review. Internal adversarial passes ran and their findings are fixed or recorded in `knowledge/security/review-internal.md`; an internal review is not a substitute.
+- No external security review. Internal adversarial passes found more each time, so more is likely; an internal review is not a substitute (HV-108).
 - Model calls in tests, gates and the demo are scripted or replayed. The gate suites test the machinery, not model quality.
 - Several tickets are partial or blocked on outside parties (counsel, an external review, real sandbox accounts, a licensed data feed, hardware keys). See `tickets/INDEX.md`.
 - Windows and macOS have not been run.
