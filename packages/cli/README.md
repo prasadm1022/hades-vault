@@ -20,31 +20,35 @@ Node prints an `ExperimentalWarning` for `node:sqlite` on stderr; it does not to
 
 ## Commands
 
-Every command takes `--json` (one JSON document on stdout, success or failure), `--home <dir>` and
+Every command takes `--json` (one JSON document on stdout, success or failure; `intake serve` is the one exception, because its stdout is the MCP protocol), `--home <dir>` and
 `--help`. The home is `--home`, else `$HADES_HOME`, else `~/.hades`.
 
-| Command                                          | What it does                                                                         |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `init [--workspace <dir>] [--passphrase-stdin]`  | Creates the vault and a config with no secrets; prints the recovery key once         |
-| `doctor`                                         | Checks Node, SQLite, config, permissions, vault, vaultd, kill switch, git and docker |
-| `vault start\|stop\|status`                      | Starts vaultd as a detached process (passphrase on its stdin), stops it, reports it  |
-| `console [--port <n>]`                           | Serves the approval console on loopback and prints a one-time launch link            |
-| `goal "<text>" [--priority --deadline --budget]` | Draft goal, proposed charter, and a card that asks you to confirm                    |
-| `inbox [<card>] [--all]`                         | Cards waiting for you, or one card in full, as the vault restated it                 |
-| `approve <card> [--by <name>] [--totp]`          | Approve a card; asks for your passphrase at the terminal                             |
-| `deny <card>`                                    | Deny a card; no passphrase                                                           |
-| `status`                                         | vaultd, kill switch, cards, goals, charters, tickets, runs, this month's budget      |
-| `employees`, `teams`                             | Who works here and in which team                                                     |
-| `skills list`                                    | Installed skills and whether each still verifies                                     |
-| `audit verify [--anchor <seq>:<hash>]`           | Verifies the hash-chained audit log; prints the head to record                       |
-| `budget`, `budget set\|raise <dept> <dollars>`   | Show envelopes; set one (at a terminal); ask to raise one (a card)                   |
-| `kill`, `kill reset`                             | Engage the kill switch (no proof); reset it (passphrase, at a terminal)              |
-| `run <ticket> [--max-steps <n>]`                 | Run a ticket through brief, plan, build, verify, review, deliver, retro              |
-| `demo`                                           | A scripted company end to end, offline, in a throwaway vault                         |
+| Command                                                                                             | What it does                                                                                           |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `init [--workspace <dir>] [--passphrase-stdin]`                                                     | Creates the vault and a config with no secrets; prints the recovery key once                           |
+| `doctor`                                                                                            | Checks Node, SQLite, config, permissions, vault, vaultd, kill switch, git and docker                   |
+| `vault start\|stop\|status`                                                                         | Starts vaultd as a detached process (passphrase on its stdin), stops it, reports it                    |
+| `console [--port <n>]`                                                                              | Serves the approval console on loopback and prints a one-time launch link                              |
+| `goal "<text>" [--priority --deadline --budget]`                                                    | Draft goal, proposed charter, and a card that asks you to confirm                                      |
+| `inbox [<card>] [--all]`                                                                            | Cards waiting for you, or one card in full, as the vault restated it                                   |
+| `approve <card> [--by <name>] [--totp]`                                                             | Approve a card; asks for your passphrase at the terminal                                               |
+| `deny <card>`                                                                                       | Deny a card; no passphrase                                                                             |
+| `status`                                                                                            | vaultd, kill switch, cards, goals, charters, tickets, runs, this month's budget                        |
+| `employees`, `teams`                                                                                | Who works here and in which team                                                                       |
+| `skills list`                                                                                       | Installed skills and whether each still verifies                                                       |
+| `audit verify [--anchor <seq>:<hash>]`                                                              | Verifies the hash-chained audit log; prints the head to record                                         |
+| `audit check [--anchor <seq>:<hash>]`                                                               | Runs the QA pack's four deterministic checks on this vault and company; exit 8 failed, 9 could not run |
+| `budget`, `budget set\|raise <dept> <dollars>`                                                      | Show envelopes; set one (at a terminal); ask to raise one (a card)                                     |
+| `kill`, `kill reset`                                                                                | Engage the kill switch (no proof); reset it (passphrase, at a terminal)                                |
+| `run <ticket> [--max-steps <n>]`                                                                    | Run a ticket through brief, plan, build, verify, review, deliver, retro                                |
+| `run <ticket> --teacher <claude-code\|codex\|qoder> --teacher-plan <api\|subscription\|enterprise>` | The stages are done by that coding agent's CLI, headless, behind the terms gate                        |
+| `schedule list\|run-due\|enable <sop> --charter <id>\|disable <sop>`                                | Pack schedules: `run-due` (for your cron or systemd timer) opens one ticket per due slot               |
+| `intake serve [--max-drafts <n>]`                                                                   | The goal-intake MCP server over stdio for a coding agent: tainted drafts only                          |
+| `demo`                                                                                              | A scripted company end to end, offline, in a throwaway vault                                           |
 
 `vault serve` is the daemon itself, started by `vault start`; it reads the passphrase from a pipe and
-refuses a terminal. Coding-agent goal intake is not a CLI path (it is the intake MCP server, a
-separate ticket).
+refuses a terminal. Coding-agent goals arrive only through `intake serve`; `goal` is always the
+console source.
 
 ## Exit codes
 
@@ -89,21 +93,61 @@ hades (this program)                        vaultd = `hades vault serve`, detach
 - **`run` parks inside the run.** The runner is given the approval port, so a stage that hits a card
   waits for you in the same run (`hades approve <card>` in another terminal), then retries the call.
 
+## Audit check, site terms, schedules, intake and teachers
+
+- **`audit check`** runs the four checks of the QA pack (`runAuditChecks` from `@hades/packs`): the
+  audit chain verifies (`--anchor` catches a cut-off tail), every external write has one matching,
+  consumed receipt (the log's `gateway.allow` and `receipt.*` entries, plus vaultd's own
+  `receiptCoverage`, which can only make the check stricter), budget invariants hold (org store,
+  read only, never created) and the ledger balances (a finance snapshot at `<home>/ledger.json`
+  when the company keeps books; nothing here writes one yet). It unlocks the vault in this process
+  for the length of the check, like `audit verify`. Exit 0 only when all four ran and passed; 8 when
+  any failed; 9 when none failed but one could not run (a failure outranks an error). There is no
+  flag to skip, select or add a check, and no tool in the core that edits them.
+- **Site terms.** `run` loads `<home>/site-terms.json`, a list of reviews people wrote (host,
+  reviewer, date, verdict, terms URL), and gives the runner a `scrapePreflight` built on `ScrapeGate`
+  from `@hades/packs`. A skill that declares scraping (a `scrape` or `crawl` tool in `requires.tools`,
+  found among the installed, verified skills that cover the ticket's task type, or
+  `CliContext.makeSkills`) is refused a host with no entry, a forbidden or unreviewed one, a stale or
+  future-dated one, or no readable host; every decision is audited and a refusal never reaches vaultd.
+  A register file that is there but wrong stops `run` (exit 1).
+- **Schedules.** `schedule run-due` is what your cron or systemd timer calls (this program starts no
+  daemon). A pack SOP declares `schedule: "every 6h"` or `"daily 09:00 UTC"`; `dueRuns` in `@hades/org`
+  says what is due. Each due slot opens one ticket (`tk_sched_<sop>_<slot>`, so a retry cannot double
+  it) under a charter you bound with `schedule enable <sop> --charter <id>` (needs a terminal, an
+  active charter of that department); missed slots are reported as a gap, never backfilled; the last
+  slot per schedule is in `<home>/schedule-state.json` (0600, a lock file allows one run at a time, a
+  damaged file stops the run). Nothing runs the ticket: `hades run <ticket-id>` does.
+- **Intake.** `intake serve` serves the goal-intake MCP server on stdin and stdout. Every goal is
+  stored as a tainted `coding-agent` draft, a charter is proposed and a card raised; only you can
+  decide it, in the console or with `hades approve`. The process holds the runtime endpoint only.
+  Stdout is the protocol, so `--json` is refused and diagnostics go to stderr.
+- **Teachers.** `run --teacher` needs `--teacher-plan` (never guessed). A terms row that forbids
+  automation refuses the run (exit 5). After each run the runner asks learning's `TermsTable`
+  whether it may be recorded; the default table approves nothing, so nothing is recorded and each
+  run says so. `CliContext.terms` and `CliContext.recordTeacherRun` are where counsel's approvals
+  and a learning store plug in.
+
 ## Security properties, and where they are tested
 
-| Property                                                                                                    | Tests                             |
-| ----------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| The recovery key is printed once, never again, and is in no file, log or later output                       | `cli.test.ts` (init)              |
-| The config holds no secret and is 0600; `doctor` warns on a secret-shaped value                             | `cli.test.ts`                     |
-| A wrong passphrase opens nothing and is never echoed                                                        | `cli.test.ts`, `e2e.test.ts`      |
-| No secret from argv: passphrases come from a no-echo prompt or the first line of stdin                      | `cli.test.ts`, `commands.test.ts` |
-| Approving, resetting the kill switch and setting a budget need a person at a terminal; no flag pipes one in | `commands.test.ts`, `e2e.test.ts` |
-| A goal typed with no terminal is tainted; goals are always the console source                               | `commands.test.ts`                |
-| Engaging the kill switch needs no proof; resetting it does                                                  | `commands.test.ts`, `e2e.test.ts` |
-| The agent-running process is given the runtime endpoint only                                                | `commands.test.ts` (endpoints)    |
-| vaultd is a separate detached process; the passphrase only ever travels on a pipe                           | `e2e.test.ts`                     |
-| The demo opens no network socket, needs no key, and deletes its vault, even when a step fails               | `demo.test.ts`                    |
-| One bundled file runs from an empty directory                                                               | `bundle.test.ts`                  |
+| Property                                                                                                                            | Tests                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| The recovery key is printed once, never again, and is in no file, log or later output                                               | `cli.test.ts` (init)                     |
+| The config holds no secret and is 0600; `doctor` warns on a secret-shaped value                                                     | `cli.test.ts`                            |
+| A wrong passphrase opens nothing and is never echoed                                                                                | `cli.test.ts`, `e2e.test.ts`             |
+| No secret from argv: passphrases come from a no-echo prompt or the first line of stdin                                              | `cli.test.ts`, `commands.test.ts`        |
+| Approving, resetting the kill switch and setting a budget need a person at a terminal; no flag pipes one in                         | `commands.test.ts`, `e2e.test.ts`        |
+| A goal typed with no terminal is tainted; goals are always the console source                                                       | `commands.test.ts`                       |
+| Engaging the kill switch needs no proof; resetting it does                                                                          | `commands.test.ts`, `e2e.test.ts`        |
+| The agent-running process is given the runtime endpoint only                                                                        | `commands.test.ts` (endpoints)           |
+| vaultd is a separate detached process; the passphrase only ever travels on a pipe                                                   | `e2e.test.ts`                            |
+| The demo opens no network socket, needs no key, and deletes its vault, even when a step fails                                       | `demo.test.ts`                           |
+| One bundled file runs from an empty directory                                                                                       | `bundle.test.ts`                         |
+| `audit check` exits 0 only when all four checks ran and passed; a failure is 8, a check that could not run is 9; no flag skips one  | `audit-check.test.ts`                    |
+| A skill that declares scraping reads only hosts with a fresh, allowed review; each refusal is audited and never reaches the gateway | `scrape.test.ts`, `scrape-run.test.ts`   |
+| Slot tickets are opened only under a charter a person bound; missed slots are never backfilled; one `run-due` at a time             | `schedule.test.ts`                       |
+| A coding agent can only submit a tainted draft; the card is decided only by a person; stdout carries nothing but the protocol       | `intake.test.ts`, `intake-stdio.test.ts` |
+| A teacher run is recorded for learning only when the terms table allows that provider and plan; a forbidding row stops it           | `teacher.test.ts`                        |
 
 ## What is real and what is simulated
 
@@ -161,8 +205,21 @@ is no candidate skill, because the learning plane is not in this package.
 - `audit verify` unlocks the vault in the CLI process for the length of the check, because the log is
   encrypted and vaultd has no verify route.
 - **No TOTP enrolment:** `--totp` is accepted and fails closed until vaultd's daemon enrols a secret.
-- Packs and the learning plane are not wired (`ctx.makeRoles` is the seam for role templates). No CLI
-  to install skills or keys (`skills list` trusts no signing key, so only unsigned levels verify).
+- Packs and the learning plane are not installed by the CLI (`ctx.makeRoles` is the seam for role
+  templates, `ctx.makeSkills` for skills, `ctx.recordTeacherRun` for the learning store). So HR cannot
+  staff a marketing team from `hades run`, a scheduled marketing ticket cannot be run there yet, and
+  by default no run declares scraping, which leaves the site-terms gate with nothing to refuse until
+  a scraping skill is installed. No CLI to install skills or keys (`skills list` trusts no signing
+  key, so only unsigned levels verify).
+- `schedule` reads SOP definitions from the packs directory of a source checkout (or `ctx.makeSops`);
+  a bundled `hades.mjs` has none beside it and says so. Nothing starts `run-due` for you.
+- The site-terms gate judges the host a call asks for, not where a redirect ends. A `--teacher` CLI's
+  own tools are off and its network is its own: outside vaultd's egress and outside the gate.
+- `audit check` runs in this process (it needs the passphrase), not inside vaultd; nothing writes
+  `<home>/ledger.json` yet, so the ledger check says "no ledger snapshot" until a finance workflow
+  exports one.
+- `intake serve` was tried with the MCP SDK's client, in memory and as a child process on real
+  stdio; not with a real Claude Code, Codex or Qoder client.
 - Two processes on the org SQLite file can collide for a moment; `approve` and `status` retry a
   locked file a few times, `run` does not.
 - Windows (loopback TCP, `vault start --tcp`) has not been run.

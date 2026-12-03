@@ -137,6 +137,9 @@ Simulated or not exercised here:
   Putting org collections behind the vault's field encryption needs a vault-side change.
 - Routing is keyword rules, not a trained classifier. It is explainable and deterministic, and it
   will misroute goals phrased unlike the rules.
+- `dueRuns(now, schedules, lastRuns)` (`src/schedule.ts`, `every 6h`, `daily 09:00 UTC`, all UTC, no cron
+  library) says which SOP schedules are due and how many slots were missed; a `SopDefinition` may carry
+  a `schedule`. It is pure: the CLI's `schedule run-due` keeps the record and opens the tickets.
 - Aging and card lifetimes use the injected clock; there is no scheduler. Something has to call
   `step`, `requestTieDecisions` and the like. The CLI owns that.
 - Conflict ordering is advisory: no other part consults `ConflictResolver`. The CLI decides which

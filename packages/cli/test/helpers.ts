@@ -146,6 +146,10 @@ export async function startInProcessDaemon(h: Home, vaultDir: string): Promise<D
     runtime: { kind: "unix", path: join(h.paths.runDir, "runtime.sock") },
     console: { kind: "unix", path: join(h.paths.runDir, "console.sock") },
     core: { catalog: demoCatalog() },
+    // The operator's choice, made here as the demo story needs it: tokens may carry the
+    // cloud-resource class, so `deploy.staging` can ask a person for a card. Without this vaultd
+    // gives no token any reserved class, whatever a role asks for.
+    tokenCeiling: { allowReservedClasses: ["cloud-resource"] },
     unsafeTestKdf: unsafeTestKdfParams,
   });
   writeDaemonState(h.paths.daemonState, {
