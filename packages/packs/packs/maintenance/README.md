@@ -17,14 +17,14 @@ produces, so a bumped dependency ticket lands here rather than in the department
 ## Security scan and fix
 
 Scanning is the Security department's job (`security` pack, `scan.*` tools); the fix is a
-software-development job (`github.pr.draft`, `fs`, `git`). Neither department's ceiling has both, so
+software-development job (`git.draft_pr`, `fs`, `git`). Neither department's ceiling has both, so
 the pipeline is split in two tickets joined by a contract: Security's report is the input here, and the
 fix ticket says what to re-scan. The fix does not suppress a finding, and the pull request never
 carries exploit detail or a secret.
 
 ## Draft pull requests only
 
-- The skills that open pull requests ask only for `github.pr.draft`, and no skill asks for a merge, push, label or comment tool.
+- The skills that open pull requests ask only for `git.draft_pr`, and no skill asks for a merge, push, label or comment tool.
 - Their deliver stages say never to mark a pull request ready, merge it or deploy, and the build stages never touch the default branch.
 - Opening the draft is an external write: it needs a receipt bound to its exact arguments.
 
