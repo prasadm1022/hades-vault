@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { DETECTION_RULES } from "../src/rules";
-import { EXACT_RULE_ID, REDACTION_MARKER, Scrubber, marker } from "../src/scrubber";
+import { EXACT_RULE_ID, Scrubber, marker } from "../src/scrubber";
 import { params } from "./fuzz-kit";
 
 /**
@@ -172,13 +172,17 @@ describe("fuzz: the scrubber's guarantees", () => {
             secrets.join(" ") +
             b +
             marker("x") +
-            secrets.map((s) => `${marker("y")}${s}`).join("");
+            marker(EXACT_RULE_ID) +
+            marker("github-pat") +
+            secrets.map((s) => `${marker("jwt")}${s}${marker(EXACT_RULE_ID)}`).join("");
           const once = sc.scrub(text);
           expect(sc.scrub(once)).toBe(once);
-          // Every marker that was in the input is still there, unchanged.
-          expect((once.match(REDACTION_MARKER) ?? []).length).toBeGreaterThanOrEqual(
-            (text.match(REDACTION_MARKER) ?? []).length - secrets.length,
-          );
+          // A marker the scrubber writes is a barrier: the ones that were in the input are all
+          // still there. (A lookalike with another id is plain text and is scrubbed like any.)
+          for (const id of [EXACT_RULE_ID, "github-pat", "jwt"]) {
+            const count = (t: string) => t.split(marker(id)).length - 1;
+            expect(count(once), id).toBeGreaterThanOrEqual(count(text));
+          }
         },
       ),
       params("scrub/idempotent", 400),
@@ -211,7 +215,7 @@ describe("fuzz: the scrubber's guarantees", () => {
         expect(out.includes(secret)).toBe(false);
         expect(sc.sanitize(JSON.parse(out))).toEqual(JSON.parse(out));
       }),
-      params("scrub/sanitize", 150),
+      params("scrub/sanitize", 150, 40),
     );
   });
 });
