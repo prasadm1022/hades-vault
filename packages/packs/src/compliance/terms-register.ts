@@ -250,7 +250,8 @@ export class ScrapeGate {
       await this.audit.append({
         actor: this.actor,
         action: d.allowed ? "scrape-gate.allow" : "scrape-gate.refuse",
-        subject: d.host,
+        // The audit port refuses an empty subject; an address with no host is still recorded.
+        subject: d.host.length > 0 ? d.host : "(no host)",
         data: {
           decision: d.allowed ? "allow" : "refuse",
           ...(d.allowed ? {} : { reason: d.reason }),

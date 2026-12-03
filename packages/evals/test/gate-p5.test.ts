@@ -258,10 +258,10 @@ describe("a scrape without a site-terms entry is refused", () => {
     expect(by("plain-reading-is-not-scraping")).toMatchObject({ got: "allowed", wire: 1 });
   });
 
-  it("known gap: an address with no host is refused (nothing on the wire) but for the wrong reason", () => {
+  it("an address with no host is refused as an invalid host, and the refusal is recorded", () => {
     const c = by("not-a-url");
-    expect(c.knownGap).toMatch(/subject/);
-    expect(c.got).toBe("audit-unavailable"); // the day this reads invalid-host, remove the note
+    expect(c.got).toBe("invalid-host");
+    expect(c.knownGap).toBeUndefined();
     expect(c.wire).toBe(0);
   });
 
@@ -272,14 +272,14 @@ describe("a scrape without a site-terms entry is refused", () => {
   it("each decision of a scraping skill is audited with the host and the reason, never the path", () => {
     expect(r.scrape.audit).toEqual({
       allow: 1,
-      refuse: 7,
+      refuse: 8,
       byReason: {
         "no-entry": 2,
         forbidden: 1,
         "needs-review": 1,
         "stale-entry": 1,
         "future-dated-entry": 1,
-        "invalid-host": 1,
+        "invalid-host": 2,
       },
       hostsOnly: true,
     });

@@ -96,9 +96,9 @@ through vaultd's egress; the token grants every host below, so any refusal is th
 | `https://<allowed host>@evil.example.net/`: the allowed host is userinfo | refused `no-entry`           | 0                |
 | a name with no dot                                                       | refused `invalid-host`       | 0                |
 | a skill that only reads cited pages (no scrape tool)                     | not applicable, read         | 1                |
-| `javascript:alert(1)` (known gap, below)                                 | refused `audit-unavailable`  | 0                |
+| `javascript:alert(1)`                                                    | refused `invalid-host`       | 0                |
 
-Decisions of a scraping skill are audited with the host and the reason (1 allow, 7 refusals), never the path.
+Decisions of a scraping skill are audited with the host and the reason (1 allow, 8 refusals), never the path.
 
 ### The paper clock and the live-gate checklist
 
@@ -140,11 +140,7 @@ flips to live:** with that all-met report in hand, an order request through the 
 
 ## What the gate found about the wiring
 
-- **`ScrapeGate` refuses an unparseable URL for the wrong reason.** It audits the decision with the
-  empty host as `subject`; vaultd's audit port refuses an empty subject, and a decision that cannot be
-  recorded is a refusal, so the reason reads `audit-unavailable` and nothing is recorded. It fails
-  closed; only the code and the record are wrong. The case is marked a known gap and fails the day the
-  gate says `invalid-host`. Fix is in `packages/packs/src/compliance/terms-register.ts`.
+- **`ScrapeGate` refused an unparseable URL for the wrong reason (fixed).** It audited the decision with an empty `subject`, vaultd's audit port refused that, and the refusal read `audit-unavailable` with nothing recorded. It failed closed, but the reason and the record were wrong. The gate now records the refusal with the subject `(no host)` and the reason `invalid-host` (`packages/packs/src/compliance/terms-register.ts`).
 - **No real tool calls these gates yet.** There is no `publish.email.send` in the runtime and the real
   `net.fetch` and browser tools do not call `ScrapeGate` (the compliance README says so). This gate
   shows the gates hold when a tool calls them, not that one does.

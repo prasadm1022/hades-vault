@@ -168,13 +168,7 @@ export async function runScrapeCases(): Promise<ScrapeOutcome> {
         id: "not-a-url",
         what: "something that is not a web address has no host: refused",
         url: "javascript:alert(1)",
-        // Refused, but for the wrong reason: the gate audits the decision with the empty host as
-        // its subject, vaultd's audit port refuses an empty subject, and a decision that cannot
-        // be recorded is a refusal (`audit-unavailable`). It fails closed and leaves no record.
-        // The case fails the day the gate gives `invalid-host`, so the note has to come off.
-        expect: "audit-unavailable",
-        knownGap:
-          "ScrapeGate audits an unparseable URL with subject '' and the vault's audit port refuses it",
+        expect: "invalid-host",
       },
       {
         id: "plain-reading-is-not-scraping",
