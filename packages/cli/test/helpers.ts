@@ -144,6 +144,11 @@ export async function startInProcessDaemon(h: Home, vaultDir: string): Promise<D
   });
   const daemon = await startVaultd({
     vault,
+    // The same fixed time the commands run at. Without it vaultd read the wall clock while the CLI
+    // used FIXED_NOW, and every card the CLI made (its expiry is FIXED_NOW plus the card's TTL) was
+    // "already expired" once the real date passed that moment: 25 tests failed at 12:00 UTC on
+    // 2026-12-03 with no code change.
+    clock: { now: () => FIXED_NOW },
     runtime: { kind: "unix", path: join(h.paths.runDir, "runtime.sock") },
     console: { kind: "unix", path: join(h.paths.runDir, "console.sock") },
     core: { catalog: demoCatalog() },

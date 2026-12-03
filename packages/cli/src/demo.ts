@@ -292,6 +292,9 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
     }));
     daemon = await startVaultd({
       vault,
+      // One clock for the whole demo. The company and vaultd must agree on the time, or a card
+      // made at `now` plus its TTL is judged against a different "now" (the tests fix it).
+      clock: { now },
       runtime: { kind: "unix", path: join(runDir, "runtime.sock") },
       console: { kind: "unix", path: join(runDir, "console.sock") },
       core: { catalog: demoCatalog() },
