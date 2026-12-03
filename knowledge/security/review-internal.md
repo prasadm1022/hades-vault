@@ -123,6 +123,91 @@ the value. Details, seeds and what the fuzzing did not cover: [fuzzing.md](fuzzi
   a second approver is a card nobody can approve: the operator should not list a class in
   `secondApproverFor` without enrolling a second person.
 
+## Third pass (F15 to F19)
+
+A third reviewer attacked the git tool, org and learning promotion, the skills registry and signing,
+the vault's secret store and the CLI, adapters and intake server. It edited nothing in the repository;
+its proof-of-concept scripts ran against real git 2.43 with local paths only, and the orchestrator
+re-ran F15 and F16 before fixing them. This is still an internal review, not a substitute for HV-108.
+Verdict at the time: **fix first**, because F6 was not closed. F15, F16 and F18 are fixed with
+regression tests; F17 is covered below; F19 is accepted residual risk and documented.
+
+| Id  | Severity           | Invariant / threat      | Where                                                 | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                 | Status                       |
+| --- | ------------------ | ----------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| F15 | high, reproduced   | Inv 3 (F6 not closed)   | `runtime/src/tools/git.ts`, `runtime/src/tools/fs.ts` | Git finds a bare repository by its layout (`HEAD`, `objects/`, `refs/`, `config`), and `fs.write` can write all of those names: only `.git` was blocked. A directory built that way had two `pushurl` lines. `git remote get-url --push` printed the first (inside the roots), the receipt bound only that, and `git push` delivered the commits to both, including a repository outside the roots that stands in for any network host. | fixed (`e693b5b`, `bc25f9c`) |
+| F16 | high, reproduced   | Inv 3, Inv 4, T-exec    | `runtime/src/tools/git.ts` (denylist, local target)   | For a push to a local path, git starts `receive-pack` inside the target and drops the `-c` overrides on the way, so the target's own config applies there. A text-only bare repository inside the roots with `core.alternateRefsCommand` ran a shell command as the user on a push that needed only the automatic policy receipt (no card).                                                                                             | fixed (`e693b5b`)            |
+| F17 | medium, reproduced | Inv 8 / secrets at rest | `vault/src/secrets.ts`                                | With write access to the file only (no key), copying an older sealed `payload` over the row restored a host binding that `setHosts` had narrowed. `setHosts` did not bump `version` and the AAD held the row id only, so the old payload still authenticated and its sealed version still matched the plaintext column. The header comment claimed the opposite.                                                                        | see the fix notes            |
+| F18 | low, reproduced    | Inv 7                   | `skills/src/registry.ts`                              | The downgrade floor lived only in the per-level `state.json` and vanished when versions were removed. With signed v1 and v2 installed at team level, `demote(v2 -> quarantine)` left the level with no record, and the old signed v1 installed and became active.                                                                                                                                                                       | fixed (`0e78261`, `3254520`) |
+| F19 | medium, lead       | Inv 3, Inv 5 (identity) | `adapters/src/teacher/runner.ts`, `cli/src/state.ts`  | The teacher child gets the real `HOME` and `XDG_*` (its own login needs them). A teacher CLI with read tools, or Codex with `--sandbox read-only`, can read `$HADES_HOME/vault-state.json`, which holds the issuer secret (and the console bearer in TCP mode). This is the F9 class, applied to a third-party agent. Not run as a script; read from the code.                                                                          | **accepted residual risk**   |
+
+### Third-pass notes
+
+- **F15** (`e693b5b`, `bc25f9c`). Every git call, including the push URL lookup and the config scan,
+  runs with `safe.bareRepository=explicit`, set through `GIT_CONFIG_COUNT` in the environment so the
+  model cannot change it. The tool refuses to run on a git older than 2.38, which would ignore the key,
+  and `hades doctor` warns about it. The push URL is read with `--all` and a remote with more than one
+  push URL (or more than one `url` and no `pushurl`) is not bound or pushed to. A config scan that
+  fails is now a refusal; it used to read as "nothing dangerous". `gh` runs git in the same directory
+  and gets the same guard. Regression tests: `packages/runtime/test/git-bare-repo.test.ts` (the attack
+  built through the real file tool and run against real git, with a control that shows the layout is a
+  repository without the guard).
+- **F16** (`e693b5b`). Local-path push targets are off unless the operator sets `allowLocalPush` (tests
+  and demos do; the CLI does not). When on, the target must be a plain repository directory (no `.git`
+  file or link, no alternates), its config may hold only layout keys and receive deny switches, read
+  with `git config --file` (which runs nothing), and no hook may be executable. The denylist for a
+  working repository also names `core.alternateRefsCommand`, `diff.external`, `pager.*`,
+  `uploadpack.packObjectsHook` and `receive.procReceiveRefs`. The test includes a control showing that
+  git itself runs the target's command on a plain local push, so the assertion is not vacuous. Not
+  covered: a target swapped between the check of its files and the push (the default of off avoids it).
+- **F18** (`0e78261`, `3254520`). A per-name floor, the highest version ever installed at any level, in
+  `<root>/floors/<name>.json`. It only goes up, survives `remove` and `demote`, and a damaged file
+  refuses installs of that name instead of resetting. `rollback` chooses among versions still
+  installed and never lowers it. Side effects the fixer recorded: an older release cannot be demoted
+  once a newer one exists anywhere (remove it), and whoever may import into quarantine can raise a
+  name's floor (denial of service, not a bypass). The file is plain JSON: it stops downgrades made
+  through the registry, not someone who can write the registry directory.
+- **F19** (accepted). The teacher runner does not pass the run's token or any secret to the child
+  (verified), but the child runs as the same OS user with the real `HOME`, so it can read what that
+  user can read. The Claude profile has no built-in tools by default, so it cannot; Codex runs with
+  `--sandbox read-only`, which restricts writes and not reads. Controls: run teachers in a container
+  or as a separate OS user, and keep `$HADES_HOME` unreadable to that user. Nothing in this repository
+  does that for you. The CLI wiring of teacher agents is partial (HV-059), so this is a note for
+  operators now and a hard requirement before a teacher runs on real work.
+
+### Claims in the code that did not hold (third pass)
+
+- `secrets.ts` header: "someone with file access cannot widen the allowed hosts": false by rollback (F17).
+- The F6 fix note ("file tools refuse to write under `.git`" as the control) and the git tool text
+  ("the receipt covers the URL"): both defeated by F15 and F16.
+- The quarantine "empty grant layer" (`grantLayerFor`) holds only in isolation: nothing in `runtime`,
+  `org` or `cli` applies it when tokens are issued, and no run loads a skill body at all. Today a
+  quarantined skill gets no tools or network because nothing uses it. The skills README says so.
+
+### Held up in the third pass
+
+Writing `.git/config` through write, edit and delete (case folding, trailing dots and spaces,
+backslashes, symlinked parents); a `core.worktree` escape from a planted git directory; `GIT_*`,
+`GIT_SSH_COMMAND` and `SSH_*` reaching git; `-c`, `config` and `remote` subcommands (not exposed);
+`insteadOf`, `include`, `sshCommand`, `credential.helper`, `fsmonitor` and filters in the working
+repository's config; a model-supplied `remoteUrl` (deleted); a URL that changes between the check and
+the push. F8: `resolveGrant` and the gateway judge one grant at a time. Learning promotion: a
+confirmation needs a different employee, a recorded clean successful run of the same task type that
+started after the candidate existed, one confirmation per employee; personal to team needs two
+confirmations, an approved spot check and a signature that verifies against an `org-security` key;
+department and company levels go through a card built from stored data. `mayActWithoutCard` is false
+for reserved classes. Org cards are bound to `hashArgs` of stored state, refuse non-human deciders and
+treat a late approval as expired. The intake MCP server exposes `submit_goal`, `goal_status` and
+`list_charters` only. The teacher runner uses an argument array with no shell, kills the process
+group, allowlists the environment and does not pass the run's token.
+
+### Not covered by the third pass
+
+Leads, not verified with a script: audit-log head rollback with a saved head row plus tail truncation
+(documented as the "older snapshot" class); recovery key and passphrase change flows; the blob store
+and atomic writes; the skill install race (documented: one writer at a time); the quarantine judge's
+model-family check; CLI argv and log leakage; the console after F11; signature replay across levels
+(a signature is not bound to a level, so level checks rest on the key's role and on cards).
+
 ## Claims in the code that did not hold
 
 These were true of the code under review; each is now fixed (see above) except where noted.
