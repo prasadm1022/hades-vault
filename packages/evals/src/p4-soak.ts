@@ -20,7 +20,7 @@
 import { Ledger } from "@hades/finance";
 import type { CompanyRig, Effect } from "./company";
 import { HUMAN } from "./company";
-import type { Books } from "./p4-books";
+import { everyEntryFromARun, type Books } from "./p4-books";
 import {
   auditOf,
   envelopeRows,
@@ -375,9 +375,7 @@ export async function runSoak(w: CompanyRig, books: Books, desk: DeskResult): Pr
     },
     () => rig.clock.now(),
   );
-  const posted = books.ledger
-    .entries()
-    .every((e) => e.meta.run === undefined || books.posters.has(String(e.meta.run)));
+  const posted = everyEntryFromARun(books);
 
   const seen = (tool: string): boolean =>
     w.effects.slice(effectsBefore).some((e: Effect) => e.tool === tool);

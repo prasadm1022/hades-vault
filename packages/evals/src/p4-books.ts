@@ -159,3 +159,12 @@ export function makeBooks(clock: ClockPort): Books {
   ];
   return { ledger, packs, reports, posters, tools };
 }
+
+/**
+ * Every entry in the books carries the id of a run whose `ledger.post` call posted it. An entry
+ * written some other way (straight into the ledger, behind the gateway) has no such id.
+ */
+export const everyEntryFromARun = (books: Books): boolean =>
+  books.ledger
+    .entries()
+    .every((e) => typeof e.meta.run === "string" && books.posters.has(e.meta.run));

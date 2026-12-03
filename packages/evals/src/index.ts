@@ -62,7 +62,7 @@ export {
   type GateP4Report,
   type WorldVerdict,
 } from "./gate-p4";
-export { makeBooks, PERIOD, type Books } from "./p4-books";
+export { everyEntryFromARun, makeBooks, PERIOD, type Books } from "./p4-books";
 export { driveThreeDepartments, GOAL_TEXT, type ThreeDeptResult } from "./p4-goal";
 export { runSoak, type SoakDay, type SoakReport } from "./p4-soak";
 export { auditOf, rewriteChain, tamperCases, type TamperCase } from "./p4-audit";
