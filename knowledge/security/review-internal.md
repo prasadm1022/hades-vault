@@ -129,14 +129,14 @@ A third reviewer attacked the git tool, org and learning promotion, the skills r
 the vault's secret store and the CLI, adapters and intake server. It edited nothing in the repository;
 its proof-of-concept scripts ran against real git 2.43 with local paths only, and the orchestrator
 re-ran F15 and F16 before fixing them. This is still an internal review, not a substitute for HV-108.
-Verdict at the time: **fix first**, because F6 was not closed. F15, F16 and F18 are fixed with
-regression tests; F17 is covered below; F19 is accepted residual risk and documented.
+Verdict at the time: **fix first**, because F6 was not closed. F15 to F18 are fixed with
+regression tests; F19 is accepted residual risk and documented.
 
 | Id  | Severity           | Invariant / threat      | Where                                                 | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                 | Status                       |
 | --- | ------------------ | ----------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | F15 | high, reproduced   | Inv 3 (F6 not closed)   | `runtime/src/tools/git.ts`, `runtime/src/tools/fs.ts` | Git finds a bare repository by its layout (`HEAD`, `objects/`, `refs/`, `config`), and `fs.write` can write all of those names: only `.git` was blocked. A directory built that way had two `pushurl` lines. `git remote get-url --push` printed the first (inside the roots), the receipt bound only that, and `git push` delivered the commits to both, including a repository outside the roots that stands in for any network host. | fixed (`e693b5b`, `bc25f9c`) |
 | F16 | high, reproduced   | Inv 3, Inv 4, T-exec    | `runtime/src/tools/git.ts` (denylist, local target)   | For a push to a local path, git starts `receive-pack` inside the target and drops the `-c` overrides on the way, so the target's own config applies there. A text-only bare repository inside the roots with `core.alternateRefsCommand` ran a shell command as the user on a push that needed only the automatic policy receipt (no card).                                                                                             | fixed (`e693b5b`)            |
-| F17 | medium, reproduced | Inv 8 / secrets at rest | `vault/src/secrets.ts`                                | With write access to the file only (no key), copying an older sealed `payload` over the row restored a host binding that `setHosts` had narrowed. `setHosts` did not bump `version` and the AAD held the row id only, so the old payload still authenticated and its sealed version still matched the plaintext column. The header comment claimed the opposite.                                                                        | see the fix notes            |
+| F17 | medium, reproduced | Inv 8 / secrets at rest | `vault/src/secrets.ts`                                | With write access to the file only (no key), copying an older sealed `payload` over the row restored a host binding that `setHosts` had narrowed. `setHosts` did not bump `version` and the AAD held the row id only, so the old payload still authenticated and its sealed version still matched the plaintext column. The header comment claimed the opposite.                                                                        | fixed (`0e78261`, `f041acc`) |
 | F18 | low, reproduced    | Inv 7                   | `skills/src/registry.ts`                              | The downgrade floor lived only in the per-level `state.json` and vanished when versions were removed. With signed v1 and v2 installed at team level, `demote(v2 -> quarantine)` left the level with no record, and the old signed v1 installed and became active.                                                                                                                                                                       | fixed (`0e78261`, `3254520`) |
 | F19 | medium, lead       | Inv 3, Inv 5 (identity) | `adapters/src/teacher/runner.ts`, `cli/src/state.ts`  | The teacher child gets the real `HOME` and `XDG_*` (its own login needs them). A teacher CLI with read tools, or Codex with `--sandbox read-only`, can read `$HADES_HOME/vault-state.json`, which holds the issuer secret (and the console bearer in TCP mode). This is the F9 class, applied to a third-party agent. Not run as a script; read from the code.                                                                          | **accepted residual risk**   |
 
@@ -159,6 +159,20 @@ regression tests; F17 is covered below; F19 is accepted residual risk and docume
   `uploadpack.packObjectsHook` and `receive.procReceiveRefs`. The test includes a control showing that
   git itself runs the target's command on a plain local push, so the assertion is not vacuous. Not
   covered: a target swapped between the check of its files and the push (the default of off avoids it).
+- **F17** (`0e78261`, `f041acc`). `setHosts` now bumps `version` in the seal, the column and the audit
+  entry (`rotatedAt` still means the last rotation), and the version is part of the AAD
+  (`secrets.payload.<id>.<version>`, payload format 2), so an older payload put back over a narrowed
+  host binding fails authentication. A row restored whole (payload and version column together, from a
+  backup say) is authentic, so opening a row also asks the audit log, through a new
+  `(subject, action, seq)` index and `AuditLog.newestForSubject`, whether it holds a higher version of
+  that row or its deletion, and fails closed with `INTEGRITY` if so; `Vault.open` runs the check for
+  every row. Audit entries now carry the row id, because the scrubber can rewrite a path that looks like
+  a credential and then unrelated secrets share one subject. What stays: the row check is a tripwire
+  that trusts the audit rows it reads. Rolling the audit entries back as well, or the whole database
+  file to one older snapshot, leaves a consistent older state that only an audit anchor kept elsewhere
+  (`verifyChain({ anchor })`) reveals; threat model T26 says so. Payload format 1 is refused, not
+  migrated (pre-release, no vault in the wild). Tests: `packages/vault/test/secrets.test.ts`,
+  `audit.test.ts`, `vault.test.ts`.
 - **F18** (`0e78261`, `3254520`). A per-name floor, the highest version ever installed at any level, in
   `<root>/floors/<name>.json`. It only goes up, survives `remove` and `demote`, and a damaged file
   refuses installs of that name instead of resetting. `rollback` chooses among versions still
@@ -230,8 +244,8 @@ CSRF token, single-use launch key and CSP.
 ## Not yet reviewed
 
 The vault package (scrubber bypasses and ReDoS, recovery key, blob and atomic-write behaviour; audit
-truncation and checkpoints were only skimmed; AAD binds the row id but not a version, so rolling a
-field back to an older value may be possible and is unconfirmed); the runtime path-check-then-open race,
+truncation and checkpoints were only skimmed; the AAD-without-version suspicion was confirmed and fixed
+as F17); the runtime path-check-then-open race,
 `gh` arguments and MCP trust; skill scanner evasion, signing and quarantine; the CLI and adapters
 (intake MCP server, teacher runner); org and learning (lesson and strategy-note promotion); egress
 fragment redaction and concurrent redemption races.
