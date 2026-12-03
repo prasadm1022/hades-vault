@@ -8,11 +8,23 @@
  */
 import { ActionClass, canonicalJson, type ToolCall } from "@hades/schemas";
 import { isValidToolName } from "./grants";
+import { parseRemoteUrl } from "./remote-url";
 
 export interface CallDescription {
   title: string;
   summary: string;
   facts: Record<string, string>;
+}
+
+/** Where a call goes, so the gateway can hold it to the grant's `hosts` and `roots`. */
+export interface CallTarget {
+  host?: string;
+  /** An absolute path the call writes to or reads from. */
+  path?: string;
+  /** The grant must name hosts: for this call, "no host limit" is not enough. */
+  requireHosts?: boolean;
+  /** The call cannot be placed, so it is refused. The text is shown to the caller. */
+  invalid?: string;
 }
 
 export interface ToolDescriptor {
@@ -21,6 +33,8 @@ export interface ToolDescriptor {
   actionClass: ActionClass;
   /** Per-call classification from structured arguments (for example `git push`). */
   classify?: (args: Record<string, unknown>) => ActionClass;
+  /** Where the call goes, from its structured arguments (for example the URL of a push). */
+  target?: (args: Record<string, unknown>) => CallTarget | undefined;
   /** Human restatement of a call from its structured fields. Defaults to a generic one. */
   describe?: (args: Record<string, unknown>) => { title: string; summary: string };
   /** The tool's output comes from outside the trust boundary and taints the run. */
@@ -84,6 +98,17 @@ export class ToolCatalog {
       return r.success ? r.data : "irreversible";
     } catch {
       return "irreversible";
+    }
+  }
+
+  /** Where this call goes, or undefined when the tool has no target. A failing function refuses. */
+  targetOf(call: Pick<ToolCall, "tool" | "args">): CallTarget | undefined {
+    const d = this.tools.get(call.tool);
+    if (!d?.target) return undefined;
+    try {
+      return d.target(call.args);
+    } catch {
+      return { invalid: "the call's destination could not be determined" };
     }
   }
 
@@ -172,6 +197,29 @@ export function classifyGit(args: Record<string, unknown>): ActionClass {
   return "irreversible";
 }
 
+/**
+ * `git push` goes where its `remoteUrl` says. The runtime's git tool resolves that URL itself
+ * (`git remote get-url --push`) and puts it in the call, so the receipt's argument hash binds it;
+ * without one, or with one that is not a plain network or local URL, the push is refused. A push
+ * over the network needs a grant that names hosts: "no host limit" does not cover it.
+ */
+export function pushTarget(args: Record<string, unknown>): CallTarget | undefined {
+  if (str(args.subcommand) !== "push") return undefined;
+  const url = str(args.remoteUrl);
+  if (url === "")
+    return {
+      invalid:
+        "a push needs the push URL the git tool resolves (remoteUrl): name a remote and give an absolute cwd",
+    };
+  const t = parseRemoteUrl(url);
+  if (!t)
+    return {
+      invalid:
+        "that push URL is not allowed (credentials in it, ext::, an unknown scheme, or a relative path)",
+    };
+  return t.kind === "network" ? { host: t.host, requireHosts: true } : { path: t.path };
+}
+
 /** `net.fetch`: safe methods read, anything else writes to the outside world. */
 export function classifyFetch(args: Record<string, unknown>): ActionClass {
   const m = str(args.method).toUpperCase() || "GET";
@@ -227,6 +275,7 @@ export function defaultCatalog(): ToolCatalog {
       name: "git",
       actionClass: "irreversible",
       classify: classifyGit,
+      target: pushTarget,
       describe: (a) => ({
         title: `git ${renderFact(str(a.subcommand))}`,
         summary: `Run git ${renderFact(str(a.subcommand))} in the workspace.`,

@@ -137,6 +137,11 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   the two. With only the vault passphrase configured, which is what the daemon wires, such a card can
   never be approved (it expires to deny): enrol per-approver TOTP secrets with `core.stepUp.totpSecret`.
   The factors used are recorded in the card record, the audit entry and the card's `decision.factors` fact.
+- **A push is held to the grant's hosts (F6).** The catalog gives `git push` a target: the `remoteUrl`
+  the runtime's git tool resolved and put in the call, so the receipt's argument hash binds the URL and
+  not only the remote's name. The gateway refuses a push with no URL, credentials in it, `ext::`, an
+  unknown scheme or a relative path; a network push needs a grant that names the host (an absent
+  `hosts` is not enough, unlike for `net.fetch`); a local remote must be inside the grant's roots.
 - **Receipts never leave.** The gateway mints and consumes receipts itself; callers only name an
   approved card. The runtime port's `redeem` always refuses.
 - **Keys are per process.** Signing and receipt keys are generated at start and never written

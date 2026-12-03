@@ -138,7 +138,19 @@ Simulated or not exercised here:
   (push, `gh pr/issue create` and `comment`) and refuse without one. `push` takes a named remote and
   a plain branch name, never a URL or refspec (`+main` forces, `:main` deletes), and there is no
   force option at all. `git` also scans a repository's own config and refuses one that names a
-  program git could run (fsmonitor, filters, credential helpers, includes), and hooks are disabled.
+  program git could run (fsmonitor, filters, credential helpers, includes, `url.*.insteadOf`), and
+  hooks are disabled.
+- **A push is bound to where it goes (F6).** The file tools refuse to write, edit or delete anything
+  under a `.git` directory (or named `.git`, by name or through a link), because `.git/config` holds
+  remotes and hooks. Before the gateway sees a push, the git tool's `gatewayName` asks git for the
+  remote's push URL (`git remote get-url --push`, from an absolute `cwd`) and puts it in the call as
+  `remoteUrl`, replacing anything the model wrote, so the receipt's argument hash covers it. vaultd
+  refuses a push with no URL, with credentials in it, `ext::`, an unknown scheme or a relative path;
+  a network push needs a grant that names the URL's host, and a local remote must be inside the
+  roots. `execute` resolves the URL again and refuses if it changed or was never bound, and checks
+  the host against the grant's `hosts` itself. Git runs with `GIT_CONFIG_GLOBAL=/dev/null`,
+  `GIT_CONFIG_NOSYSTEM=1` and `HOME=/dev/null` (so no credential helper, `.netrc` or user
+  `insteadOf`); an ssh push the operator allowed an agent socket for keeps `HOME` for known_hosts.
 - **`git` paths are relative to `cwd`,** as in git itself, and must stay inside both the granted
   roots and the repository directory. File tools take paths relative to the first root.
 - **MCP servers are third-party code.** Only allowlisted tools exist; the action class comes from the
@@ -160,8 +172,10 @@ Simulated or not exercised here:
   guard has not been tested on Windows or macOS. A hard link inside the workspace to a file outside
   it looks like any other file, so it is not detected. Case-insensitive filesystems are tested with
   a simulated filesystem, because the test machine's is case-sensitive.
-- `git push` and `gh` use the host user's own credentials (ssh agent when `forwardSshAuthSock` is
-  set, git credential helpers, the `gh` login in `$HOME`). The child environment is minimal, but the
+- `git push` uses the ssh agent only when `forwardSshAuthSock` is set (never git credential helpers
+  or `.netrc`, F6); `gh` still uses the `gh` login in `$HOME`. A push needs an absolute `cwd`: the
+  roots are not known before the gateway answers, so a relative one cannot be resolved and the
+  push is refused. There is no move tool; `fs.write`, `fs.edit` and `fs.delete` are the writers. The child environment is minimal, but the
   vault does not inject these credentials by handle; that needs a vaultd credential helper.
 - `net.fetch` is executed by vaultd's gateway. The runtime only declares the tool; whether every
   fetch really goes through the egress broker is vaultd's to test.

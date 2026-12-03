@@ -27,10 +27,12 @@ export {
   defaultCatalog,
   classifyGit,
   classifyFetch,
+  pushTarget,
   renderFact,
   maxClass,
   type ToolDescriptor,
   type CallDescription,
+  type CallTarget,
 } from "./catalog";
 export {
   TokenService,
@@ -56,6 +58,7 @@ export {
   type TotpOptions,
   type TotpAlgorithm,
 } from "./stepup";
+export { parseRemoteUrl, type RemoteTarget } from "./remote-url";
 export { ReceiptBook, type ReceiptBookOptions } from "./receipts";
 export {
   ApprovalService,

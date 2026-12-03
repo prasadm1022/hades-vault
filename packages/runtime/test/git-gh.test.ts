@@ -47,19 +47,32 @@ const done = (over: Partial<CommandResult> = {}): CommandResult => ({
 
 /** A runner that records calls. `config` is what `git config --list --name-only -z` reports. */
 function fakeRunner(
-  o: { config?: string[]; main?: Partial<CommandResult>; local?: Partial<CommandResult> } = {},
+  o: {
+    config?: string[];
+    main?: Partial<CommandResult>;
+    local?: Partial<CommandResult>;
+    /** What `git remote get-url --push` reports. */
+    pushUrl?: string;
+  } = {},
 ) {
   const calls: Call[] = [];
   const run: CommandRunner = async (file, args, opts) => {
     calls.push({ file, args, opts });
     if (file === "git" && args[0] === "config")
       return done({ stdout: `${(o.config ?? []).join("\0")}\0`, ...o.local });
+    if (file === "git" && args[0] === "remote")
+      return done({ stdout: `${o.pushUrl ?? PUSH_URL}\n` });
     return done(o.main);
   };
-  /** The calls that were the real command, not the config scan. */
-  const main = () => calls.filter((c) => !(c.file === "git" && c.args[0] === "config"));
+  /** The calls that were the real command, not the config scan or the push URL lookup. */
+  const main = () =>
+    calls.filter((c) => !(c.file === "git" && (c.args[0] === "config" || c.args[0] === "remote")));
   return { run, calls, main };
 }
+const PUSH_URL = "https://github.com/acme/app.git";
+/** A context for a push the gateway allowed: a receipt, the roots, and the hosts the grant names. */
+const pushCtx = (root: string, hosts: string[] = ["github.com"]) =>
+  toolCtx([root], { ...{ receiptId: "rcpt_1" }, constraints: { roots: [root], hosts } });
 /** Strip the `-c key=value` hardening pairs to get the subcommand and its arguments. */
 const subArgs = (args: string[]): string[] => {
   let i = 0;
@@ -436,7 +449,8 @@ describe("git tool: a cloned repository is attacker-controlled", () => {
 });
 
 describe("git push: an external write that needs a receipt, and no way to force", () => {
-  const push = { subcommand: "push", remote: "origin", branch: "main" };
+  // `remoteUrl` is what the tool's own `gatewayName` adds before the gateway sees the call.
+  const push = { subcommand: "push", remote: "origin", branch: "main", remoteUrl: PUSH_URL };
 
   it("refuses without a receipt and never reaches git", async () => {
     const { root } = tree();
@@ -452,7 +466,7 @@ describe("git push: an external write that needs a receipt, and no way to force"
   it("pushes a named remote and a plain branch once the gateway has consumed a receipt", async () => {
     const { root } = tree();
     const fr = fakeRunner();
-    const r = await gitTool({ run: fr.run }).execute(push, toolCtx([root], withReceipt));
+    const r = await gitTool({ run: fr.run }).execute(push, pushCtx(root));
     expect(r.isError).toBeUndefined();
     expect(subArgs(fr.main()[0]?.args ?? [])).toEqual(["push", "origin", "main"]);
   });
@@ -463,11 +477,11 @@ describe("git push: an external write that needs a receipt, and no way to force"
     process.env.SSH_AUTH_SOCK = "/run/user/agent.sock";
     try {
       const plain = fakeRunner();
-      await gitTool({ run: plain.run }).execute(push, toolCtx([root], withReceipt));
+      await gitTool({ run: plain.run }).execute(push, pushCtx(root));
       expect(plain.main()[0]?.opts.env.SSH_AUTH_SOCK).toBeUndefined();
       const fwd = fakeRunner();
       const t = gitTool({ run: fwd.run, forwardSshAuthSock: true });
-      await t.execute(push, toolCtx([root], withReceipt));
+      await t.execute(push, pushCtx(root));
       await t.execute({ subcommand: "status" }, toolCtx([root]));
       expect(fwd.main()[0]?.opts.env.SSH_AUTH_SOCK).toBe("/run/user/agent.sock");
       expect(fwd.main()[1]?.opts.env.SSH_AUTH_SOCK).toBeUndefined();
@@ -522,7 +536,7 @@ describe("git push: an external write that needs a receipt, and no way to force"
         mirror: true,
         args: ["--force"],
       },
-      toolCtx([root], withReceipt),
+      pushCtx(root),
     );
     expect(subArgs(fr.main()[0]?.args ?? [])).toEqual(["push", "origin", "main"]);
   });
@@ -553,8 +567,8 @@ describe("git push: an external write that needs a receipt, and no way to force"
       fc.asyncProperty(weird, weird, fc.boolean(), async (remote, branch, setUpstream) => {
         const fr = fakeRunner();
         await gitTool({ run: fr.run }).execute(
-          { subcommand: "push", remote, branch, setUpstream },
-          toolCtx([root], withReceipt),
+          { subcommand: "push", remote, branch, setUpstream, remoteUrl: PUSH_URL },
+          pushCtx(root),
         );
         for (const c of fr.main()) {
           const rest = subArgs(c.args)
@@ -813,20 +827,27 @@ describe.skipIf(!hasGit)("git tool against real git", () => {
   });
 
   it("push to a named remote needs the receipt and, with one, reaches git", async () => {
-    const { root, base } = tree();
-    const git = real(root);
+    const { root } = tree();
+    const t = createGitTool({ identity: { name: "Hades Test", email: "test@hades.invalid" } });
+    const git = (args: Record<string, unknown>, c = toolCtx([root])): Promise<ToolExecResult> =>
+      t.execute(args, c);
     ok(await git({ subcommand: "init" }));
-    const remote = join(base, "remote.git");
-    sh(["init", "--bare", remote], base);
+    // A remote inside the workspace: a push may only reach a local path the roots cover.
+    const remote = join(root, "remote.git");
+    sh(["init", "--bare", remote], root);
     sh(["remote", "add", "origin", remote], root);
     writeFileSync(join(root, "a.txt"), "x\n");
     ok(await git({ subcommand: "add", paths: ["a.txt"] }));
     ok(await git({ subcommand: "commit", message: "m" }));
     const branch = sh(["rev-parse", "--abbrev-ref", "HEAD"], root).trim();
-    const noReceipt = await git({ subcommand: "push", remote: "origin", branch });
+    const call = { subcommand: "push", remote: "origin", branch, cwd: root };
+    const noReceipt = await git({ ...call });
     expect(noReceipt.content).toMatch(/needs a human-approved receipt/);
     expect(sh(["branch", "--list"], remote)).toBe("");
-    ok(await git({ subcommand: "push", remote: "origin", branch }, toolCtx([root], withReceipt)));
+    // The loop calls gatewayName first; it puts the resolved URL in the call.
+    await t.gatewayName?.(call);
+    expect((call as Record<string, unknown>).remoteUrl).toBe(remote);
+    ok(await git(call, toolCtx([root], withReceipt)));
     expect(sh(["branch", "--list"], remote)).toContain(branch);
     expect(readFileSync(join(root, "a.txt"), "utf8")).toBe("x\n");
   });

@@ -107,6 +107,7 @@ export function dangerousConfigKeys(names: readonly string[]): string[] {
   return names.filter((k) => DANGEROUS_LOCAL_KEY.test(k));
 }
 
+// eslint-disable-next-line no-control-regex -- rejecting control characters is the point
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const NETWORK_SCHEMES = new Set(["https", "http", "ssh", "git", "git+ssh", "ssh+git"]);
 
@@ -125,6 +126,8 @@ export function parsePushUrl(url: string): PushTarget | undefined {
     } catch {
       return undefined;
     }
+    // `https:///x` has an empty authority; the URL parser would quietly read `x` as the host.
+    if (scheme !== "file" && url.slice(m[0].length).startsWith("/")) return undefined;
     if (scheme === "file") {
       if (u.hostname !== "") return undefined;
       try {
@@ -138,12 +141,9 @@ export function parsePushUrl(url: string): PushTarget | undefined {
     return { kind: "network", host: u.hostname.toLowerCase(), ssh: scheme.includes("ssh") };
   }
   if (url.startsWith("/")) return { kind: "local", path: url };
-  // `host:path` and `user@host:path`, which git reads as ssh. A colon after a slash is a path.
-  const scp =
-    /^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9][A-Za-z0-9.-]*):[^/:][^:]*$|^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9][A-Za-z0-9.-]*):\/[^:]*$/.exec(
-      url,
-    );
-  const host = scp?.[1] ?? scp?.[2];
+  // `host:path` and `user@host:path`, which git reads as ssh. `ext::` is a transport helper, not a host.
+  const scp = /^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9][A-Za-z0-9.-]*):(?![:/]\/|:)(.+)$/.exec(url);
+  const host = scp?.[1];
   return host ? { kind: "network", host: host.toLowerCase(), ssh: true } : undefined;
 }
 

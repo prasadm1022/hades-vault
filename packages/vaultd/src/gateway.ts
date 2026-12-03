@@ -35,7 +35,7 @@ import type { ToolCatalog } from "./catalog";
 import { callLimits, type EgressBroker } from "./egress/broker";
 import type { RunCounters } from "./counters";
 import { ApprovalError, ReceiptError, VaultdError } from "./errors";
-import { resolveGrant, toolMatches } from "./grants";
+import { hostAllowed, pathAllowed, resolveGrant, toolMatches } from "./grants";
 import type { ReceiptBook } from "./receipts";
 import { Mutex } from "./store";
 import { scopeOf, type TaintTracker } from "./taint";
@@ -386,6 +386,23 @@ export class Gateway implements GatewayPort {
             : `tool ${ctx.tool} is not granted`,
         );
       }
+
+      // 6b. where the call goes: a push's URL is bound into the call, so check it against the
+      // grant's hosts and roots (F6). A network push needs hosts to be named.
+      const target = this.o.catalog.targetOf(call);
+      if (target?.invalid) return deny("invalid-target", target.invalid);
+      if (target?.host !== undefined) {
+        const hosts = eff.constraints.hosts;
+        if (hosts === undefined ? target.requireHosts === true : !hostAllowed(hosts, target.host))
+          return deny(
+            "host-not-granted",
+            hosts === undefined
+              ? `${ctx.tool} to a network host needs a grant that names its hosts`
+              : `host ${target.host} is not granted for ${ctx.tool}`,
+          );
+      }
+      if (target?.path !== undefined && !pathAllowed(eff.constraints.roots, target.path))
+        return deny("path-not-granted", `that path is outside the roots granted for ${ctx.tool}`);
 
       // 7. taint
       const taint = await this.o.taint.current(claims);
