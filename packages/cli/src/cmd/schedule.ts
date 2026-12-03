@@ -1,35 +1,37 @@
 /** `hades schedule`: list the schedules packs declare, open what is due, bind a charter to one. */
 import { existsSync } from "node:fs";
 import { dueRuns, nextSlot, SqliteOrgStore, type SopDefinition } from "@hades/org";
-import { loadAllPacks } from "@hades/packs";
 import { argc, str, type CommandSpec, type Invocation, type Outcome } from "../command";
 import { openCompany } from "../company";
 import { readConfig } from "../config";
 import type { CliContext } from "../context";
 import { CliError, ExitCode } from "../exit";
 import { clean } from "../io";
+import { loadPackSet } from "../packs";
 import { table } from "../render";
 import { readScheduleState, slotTicket, withScheduleLock, writeScheduleState } from "../schedule";
 import { connect } from "../vaultctl";
 
 /**
- * The SOP definitions that declare a schedule. Default: the packs that ship with this checkout.
- * A bundled `hades.mjs` has no packs directory beside it, so there the answer is an error that
- * says so, not an empty list that would look like "nothing is scheduled".
+ * The SOP definitions that declare a schedule: those of the packs the loader accepts (the same
+ * packs `run` installs). A bundled `hades.mjs` has no packs directory beside it, so there the
+ * answer is an error that says so, not an empty list that would look like "nothing is scheduled";
+ * a pack the loader refuses is an error with the loader's own message, not an omission.
  */
 async function scheduledSops(ctx: CliContext): Promise<SopDefinition[]> {
   let sops: readonly SopDefinition[];
   if (ctx.makeSops) sops = await ctx.makeSops();
   else {
-    try {
-      sops = (await loadAllPacks()).flatMap((p) => p.sops);
-    } catch {
+    const set = await loadPackSet(ctx);
+    if (set.packs.length === 0) {
       throw new CliError(
         ExitCode.failure,
-        "the department packs could not be read, so no schedule is known",
-        "Packs are read from the packs directory of a source checkout; a bundled hades.mjs has none yet.",
+        "the department packs could not be found, so no schedule is known",
+        set.absent ??
+          "Packs are read from the packs directory of a source checkout; a bundled hades.mjs has none yet.",
       );
     }
+    sops = set.packs.flatMap((p) => p.sops);
   }
   return sops.filter((s) => s.schedule !== undefined);
 }
