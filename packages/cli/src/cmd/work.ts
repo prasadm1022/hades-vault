@@ -33,6 +33,7 @@ import {
   parseDollars,
   reconcile,
   type Applied,
+  type Company,
 } from "../company";
 import { readConfig } from "../config";
 import type { ProviderFactory } from "../context";
@@ -631,74 +632,65 @@ export const runCommand: CommandSpec = {
     );
     // An agent-running process gets the runtime endpoint only, never the console's.
     const c = await connect(paths, { console: false });
+    // Whatever happens from here on, the learning store is closed and its key zeroed, the company's
+    // store is closed and the vaultd connection is dropped.
+    let company: Company | undefined;
     try {
       learning = await startLearning(inv, cfg, c.runtime.ports.audit, progress);
-    } catch (e) {
-      c.close();
-      throw e;
-    }
-    const before = new Set(learning?.store.traces.list().map((t) => t.id));
-    const sink = new MemoryEventSink();
-    const emit = sink.emit.bind(sink);
-    sink.emit = (e: RunEvent): void => {
-      emit(e);
-      // The recorder scrubs, applies the terms gate and the taint rule, seals, and never throws.
-      learning?.sink.emit(e);
-      if (e.type === "approval" && e.status === "waiting") {
-        progress(
-          `  waiting for card ${e.cardId} (${e.tool}). Approve it in another terminal: hades approve ${e.cardId}`,
-        );
-      }
-    };
-    const tools = ctx.makeTools?.(cfg) ?? createBuiltinTools({ gh: false });
-    const choice = (ctx.makeProvider ?? defaultProvider)(cfg, c.runtime);
-    // The site-terms gate: a skill that declares scraping reads only hosts a person has reviewed.
-    let scrapePreflight;
-    try {
-      scrapePreflight = await openScrapeGuard({
+      const before = new Set(learning?.store.traces.list().map((t) => t.id));
+      const sink = new MemoryEventSink();
+      const emit = sink.emit.bind(sink);
+      sink.emit = (e: RunEvent): void => {
+        emit(e);
+        // The recorder scrubs, applies the terms gate and the taint rule, seals, and never throws.
+        learning?.sink.emit(e);
+        if (e.type === "approval" && e.status === "waiting") {
+          progress(
+            `  waiting for card ${e.cardId} (${e.tool}). Approve it in another terminal: hades approve ${e.cardId}`,
+          );
+        }
+      };
+      const tools = ctx.makeTools?.(cfg) ?? createBuiltinTools({ gh: false });
+      const choice = (ctx.makeProvider ?? defaultProvider)(cfg, c.runtime);
+      // The site-terms gate: a skill that declares scraping reads only hosts a person has reviewed.
+      const scrapePreflight = await openScrapeGuard({
         paths,
         audit: c.runtime.ports.audit,
         now: ctx.now,
         ...(ctx.makeSkills ? { skills: ctx.makeSkills } : {}),
       });
-    } catch (e) {
-      await learning?.close();
-      c.close();
-      throw e;
-    }
-    if (teacher) {
-      progress(
-        `teacher ${str(inv, "teacher")} (${str(inv, "teacher-plan")}) does the stages; its own tools are off and its network is its own`,
+      if (teacher) {
+        progress(
+          `teacher ${str(inv, "teacher")} (${str(inv, "teacher-plan")}) does the stages; its own tools are off and its network is its own`,
+        );
+      }
+      const runner: AgentRunnerPort =
+        teacher ??
+        buildRunner({
+          ports: c.runtime.ports,
+          choice,
+          tools,
+          now: ctx.now,
+          sink,
+          scrapePreflight,
+        });
+      const { roles, definitions } = kit;
+      const executor = new AgentStageExecutor(
+        { runner, tokens: c.runtime.ports.tokens },
+        { roles, toolCatalog: tools.map((t) => t.spec) },
       );
-    }
-    const runner: AgentRunnerPort =
-      teacher ??
-      buildRunner({
-        ports: c.runtime.ports,
-        choice,
-        tools,
-        now: ctx.now,
-        sink,
-        scrapePreflight,
-      });
-    const { roles, definitions } = kit;
-    const executor = new AgentStageExecutor(
-      { runner, tokens: c.runtime.ports.tokens },
-      { roles, toolCatalog: tools.map((t) => t.spec) },
-    );
-    const company = openCompany(
-      ctx,
-      paths,
-      {
-        approvals: c.runtime.ports.approvals,
-        audit: c.runtime.ports.audit,
-        tokens: c.runtime.ports.tokens,
-        runner,
-        ...(learning ? { lessons: learning.lessons } : {}),
-      },
-      { roles, definitions, executor },
-    );
-    try {
+      company = openCompany(
+        ctx,
+        paths,
+        {
+          approvals: c.runtime.ports.approvals,
+          audit: c.runtime.ports.audit,
+          tokens: c.runtime.ports.tokens,
+          runner,
+          ...(learning ? { lessons: learning.lessons } : {}),
+        },
+        { roles, definitions, executor },
+      );
       const applied = await reconcile(company, c.runtime.ports.approvals, ctx.now());
       applied.forEach((a) => progress(describeApplied(a)));
       const ticket = company.store.tickets.get(ticketId as string);
@@ -768,7 +760,7 @@ export const runCommand: CommandSpec = {
       };
     } finally {
       await learning?.close();
-      company.close();
+      company?.close();
       c.close();
     }
   },
