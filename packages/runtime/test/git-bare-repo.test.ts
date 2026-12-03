@@ -441,12 +441,12 @@ describe("F15 guards, with a fake runner", () => {
     const r = runner();
     const gh = createGhTool({ run: r.run });
     await gh.execute({ group: "pr", action: "list" }, toolCtx([root]));
-    expect(r.calls).toHaveLength(1);
-    expect(r.calls[0]?.env).toMatchObject({
-      GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: "safe.bareRepository",
-      GIT_CONFIG_VALUE_0: "explicit",
-    });
+    // The version check and the two config scans come first, then gh itself (F21).
+    expect(r.calls.map((c) => c.args[0])).toEqual(["--version", "config", "config", "pr"]);
+    for (const c of r.calls) {
+      expect(c.env.GIT_CONFIG_KEY_0, c.args.join(" ")).toBe("safe.bareRepository");
+      expect(c.env.GIT_CONFIG_VALUE_0, c.args.join(" ")).toBe("explicit");
+    }
   });
 
   it("asks for every push URL and binds only a single one", async () => {

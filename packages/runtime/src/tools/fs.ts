@@ -17,6 +17,7 @@ import {
   type ToolExecResult,
 } from "./registry";
 import {
+  hasGitSegment,
   openChecked,
   PathDeniedError,
   PathGuard,
@@ -70,13 +71,8 @@ const looksBinary = (buf: Buffer): boolean => buf.subarray(0, 4096).includes(0);
  */
 function refuseGitInternals(...paths: Array<string | undefined>): void {
   for (const p of paths) {
-    if (p === undefined) continue;
-    for (const seg of p.split(/[\\/]+/)) {
-      if (seg.replace(/[. ]+$/, "").toLowerCase() === ".git")
-        throw new PathDeniedError(
-          "writing to .git is not allowed: it holds the repository's config",
-        );
-    }
+    if (p !== undefined && hasGitSegment(p))
+      throw new PathDeniedError("writing to .git is not allowed: it holds the repository's config");
   }
 }
 

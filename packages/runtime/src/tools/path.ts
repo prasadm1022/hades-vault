@@ -62,6 +62,27 @@ export interface ResolvedPath {
 const swapCase = (s: string): string =>
   [...s].map((ch) => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase())).join("");
 
+/**
+ * Code points HFS+ ignores when it compares names, so `.g\u200cit` is `.git` there (the same list
+ * git's own `is_hfs_dotgit` skips).
+ */
+const HFS_IGNORABLE = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/**
+ * Does any segment of `p` name a git directory? `.git` holds a repository's config (remotes,
+ * hooks, filters), so no tool may write there or move something into it (findings F6, F20).
+ * Names are folded the way the filesystems that treat them as one name fold them: case, trailing
+ * dots and spaces, an NTFS stream suffix (`.git::$INDEX_ALLOCATION`), the code points HFS+
+ * ignores, and the NTFS short name `git~1`.
+ */
+export function hasGitSegment(p: string): boolean {
+  return p.split(/[\\/]+/).some((seg) => {
+    const folded = seg.replace(HFS_IGNORABLE, "").split(":")[0] as string;
+    const name = folded.replace(/[. ]+$/, "").toLowerCase();
+    return name === ".git" || name === "git~1";
+  });
+}
+
 export class PathGuard {
   private constructor(
     readonly roots: readonly string[],

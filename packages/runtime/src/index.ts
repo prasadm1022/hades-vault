@@ -190,6 +190,7 @@ export {
   GIT_LOCAL,
   GIT_READ,
   GIT_SUBCOMMANDS,
+  GIT_CHILD_ENV,
   buildGitArgs,
   createGitTool,
   dangerousConfigKeys,
@@ -220,6 +221,7 @@ export {
   type ExecToolOptions,
 } from "./tools/exec";
 export {
+  hasGitSegment,
   PathDeniedError,
   PathGuard,
   nodePathFs,

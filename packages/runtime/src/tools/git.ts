@@ -13,7 +13,13 @@
  * - Refs, remotes and names are validated; paths go through the PathGuard and come after `--`.
  * - No force flags exist, and `push` takes a named remote and a plain branch name only: never a URL
  *   and never a refspec (`+main` forces, `:main` deletes). `push` also refuses to run unless the
- *   gateway says it consumed a receipt for the call.
+ *   gateway says it consumed a receipt for the call. Both are required, and the tool sends the
+ *   one refspec `refs/heads/<branch>:refs/heads/<branch>` (F20). A bare branch name is not safe:
+ *   git takes its destination, and the `+` that forces it, from a matching `remote.<name>.push`,
+ *   so `+refs/heads/*:refs/heads/*` in the repository's config turned `git push origin main` into
+ *   a force-push. A full `src:dst` takes nothing from config, and git refuses it together with
+ *   `remote.<name>.mirror`, which the config scan refuses as well. `--no-follow-tags` and
+ *   `--recurse-submodules=no` keep tags and submodule pushes out of it.
  * - The receipt must bind where the push goes, not only the remote's name (finding F6). Before the
  *   gateway sees a push, `gatewayName` asks git for the remote's effective push URL
  *   (`git remote get-url --push`) and puts it in the call as `remoteUrl`, so the receipt's
@@ -28,6 +34,15 @@
  *   URL lookup and the config scan), and the tool refuses to run on a git older than 2.38, which
  *   would ignore the setting. The push URL is read with `--all` and must be exactly one: git pushes
  *   to every `pushurl` (or every `url`), so binding only the first would hide the others.
+ * - F20: `git mv` renames on disk before it checks the index, so `git mv -- evil sub/.git` moved a
+ *   directory the model had written (HEAD, config, refs, objects) into place as a repository
+ *   inside the workspace even though git then printed "invalid path". Its config could point a
+ *   promisor remote at any URL (a read-only `git log` then fetched from it) or turn on mirror
+ *   pushes. The tool refuses any `cwd` or path with a `.git` segment (`hasGitSegment`, which also
+ *   covers `git~1`, trailing dots and spaces, and the zero-width characters HFS+ ignores), the
+ *   config scan refuses `extensions.partialclone`, promisor and mirror remotes, `core.worktree`,
+ *   `http.*`, `protocol.*` and the push keys that widen a push, and git runs with
+ *   `GIT_NO_LAZY_FETCH` so a promisor remote that slips through still fetches nothing.
  * - F16: for a push to a local path, git starts `receive-pack` inside the target and drops our
  *   `-c` overrides on the way, so the target's own config applies there (`core.alternateRefsCommand`
  *   runs a shell command). Local targets are off unless the operator sets `allowLocalPush`, and even
@@ -37,7 +52,7 @@
 import { lstat, readdir, stat } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
-import { nodePathFs, PathDeniedError, PathGuard, type PathFs } from "./path";
+import { hasGitSegment, nodePathFs, PathDeniedError, PathGuard, type PathFs } from "./path";
 import { clipOutput, minimalEnv, nodeCommandRunner, type CommandRunner } from "./command";
 import {
   jsonSchema,
@@ -111,9 +126,47 @@ const Args = z.object({
 });
 type GitArgs = z.infer<typeof Args>;
 
-/** Config keys in a repository's own config that git could turn into program execution. */
-const DANGEROUS_LOCAL_KEY =
-  /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand)|sequence\.editor|gpg\.(.+\.)?program|credential\.(.+\.)?helper|filter\..+\.(clean|smudge|process)|diff\.external|diff\..+\.(command|textconv)|merge\..+\.(driver|recursivedriver)|pager\..+|uploadpack\.packobjectshook|receive\.procreceiverefs|remote\..+\.(receivepack|uploadpack|vcs)|url\..+\.(pushinsteadof|insteadof)|include\..+|includeif\..+)$/i;
+/**
+ * Config keys in a repository's own config that this tool will not run under: those that make git
+ * execute a program we cannot override with `-c`, reach a host the receipt did not name, move the
+ * work tree out of the roots, or widen what a push sends. A file the model wrote can never get
+ * here (F20), but a repository the operator points the tool at may have been made by someone else.
+ */
+const DANGEROUS_LOCAL_KEY = new RegExp(
+  "^(" +
+    [
+      // Programs
+      "core\\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand)",
+      "sequence\\.editor",
+      "gpg\\.(.+\\.)?program",
+      "credential\\.(.+\\.)?helper",
+      "filter\\..+\\.(clean|smudge|process)",
+      "diff\\.external",
+      "diff\\..+\\.(command|textconv)",
+      "merge\\..+\\.(driver|recursivedriver)",
+      "pager\\..+",
+      "uploadpack\\.packobjectshook",
+      "receive\\.procreceiverefs",
+      "submodule\\..+\\.update",
+      "submodule\\.recurse",
+      // Other hosts: a promisor remote makes read-only commands fetch (F20); a proxy or transport
+      // setting changes where and how a push travels.
+      "extensions\\.partialclone",
+      "remote\\..+\\.(receivepack|uploadpack|vcs|promisor|partialclonefilter|proxy|proxyauthmethod)",
+      "url\\..+\\.(pushinsteadof|insteadof)",
+      "http\\..+",
+      "protocol\\..+",
+      // Where the work tree is, and what a push sends
+      "core\\.worktree",
+      "remote\\..+\\.mirror",
+      "push\\.(followtags|recursesubmodules|pushoption|gpgsign)",
+      // Includes pull in files this scan does not read
+      "include\\..+",
+      "includeif\\..+",
+    ].join("|") +
+    ")$",
+  "i",
+);
 
 export function dangerousConfigKeys(names: readonly string[]): string[] {
   return names.filter((k) => DANGEROUS_LOCAL_KEY.test(k));
@@ -213,13 +266,17 @@ const CONFIG_OFF = {
   GIT_CONFIG_GLOBAL: "/dev/null",
   HOME: "/dev/null",
   GIT_TERMINAL_PROMPT: "0",
+  // A promisor remote (`extensions.partialclone`) makes git fetch a missing object from the
+  // network even for `git log`. The config scan refuses such a repository; this is the second
+  // lock, honoured by git 2.44 and newer (F20).
+  GIT_NO_LAZY_FETCH: "1",
   ...BARE_GUARD_ENV,
 };
 
 /** `safe.bareRepository` arrived in git 2.38; an older git would silently ignore it. */
-const MIN_GIT: readonly [number, number] = [2, 38];
+export const MIN_GIT: readonly [number, number] = [2, 38];
 
-async function gitHonoursBareGuard(run: CommandRunner, cwd: string): Promise<boolean> {
+export async function gitHonoursBareGuard(run: CommandRunner, cwd: string): Promise<boolean> {
   const r = await run("git", ["--version"], {
     cwd,
     env: minimalEnv({ ...CONFIG_OFF }),
@@ -246,6 +303,35 @@ const HARDENING = [
   "color.ui=false",
   "advice.detachedHead=false",
 ];
+
+/**
+ * The same switches as `HARDENING` and the bare-repository guard, as environment, for a tool that
+ * runs git as a child it cannot pass `-c` to (gh, F21). Command-scope config beats the
+ * repository's own, and every git child inherits it. The user's global and system config are off
+ * (no credential helper, no `url.*.insteadOf`), prompts are off and nothing fetches lazily. HOME
+ * is not touched here: gh needs its own config directory under it.
+ */
+export const GIT_CHILD_ENV: Readonly<Record<string, string>> = (() => {
+  const pairs: Array<[string, string]> = [
+    ["safe.bareRepository", "explicit"],
+    ...HARDENING.map((kv): [string, string] => {
+      const i = kv.indexOf("=");
+      return [kv.slice(0, i), kv.slice(i + 1)];
+    }),
+  ];
+  const env: Record<string, string> = {
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_CONFIG_COUNT: String(pairs.length),
+  };
+  pairs.forEach(([k, v], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = k;
+    env[`GIT_CONFIG_VALUE_${i}`] = v;
+  });
+  return env;
+})();
 
 export interface GitToolOptions {
   run?: CommandRunner;
@@ -288,13 +374,16 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
       description:
         "Run an allowlisted git subcommand in a workspace repository. Read: " +
         `${GIT_READ.join(", ")}. Local writes: ${GIT_LOCAL.join(", ")}. No force options exist. ` +
-        "push is an external write. It needs a named remote and an absolute cwd. The tool resolves " +
+        "No path or cwd may contain a .git directory. push is an external write. It needs a named " +
+        "remote, a branch and an absolute cwd, and sends exactly refs/heads/<branch>:refs/heads/<branch> " +
+        "(no force, no delete, no tags, no submodules). The tool resolves " +
         "the remote's push URL itself (git remote get-url --push) and the call carries it as remoteUrl, " +
         "so the receipt covers the URL, not only the remote's name. vaultd refuses the push unless the " +
         "grant names the URL's host. The tool refuses a remote with more than one push URL, a URL that " +
         "changed after approval, URLs with credentials, local-path remotes (unless the operator turned " +
-        "them on), a repository that sets url.*.insteadOf, and bare repositories; it runs git with no " +
-        "global or system config and no HOME.",
+        "them on), a repository whose own config sets keys that run programs, redirect hosts or widen " +
+        "a push (url.*.insteadOf, mirror, promisor remotes, http.*), and bare repositories; it runs " +
+        "git with no global or system config and no HOME.",
       inputSchema: jsonSchema(Args),
       actionClass: "write-external",
     },
@@ -305,16 +394,25 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
         const cwd = await guard.resolve(a.cwd ?? guard.roots[0]);
         if (!cwd.exists || !(await stat(cwd.real)).isDirectory())
           throw new ToolInputError("cwd is not a directory");
+        // F20: nothing runs from, or reaches into, a `.git` directory. `git mv` renames on disk
+        // before it checks the index, so a destination of `sub/.git` would plant a repository.
+        if (hasGitSegment(a.cwd ?? "") || hasGitSegment(cwd.rel))
+          throw new PathDeniedError(GIT_DIR_MSG);
 
         // Paths: inside the roots (symlink-safe) and inside cwd, passed to git relative to cwd.
         const pathspecs: string[] = [];
         for (const p of a.paths ?? []) {
+          // Checked as written and again as resolved: the resolved form keeps a `.git` that sat
+          // behind a symlink or a not-yet-existing tail, and the written form keeps one that
+          // resolution folded away.
+          if (hasGitSegment(p)) throw new PathDeniedError(GIT_DIR_MSG);
           // Relative paths are taken from `cwd`, as with git itself. The text is joined, not
           // normalised, so a `..` in it is still seen (and refused) by the guard.
           const r = await guard.resolve(isAbsolute(p) ? p : `${cwd.real}/${p}`);
           const rel = relative(cwd.real, r.real);
           if (rel === ".." || rel.startsWith("../") || rel.startsWith("..\\"))
             throw new PathDeniedError("path is outside the repository directory");
+          if (hasGitSegment(r.rel) || hasGitSegment(rel)) throw new PathDeniedError(GIT_DIR_MSG);
           pathspecs.push(rel === "" ? "." : rel);
         }
 
@@ -338,13 +436,8 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
           };
 
         if (a.subcommand !== "init") {
-          const keys = await localConfigKeys(run, cwd.real, guard.roots[0] as string);
-          const bad = [...new Set(dangerousConfigKeys(keys))];
-          if (bad.length)
-            return {
-              content: `refusing to run git: this repository's own config sets ${bad.slice(0, 5).join(", ")}, which can run programs`,
-              isError: true,
-            };
+          const why = await repoConfigRefusal(run, cwd.real, guard.roots[0] as string);
+          if (why !== undefined) return { content: `refusing to run git: ${why}`, isError: true };
         }
 
         // F6: where the push goes was bound into the receipt; check it is still where it goes.
@@ -444,7 +537,39 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
   };
 }
 
+const GIT_DIR_MSG =
+  "paths and cwd may not include a .git directory: it holds the repository's config";
+
 const parentOf = (p: string): string => p.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/";
+
+/**
+ * Why git must not run in `cwd`, judged by the repository's own config (a sentence), or undefined.
+ * Shared with `gh`, whose git children take no `-c`: this scan is what stops a repository from
+ * naming a program (a clean or smudge filter, a textconv, a credential helper, an ssh command)
+ * that they would run. A directory that is not a repository is fine for `gh` when `notARepoOk`
+ * is set, since `gh --repo owner/name` works anywhere. Every other failure to read the config
+ * throws, because a scan that did not happen is not a clean one.
+ */
+export async function repoConfigRefusal(
+  run: CommandRunner,
+  cwd: string,
+  firstRoot: string,
+  o: { notARepoOk?: boolean } = {},
+): Promise<string | undefined> {
+  let keys: string[];
+  try {
+    keys = await localConfigKeys(run, cwd, firstRoot);
+  } catch (e) {
+    if (o.notARepoOk && e instanceof ToolInputError && e.message === NOT_A_REPO) return undefined;
+    throw e;
+  }
+  const bad = [...new Set(dangerousConfigKeys(keys))];
+  return bad.length
+    ? `this repository's own config sets ${bad.slice(0, 5).join(", ")}, which can run a program, reach another host or change what a push sends`
+    : undefined;
+}
+
+const NOT_A_REPO = "not a git repository";
 
 /** Names of keys in the repository's own config. Reading config never executes anything. */
 async function localConfigKeys(
@@ -474,7 +599,7 @@ async function localConfigKeys(
           r.stderr,
         )
       )
-        throw new ToolInputError("not a git repository");
+        throw new ToolInputError(NOT_A_REPO);
       throw new ToolInputError("could not read this repository's config, so git was not run");
     }
   }
@@ -630,15 +755,25 @@ export function buildGitArgs(a: GitArgs, pathspecs: string[]): string[] {
     case "rm":
       need(pathspecs, "at least one path");
       return ["rm", ...withPaths];
-    case "push":
-      if (a.branch && !a.remote)
-        throw new ToolInputError("push: give a remote together with a branch");
+    case "push": {
+      // One explicit, non-forcing `src:dst` refspec (F20). Not the bare name: git would look it up
+      // in `remote.<name>.push` and take the `+` from there, which forced a push the receipt
+      // named as a plain one. A full refspec takes nothing from config, and git refuses it
+      // together with `remote.<name>.mirror`, so the receipt's `remote` and `branch` are the
+      // whole of what is sent. Tags and submodules are switched off because `push.followTags`
+      // and `push.recurseSubmodules` would add refs and other repositories it never named.
+      need(a.remote, "a named remote");
+      need(a.branch, "a branch name");
+      const ref = `refs/heads/${a.branch as string}`;
       return [
         "push",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
         ...(a.setUpstream ? ["--set-upstream"] : []),
-        ...(a.remote ? [a.remote] : []),
-        ...(a.branch ? [a.branch] : []),
+        a.remote as string,
+        `${ref}:${ref}`,
       ];
+    }
   }
 }
 

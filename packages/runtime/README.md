@@ -139,7 +139,8 @@ Simulated or not exercised here:
   a plain branch name, never a URL or refspec (`+main` forces, `:main` deletes), and there is no
   force option at all. `git` also scans a repository's own config and refuses one that names a
   program git could run (fsmonitor, filters, credential helpers, includes, `url.*.insteadOf`), and
-  hooks are disabled.
+  hooks are disabled. `gh create` and `comment` must name `repo`, so the approval says where the
+  write goes.
 - **A push is bound to where it goes (F6).** The file tools refuse to write, edit or delete anything
   under a `.git` directory (or named `.git`, by name or through a link), because `.git/config` holds
   remotes and hooks. Before the gateway sees a push, the git tool's `gatewayName` asks git for the
@@ -168,6 +169,27 @@ Simulated or not exercised here:
   hold only layout keys and receive deny switches, and it may hold no executable hook that is not
   a `.sample`. The check reads the config with `git config --file`, which runs nothing. A target
   swapped between that check and the push is not covered; the default (off) is the control.
+- **Nothing reaches into a `.git` directory, and a push is one explicit refspec (F20).** `git mv`
+  renames on disk before it checks the index, so `git mv -- evil sub/.git` planted a repository the
+  model had written with the file tool (`HEAD`, `refs/`, `objects/`, `config`), and its config then
+  drove git: `extensions.partialclone` with a promisor remote made a read-only `git log` fetch from
+  a URL of the model's choosing, and `remote.<name>.push = +refs/heads/*:refs/heads/*` turned
+  `git push origin main` into a force-push (git takes a bare branch name's destination and its `+`
+  from a matching `remote.<name>.push`; a mirror remote deleted the target's other branches). The
+  git tool now refuses any `cwd` or path with a `.git` segment (`hasGitSegment`, shared with the
+  file tools: case, trailing dots and spaces, `git~1`, an NTFS stream suffix, and the zero-width
+  characters HFS+ ignores), the config scan also refuses `extensions.partialclone`, promisor and
+  mirror remotes, `core.worktree`, `http.*`, `protocol.*`, `submodule.*.update` and the push keys
+  that widen a push, git runs with `GIT_NO_LAZY_FETCH`, and `push` needs both a remote and a branch
+  and sends exactly `refs/heads/<branch>:refs/heads/<branch>` with `--no-follow-tags` and
+  `--recurse-submodules=no`. There is no way to push a tag.
+- **`gh` runs git, so it gets the git tool's rules (F21).** `gh` finds the repository by running git
+  in `cwd`, and git runs what a repository's config names. The gh tool now refuses a git older than
+  2.38, a `cwd` with a `.git` segment and a repository the config scan refuses (a directory that is
+  not a repository is fine, since `--repo` works anywhere), and gives its git children the git
+  tool's switches through the environment (`GIT_CHILD_ENV`: no hooks or fsmonitor, no user or
+  system config, no bare-repository guessing, no prompts, no lazy fetch). It keeps the real `HOME`,
+  because the `gh` login lives there. With prompts off, `gh pr create` does not push a branch.
 - **`git` paths are relative to `cwd`,** as in git itself, and must stay inside both the granted
   roots and the repository directory. File tools take paths relative to the first root.
 - **MCP servers are third-party code.** Only allowlisted tools exist; the action class comes from the
@@ -192,13 +214,22 @@ Simulated or not exercised here:
 - `git push` uses the ssh agent only when `forwardSshAuthSock` is set (never git credential helpers
   or `.netrc`, F6); `gh` still uses the `gh` login in `$HOME`. A push needs an absolute `cwd`: the
   roots are not known before the gateway answers, so a relative one cannot be resolved and the
-  push is refused. There is no move tool; `fs.write`, `fs.edit` and `fs.delete` are the writers. The child environment is minimal, but the
-  vault does not inject these credentials by handle; that needs a vaultd credential helper.
+  push is refused. There is no move tool; `fs.write`, `fs.edit` and `fs.delete` are the writers.
+  The child environment is minimal, but the vault does not inject these credentials by handle; that
+  needs a vaultd credential helper. `gh` reads its token from `$HOME` too, and its git children see
+  `~/.netrc` through that `HOME` (the git tool sets `HOME=/dev/null`; gh cannot).
 - The `git` tool needs git 2.38 or newer (`safe.bareRepository`) and works in working trees only: a
   bare repository, or a directory that merely looks like one, is refused. With `allowLocalPush` on,
   a target changed between the check of its files and the push is not caught (a race the default of
   off avoids). The target allowlist is a short list of keys: a target with a `gc.*` or other
-  setting is refused, which is stricter than it needs to be.
+  setting is refused, which is stricter than it needs to be. The denylist for a repository's own
+  config is a list of known keys, not a proof: a key git adds later that runs a program or reaches a
+  host would not be on it. The `-c` overrides, `GIT_NO_LAZY_FETCH` and the fixed push refspec are the
+  second lock for the cases found so far, and a repository the operator did not make should be run
+  in a container.
+- `.git` is refused by name. A filesystem that folds names some other way than the ones listed in
+  `hasGitSegment` (a short name other than `git~1`, say) is not covered, and the tools have only
+  been run on Linux.
 - `net.fetch` is executed by vaultd's gateway. The runtime only declares the tool; whether every
   fetch really goes through the egress broker is vaultd's to test.
 - The scrape preflight sees the host a call asks for, not where a redirect ends up: `net.fetch` runs

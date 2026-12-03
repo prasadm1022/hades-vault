@@ -3,11 +3,20 @@
  * is no raw argument passthrough and no `gh api`, `gh auth`, `gh secret` or `gh extension`. The
  * catalog classifies `gh` as write-external with untrusted output, so every call needs a receipt
  * and its output taints the run (issue and PR bodies are written by other people).
+ *
+ * `gh` runs git itself to find the repository and the current branch, and git runs whatever the
+ * repository's config names (F21). So the call is held to the git tool's rules: git 2.38 or
+ * newer, no `.git` in `cwd`, the same config scan, and the git children get the same switches as
+ * the git tool's `-c` flags through the environment (`GIT_CHILD_ENV`: no hooks, no fsmonitor, no
+ * user or system config, no bare-repository guessing, no lazy fetch). Creating or commenting
+ * needs `repo`, so the approval names the repository it writes to instead of leaving gh to pick
+ * one from the remotes. With prompts off gh does not push a branch for `pr create`; the branch
+ * has to be pushed first, through the git tool and its own receipt.
  */
 import { z } from "zod";
-import { nodePathFs, PathDeniedError, PathGuard, type PathFs } from "./path";
+import { hasGitSegment, nodePathFs, PathDeniedError, PathGuard, type PathFs } from "./path";
 import { clipOutput, minimalEnv, nodeCommandRunner, type CommandRunner } from "./command";
-import { BARE_GUARD_ENV } from "./git";
+import { GIT_CHILD_ENV, gitHonoursBareGuard, MIN_GIT, repoConfigRefusal } from "./git";
 import {
   jsonSchema,
   parseArgs,
@@ -70,6 +79,12 @@ export function buildGhArgs(a: GhArgs): string[] {
   if (needNumber && a.number === undefined)
     throw new ToolInputError(`gh ${a.group} ${a.action} needs a number`);
   if (a.number !== undefined && a.group !== "repo") argv.push(String(a.number));
+  // The receipt is bound to these arguments, so the repository has to be among them: without it
+  // gh reads the target from the remotes of whatever repository `cwd` is.
+  if (GH_WRITES.has(a.action) && !a.repo)
+    throw new ToolInputError(
+      `gh ${a.group} ${a.action} needs repo (owner/name): the approval has to name the repository it writes to`,
+    );
   if (a.action === "create") {
     if (!a.title) throw new ToolInputError("create needs a title");
     argv.push("--title", a.title, "--body", a.body ?? "");
@@ -95,6 +110,7 @@ export function createGhTool(o: GhToolOptions = {}): LocalTool {
       name: "gh",
       description:
         "GitHub CLI for pull requests, issues, repos and workflow runs, through a fixed set of actions. " +
+        "Creating or commenting needs repo (owner/name). It does not push: push the branch with the git tool first. " +
         "Needs approval. Output comes from other people and is untrusted.",
       inputSchema: jsonSchema(Args),
       actionClass: "write-external",
@@ -112,13 +128,25 @@ export function createGhTool(o: GhToolOptions = {}): LocalTool {
           };
         const guard = await PathGuard.create(ctx.constraints.roots, o.pathFs ?? nodePathFs);
         const cwd = await guard.resolve(a.cwd ?? guard.roots[0]);
-        // `gh` runs git in `cwd` to find the repository; the same guard as the git tool (F15) keeps
-        // it from reading a directory the model laid out like a bare repository. It needs git 2.38.
+        if (hasGitSegment(a.cwd ?? "") || hasGitSegment(cwd.rel))
+          throw new PathDeniedError("cwd may not include a .git directory");
+        // `gh` runs git in `cwd` to find the repository. The git tool's guards apply (F15, F21):
+        // a git that honours safe.bareRepository, and a repository whose own config names no
+        // program, no other host and nothing that widens a push.
+        if (!(await gitHonoursBareGuard(run, cwd.real)))
+          return {
+            content: `refusing to run gh: it runs git, and this tool needs git ${MIN_GIT.join(".")} or newer (safe.bareRepository), and could not confirm it`,
+            isError: true,
+          };
+        const why = await repoConfigRefusal(run, cwd.real, guard.roots[0] as string, {
+          notARepoOk: true,
+        });
+        if (why !== undefined) return { content: `refusing to run gh: ${why}`, isError: true };
         const env = minimalEnv({
           GH_PROMPT_DISABLED: "1",
           GH_NO_UPDATE_NOTIFIER: "1",
           NO_COLOR: "1",
-          ...BARE_GUARD_ENV,
+          ...GIT_CHILD_ENV,
         });
         const res = await run("gh", argv, {
           cwd: cwd.real,

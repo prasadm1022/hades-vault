@@ -76,6 +76,10 @@ function fakeRunner(
   return { run, calls, main };
 }
 const PUSH_URL = "https://github.com/acme/app.git";
+/** What every push carries besides the remote and the refspec: tags and submodules stay out of it. */
+const PUSH_FIXED = ["push", "--no-follow-tags", "--recurse-submodules=no"];
+/** The argv of the `push` call in the tests below (remote `origin`, branch `main`). */
+const PUSH_ARGV = [...PUSH_FIXED, "origin", "refs/heads/main:refs/heads/main"];
 /** A context for a push the gateway allowed: a receipt, the roots, and the hosts the grant names. */
 const pushCtx = (root: string, hosts: string[] = ["github.com"]) =>
   toolCtx([root], { ...{ receiptId: "rcpt_1" }, constraints: { roots: [root], hosts } });
@@ -144,12 +148,17 @@ describe("git argv, by subcommand", () => {
       [a("init"), [], ["init"]],
       [a("mv"), ["a", "b"], ["mv", "--", "a", "b"]],
       [a("rm"), ["a"], ["rm", "--", "a"]],
+      // One explicit refspec, never a bare branch name or nothing: see F20.
       [
         a("push", { remote: "origin", branch: "main", setUpstream: true }),
         [],
-        ["push", "--set-upstream", "origin", "main"],
+        [...PUSH_FIXED, "--set-upstream", "origin", "refs/heads/main:refs/heads/main"],
       ],
-      [a("push"), [], ["push"]],
+      [
+        a("push", { remote: "origin", branch: "feat/x" }),
+        [],
+        [...PUSH_FIXED, "origin", "refs/heads/feat/x:refs/heads/feat/x"],
+      ],
     ];
     for (const [args, paths, want] of t)
       expect(buildGitArgs(args, paths), args.subcommand).toEqual(want);
@@ -166,7 +175,9 @@ describe("git argv, by subcommand", () => {
       [a("blame"), [], /exactly one path/],
       [a("blame"), ["a", "b"], /exactly one path/],
       [a("mv"), ["a"], /exactly two paths/],
-      [a("push", { branch: "main" }), [], /remote together with a branch/],
+      [a("push", { branch: "main" }), [], /a named remote/],
+      [a("push"), [], /a named remote/],
+      [a("push", { remote: "origin" }), [], /a branch name/],
     ] as const)
       expect(() => buildGitArgs(args, [...paths]), args.subcommand).toThrow(re);
   });
@@ -443,7 +454,7 @@ describe("git tool: a cloned repository is attacker-controlled", () => {
     const r = await gitTool({ run: fr.run }).execute({ subcommand: "status" }, toolCtx([root]));
     expect(r.isError).toBe(true);
     expect(r.content).toBe(
-      "refusing to run git: this repository's own config sets core.fsmonitor, filter.evil.clean, which can run programs",
+      "refusing to run git: this repository's own config sets core.fsmonitor, filter.evil.clean, which can run a program, reach another host or change what a push sends",
     );
     expect(fr.main()).toHaveLength(0);
   });
@@ -476,7 +487,7 @@ describe("git push: an external write that needs a receipt, and no way to force"
     const fr = fakeRunner();
     const r = await gitTool({ run: fr.run }).execute(push, pushCtx(root));
     expect(r.isError).toBeUndefined();
-    expect(subArgs(fr.main()[0]?.args ?? [])).toEqual(["push", "origin", "main"]);
+    expect(subArgs(fr.main()[0]?.args ?? [])).toEqual(PUSH_ARGV);
   });
 
   it("forwards the ssh agent socket only to push, only when told to, and never from model input", async () => {
@@ -546,7 +557,7 @@ describe("git push: an external write that needs a receipt, and no way to force"
       },
       pushCtx(root),
     );
-    expect(subArgs(fr.main()[0]?.args ?? [])).toEqual(["push", "origin", "main"]);
+    expect(subArgs(fr.main()[0]?.args ?? [])).toEqual(PUSH_ARGV);
   });
 
   it("never puts a force, delete or refspec element on the command line (property)", async () => {
@@ -581,10 +592,17 @@ describe("git push: an external write that needs a receipt, and no way to force"
         for (const c of fr.main()) {
           const rest = subArgs(c.args)
             .slice(1)
-            .filter((el) => el !== "--set-upstream");
-          for (const el of rest) expect(el).toMatch(/^[A-Za-z0-9._][A-Za-z0-9._/-]*$/);
-          // The branch (always last) is a plain branch name: no range or refspec syntax.
-          if (rest.length === 2) expect(rest[1]).not.toContain("..");
+            .filter((el) => el !== "--set-upstream" && !PUSH_FIXED.includes(el));
+          // What is left is the remote and one refspec, and nothing else.
+          expect(rest).toHaveLength(2);
+          expect(rest[0]).toMatch(/^[A-Za-z0-9._][A-Za-z0-9._-]*$/);
+          const m = /^refs\/heads\/([A-Za-z0-9._][A-Za-z0-9._/-]*):refs\/heads\/(.*)$/.exec(
+            rest[1] as string,
+          );
+          expect(m, rest[1]).not.toBeNull();
+          // Same name on both sides, and a plain branch name: no range, no `+`, no leading colon.
+          expect(m?.[2]).toBe(m?.[1]);
+          expect(m?.[1]).not.toContain("..");
         }
       }),
       { numRuns: 150 },
@@ -622,15 +640,32 @@ describe("gh", () => {
       "o/n",
     ]);
     expect(
-      buildGhArgs(ghAction("pr", "create", { title: "T", body: "B", base: "main", head: "feat" })),
-    ).toEqual(["pr", "create", "--title", "T", "--body", "B", "--base", "main", "--head", "feat"]);
-    expect(buildGhArgs(ghAction("issue", "comment", { number: 3, body: "hi" }))).toEqual([
-      "issue",
-      "comment",
-      "3",
+      buildGhArgs(
+        ghAction("pr", "create", {
+          title: "T",
+          body: "B",
+          base: "main",
+          head: "feat",
+          repo: "o/n",
+        }),
+      ),
+    ).toEqual([
+      "pr",
+      "create",
+      "--title",
+      "T",
       "--body",
-      "hi",
+      "B",
+      "--base",
+      "main",
+      "--head",
+      "feat",
+      "--repo",
+      "o/n",
     ]);
+    expect(
+      buildGhArgs(ghAction("issue", "comment", { number: 3, body: "hi", repo: "o/n" })),
+    ).toEqual(["issue", "comment", "3", "--body", "hi", "--repo", "o/n"]);
     expect(buildGhArgs(ghAction("repo", "view", { repo: "o/n" }))).toEqual([
       "repo",
       "view",
@@ -657,8 +692,18 @@ describe("gh", () => {
     ] as const)
       expect(() => buildGhArgs(ghAction(g, a)), `${g} ${a}`).toThrow(/is not allowed/);
     expect(() => buildGhArgs(ghAction("pr", "view"))).toThrow(/needs a number/);
-    expect(() => buildGhArgs(ghAction("pr", "create"))).toThrow(/needs a title/);
-    expect(() => buildGhArgs(ghAction("pr", "comment", { number: 1 }))).toThrow(/needs a body/);
+    expect(() => buildGhArgs(ghAction("pr", "create", { repo: "o/n" }))).toThrow(/needs a title/);
+    expect(() => buildGhArgs(ghAction("pr", "comment", { number: 1, repo: "o/n" }))).toThrow(
+      /needs a body/,
+    );
+    // A write names the repository it writes to (F21): the receipt is bound to the arguments.
+    for (const [g, a, extra] of [
+      ["pr", "create", { title: "T" }],
+      ["issue", "create", { title: "T" }],
+      ["pr", "comment", { number: 1, body: "x" }],
+      ["issue", "comment", { number: 1, body: "x" }],
+    ] as const)
+      expect(() => buildGhArgs(ghAction(g, a, extra)), `${g} ${a}`).toThrow(/needs repo/);
     expect(Object.keys(GH_ACTIONS).sort()).toEqual(["issue", "pr", "repo", "run"]);
   });
 
@@ -676,6 +721,11 @@ describe("gh", () => {
     const { root } = tree();
     const calls: Call[] = [];
     const run: CommandRunner = async (file, a, opts) => {
+      // The git checks gh makes first (version, config scan) are answered like a clean git.
+      if (file === "git") {
+        if (a[0] === "--version") return done({ stdout: "git version 2.43.0\n" });
+        return done({ stdout: "\0" });
+      }
       calls.push({ file, args: a, opts });
       return done({ stdout: "PR #5: title", ...main });
     };
@@ -702,9 +752,9 @@ describe("gh", () => {
 
   it("refuses to create or comment without a receipt, and does so before it runs anything", async () => {
     for (const args of [
-      { group: "pr", action: "create", title: "T" },
-      { group: "issue", action: "create", title: "T" },
-      { group: "pr", action: "comment", number: 1, body: "x" },
+      { group: "pr", action: "create", title: "T", repo: "acme/app" },
+      { group: "issue", action: "create", title: "T", repo: "acme/app" },
+      { group: "pr", action: "comment", number: 1, body: "x", repo: "acme/app" },
     ]) {
       const { r, calls } = await runGh(args);
       expect(r.isError, JSON.stringify(args)).toBe(true);
