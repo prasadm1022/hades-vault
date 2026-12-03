@@ -19,7 +19,7 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 ## Before you tag
 
 1. **The tickets.** HV-118 (documentation), HV-119 (bundle), HV-120 (end-to-end offline demo), HV-121 (pre-release audit) and the gates they depend on (P1 leaks, P2 goals and injection, P3 distilled skills) are `done`. Check `npm run tickets -- next --phase REL` and `tickets/INDEX.md`. The gates run on scripted providers, so they show the machinery works, not that any model does; say that in the notes.
-2. **A clean tree on the default branch,** with the build branch merged (HV-123 covers merging and making the repository public).
+2. **A clean tree on the default branch,** with the build branch merged (HV-123 covers merging and the repository settings). The repository was already public before this work began, so there is no visibility switch: every pushed commit is visible at once, and what visitors see changes when `main` moves.
 3. **Everything passes:**
 
    ```
@@ -81,7 +81,7 @@ The checksum proves the file matches what the workflow built. The attestation pr
 
 ## After
 
-- Make the repository public only when HV-123's conditions hold, and turn on, in the repository settings: private vulnerability reporting (`SECURITY.md` depends on it), secret scanning with push protection, and protection for the default branch.
+- The repository is already public. Turn on, in the repository settings: private vulnerability reporting (`SECURITY.md` depends on it), secret scanning with push protection, and protection for the default branch. The earlier project's `v2.0.0` release stays GitHub's Latest one, because a pre-release never takes that badge; decide what to do with it.
 - Close HV-122 and HV-123 with a note. Do not tick a box you did not check.
 - If a release is bad, publish a fixed version and say in the notes which one to avoid. Do not delete or move a tag.
 

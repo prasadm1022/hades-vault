@@ -49,7 +49,7 @@ The release tickets depend on these, in this order. This is the dependency chain
 | 5    | HV-110 Adversarial internal security review            | The vaultd, gateway, egress and scanner tickets, all done                      |
 | 6    | HV-118 Documentation and HV-119 the bundle             | HV-061, HV-062 (the approval console, partial)                                 |
 | 7    | HV-121 Pre-release audit                               | HV-118, HV-119, HV-110                                                         |
-| 8    | HV-122 Release v0.1.0 under MIT, then HV-123 go public | HV-121, HV-120                                                                 |
+| 8    | HV-122 Release v0.1.0 under MIT; HV-123 put it on main | HV-121, HV-120                                                                 |
 
 Gates P4 and P5 (HV-100, HV-107) are not on this path: the wave 2 and wave 3 departments can finish after a v0.1.0 that says what is missing. HV-108, the external security review, is also not on it. It is the largest unknown. A v0.1.0 without it says so.
 
