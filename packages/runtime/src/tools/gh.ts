@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { nodePathFs, PathDeniedError, PathGuard, type PathFs } from "./path";
 import { clipOutput, minimalEnv, nodeCommandRunner, type CommandRunner } from "./command";
+import { BARE_GUARD_ENV } from "./git";
 import {
   jsonSchema,
   parseArgs,
@@ -111,10 +112,13 @@ export function createGhTool(o: GhToolOptions = {}): LocalTool {
           };
         const guard = await PathGuard.create(ctx.constraints.roots, o.pathFs ?? nodePathFs);
         const cwd = await guard.resolve(a.cwd ?? guard.roots[0]);
+        // `gh` runs git in `cwd` to find the repository; the same guard as the git tool (F15) keeps
+        // it from reading a directory the model laid out like a bare repository. It needs git 2.38.
         const env = minimalEnv({
           GH_PROMPT_DISABLED: "1",
           GH_NO_UPDATE_NOTIFIER: "1",
           NO_COLOR: "1",
+          ...BARE_GUARD_ENV,
         });
         const res = await run("gh", argv, {
           cwd: cwd.real,

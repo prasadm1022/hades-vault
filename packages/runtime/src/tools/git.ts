@@ -202,14 +202,18 @@ async function resolvePushUrl(
  * environment, not in argv, so the URL lookup and the config scan carry it too. Git older than
  * 2.38 ignores the key, so `gitHonoursBareGuard` refuses such a git before anything runs.
  */
+export const BARE_GUARD_ENV: Readonly<Record<string, string>> = {
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "safe.bareRepository",
+  GIT_CONFIG_VALUE_0: "explicit",
+};
+
 const CONFIG_OFF = {
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: "/dev/null",
   HOME: "/dev/null",
   GIT_TERMINAL_PROMPT: "0",
-  GIT_CONFIG_COUNT: "1",
-  GIT_CONFIG_KEY_0: "safe.bareRepository",
-  GIT_CONFIG_VALUE_0: "explicit",
+  ...BARE_GUARD_ENV,
 };
 
 /** `safe.bareRepository` arrived in git 2.38; an older git would silently ignore it. */

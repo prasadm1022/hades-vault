@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createFsTools,
+  createGhTool,
   createGitTool,
   dangerousConfigKeys,
   type CommandResult,
@@ -433,6 +434,19 @@ describe("F15 guards, with a fake runner", () => {
       expect(c.env.GIT_CONFIG_KEY_0, c.args.join(" ")).toBe("safe.bareRepository");
       expect(c.env.GIT_CONFIG_VALUE_0, c.args.join(" ")).toBe("explicit");
     }
+  });
+
+  it("runs gh, which runs git in the same directory, with the same guard", async () => {
+    const { root } = tree();
+    const r = runner();
+    const gh = createGhTool({ run: r.run });
+    await gh.execute({ group: "pr", action: "list" }, toolCtx([root]));
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]?.env).toMatchObject({
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "safe.bareRepository",
+      GIT_CONFIG_VALUE_0: "explicit",
+    });
   });
 
   it("asks for every push URL and binds only a single one", async () => {
