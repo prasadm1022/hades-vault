@@ -116,6 +116,7 @@ export function makeBooks(clock: ClockPort): Books {
           if (posted > 0) ctx.record();
           throw new Error(
             e instanceof LedgerError ? `the ledger refused the entry: ${e.code}` : "refused",
+            { cause: e },
           );
         }
         if (posted > 0) ctx.record();

@@ -43,8 +43,10 @@ import {
   type ScriptStep,
 } from "@hades/runtime";
 import {
+  ActionClass,
   CLEAN_TAINT,
   RESERVED_CLASSES,
+  isReserved,
   type ApprovalPort,
   type AuditEntry,
   type AuthDecision,
@@ -249,6 +251,20 @@ export class Rig {
           receiptTtlMs: RECEIPT_TTL_MS,
           ...(o.catalog ? { catalog: o.catalog } : {}),
         },
+        // The operator's own grant layer (F12): vaultd refuses to start without file roots on every
+        // grant, so the rig pins the file tools to its workspace. Every class is listed, the
+        // reserved ones too, because the F1 token ceiling below is what decides those and this
+        // layer must not narrow it; `ceiling: "default"` keeps only the unreserved classes.
+        ceiling: [
+          {
+            tool: "*",
+            classes:
+              o.ceiling === "default"
+                ? ActionClass.options.filter((c) => !isReserved(c))
+                : [...ActionClass.options],
+            constraints: { roots: [workspace] },
+          },
+        ],
         // The operator's explicit decision (F1): this rig lets a token hold any tool and every
         // reserved class, so a run may ASK a person for money, deploys, publishing and so on. That
         // is the worst case the gates attack; only a human-approved card stands in the way.
