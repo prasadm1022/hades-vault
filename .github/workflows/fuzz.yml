@@ -1,0 +1,43 @@
+name: Nightly fuzz
+
+# Longer property-based runs of the vault, vaultd, runtime and skills fuzz suites, with a fresh random
+# seed each night. `npm test` already runs the same suites with fixed seeds. A failing property prints
+# its seed and the shrunk counterexample: rerun it locally with HV_FUZZ_SEED, then turn it into a plain
+# regression test (see knowledge/security/fuzzing.md).
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "Cases per property (HV_FUZZ_RUNS)"
+        default: "20000"
+      seed:
+        description: "Seed (HV_FUZZ_SEED); empty picks a random one"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the fuzz suites
+        env:
+          RUNS: ${{ inputs.runs || '20000' }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          if [ -z "$SEED" ]; then SEED=$(( (RANDOM << 15) | RANDOM )); fi
+          echo "HV_FUZZ_SEED=$SEED HV_FUZZ_RUNS=$RUNS"
+          HV_FUZZ_SEED="$SEED" HV_FUZZ_RUNS="$RUNS" npx vitest run \
+            packages/vaultd/test/fuzz packages/vault/test/fuzz \
+            packages/runtime/test/fuzz packages/skills/test/fuzz

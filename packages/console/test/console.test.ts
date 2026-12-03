@@ -444,6 +444,23 @@ describe("CSRF", () => {
 });
 
 describe("approving", () => {
+  it("names its session in the proof by a hash of the cookie, never the cookie itself (F11)", async () => {
+    const { cookie, csrf } = await session();
+    const r = await post("/cards/card_1/decide", cookie, {
+      csrf,
+      decision: "approve",
+      method: "passphrase",
+      secret: PASS,
+      by: "ceo",
+    });
+    expect(r.status).toBeLessThan(400);
+    const proof = backend.decideCalls.at(-1)?.stepUp as { session?: string } | undefined;
+    expect(proof?.session).toMatch(/^s-[0-9a-f]{32}$/);
+    const raw = /hades_console=([A-Za-z0-9_-]+)/.exec(cookie)?.[1] ?? "";
+    expect(raw.length).toBeGreaterThan(10);
+    expect(proof?.session).not.toContain(raw);
+  });
+
   it("refuses an approval that carries no proof, and does not call the vault", async () => {
     const { cookie, csrf } = await session();
     for (const secret of ["", undefined]) {
@@ -497,7 +514,11 @@ describe("approving", () => {
         id: "card_1",
         decision: "approve",
         by: "ceo",
-        stepUp: { method: "passphrase", passphrase: PASS },
+        stepUp: {
+          method: "passphrase",
+          passphrase: PASS,
+          session: expect.stringMatching(/^s-[0-9a-f]{32}$/),
+        },
       },
     ]);
     expect(afterCalls.map((c) => c.id)).toEqual(["card_1"]);
@@ -519,7 +540,11 @@ describe("approving", () => {
       secret: " 123456 ",
       by: "ceo",
     });
-    expect(backend.decideCalls[0]?.stepUp).toEqual({ method: "totp", code: "123456" });
+    expect(backend.decideCalls[0]?.stepUp).toEqual({
+      method: "totp",
+      code: "123456",
+      session: expect.stringMatching(/^s-[0-9a-f]{32}$/),
+    });
   });
 
   it("denies without any proof", async () => {

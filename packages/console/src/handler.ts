@@ -11,7 +11,7 @@
  * Every response carries the same security headers: a CSP with `default-src 'none'` and no inline
  * script or style, no framing, no sniffing, no referrer, no caching.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { CONSOLE_CSS, CONSOLE_JS } from "./assets";
@@ -189,16 +189,27 @@ export function createConsoleHandler(deps: ConsoleDeps): ConsoleHandle {
   };
 
   /** The presence proof for an approval or a reset; refuses an empty or malformed one. */
-  function proofFrom(method: "passphrase" | "totp", secret: string): unknown {
+  function proofFrom(
+    method: "passphrase" | "totp",
+    secret: string,
+    sessionId: string | undefined,
+  ): unknown {
     if (secret.length === 0) {
       throw new Refusal(400, "This needs your passphrase or a one-time code. Nothing was changed.");
     }
+    // vaultd counts wrong proofs per console session before it counts them globally (F11), so the
+    // label names this session without giving vaultd the cookie: a hash, never the cookie itself.
+    const label =
+      sessionId === undefined
+        ? undefined
+        : `s-${createHash("sha256").update(sessionId).digest("hex").slice(0, 32)}`;
+    const session = label === undefined ? {} : { session: label };
     if (method === "totp") {
       const code = secret.trim();
       if (!/^\d{6,8}$/.test(code)) throw new Refusal(400, "A one-time code is 6 to 8 digits.");
-      return { method: "totp", code };
+      return { method: "totp", code, ...session };
     }
-    return { method: "passphrase", passphrase: secret };
+    return { method: "passphrase", passphrase: secret, ...session };
   }
 
   const approverFrom = (by: string | undefined): string => {
@@ -238,7 +249,9 @@ export function createConsoleHandler(deps: ConsoleDeps): ConsoleHandle {
     }
     // No proof, no approval, whatever the card says it needs.
     const stepUp =
-      f.data.decision === "approve" ? proofFrom(f.data.method, f.data.secret) : undefined;
+      f.data.decision === "approve"
+        ? proofFrom(f.data.method, f.data.secret, sessionId)
+        : undefined;
     let decided: ApprovalCard;
     try {
       decided = await deps.backend.decide(id, {
@@ -436,7 +449,7 @@ export function createConsoleHandler(deps: ConsoleDeps): ConsoleHandle {
     const f = ResetForm.safeParse(form);
     if (!f.success) throw new Refusal(400, "That form is not valid.");
     const by = approverFrom(f.data.by);
-    const proof = proofFrom(f.data.method, f.data.secret);
+    const proof = proofFrom(f.data.method, f.data.secret, sessionId);
     try {
       await deps.backend.resetKill(by, proof);
     } catch (e) {

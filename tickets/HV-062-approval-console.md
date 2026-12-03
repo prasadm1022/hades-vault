@@ -34,4 +34,5 @@ A local web console, served by `hades console` (a keyless process that talks onl
 - 2026-11-30 partial: console handler and loopback server done and tested; not mounted inside vaultd (served by hades console)
 
 Goal reworded on 2026-12-01: serving the console from a separate keyless process is a deliberate choice, not a gap; vaultd still enforces step-up on every decision.
+
 - 2026-12-01 done: console runs as a keyless process against vaultd's console listener; goal reworded

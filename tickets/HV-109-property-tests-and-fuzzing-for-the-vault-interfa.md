@@ -4,7 +4,7 @@ title: Property tests and fuzzing for the vault interface
 phase: P6
 epic: hardening
 area: packages/vaultd
-status: partial
+status: done
 priority: p0
 depends_on:
   - HV-026
@@ -18,7 +18,7 @@ Fuzz request parsing, token handling, receipt redemption and the egress URL chec
 ## Acceptance criteria
 
 - [x] fast-check suites with fixed seeds run in `npm test` (about four seconds): vaultd routes, tokens, narrowing, receipts, egress; the scrubber; the path guard; the skills codec and scanner
-- [ ] a longer nightly run in CI (`HV_FUZZ_RUNS`, `HV_FUZZ_SEED`): the longer run works and was run by hand with two seeds, but no scheduled job exists (it needs a workflow file, which is root configuration)
+- [x] a longer nightly run in CI (`HV_FUZZ_RUNS`, `HV_FUZZ_SEED`): `.github/workflows/fuzz.yml` runs daily with a random seed and can be dispatched by hand; the long run was also made by hand with two seeds. The workflow has not run on GitHub-hosted runners yet
 - [x] No crash, hang or policy bypass left after the run: one bypass was found (scrubber marker lookalike, F14) and fixed; the default seeds and two long runs (seeds 4242 and 99991) are clean after it
 - [x] Found bugs become regression tests: `packages/vault/test/scrubber-lookalike.test.ts`
 
@@ -39,3 +39,4 @@ Fuzz request parsing, token handling, receipt redemption and the egress URL chec
 ## Progress
 
 - 2026-12-03 partial: fuzz suites in npm test, one scrubber bypass found and fixed (F14); no scheduled long run
+- 2026-12-03 done: nightly fuzz workflow added; fixed-seed suites in npm test; scrubber lookalike bug F14 found and fixed
