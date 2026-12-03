@@ -49,6 +49,10 @@ export interface LocalTool extends ToolBase {
    * can pick the stricter catalog entry for a given call (exec without a sandbox is authorized as
    * `exec.unsandboxed`, which the catalog does not know and therefore treats as irreversible).
    * Must be deterministic for the same args, because receipts bind to the authorized name.
+   *
+   * It also runs before the gateway sees the call, with the same `args` object the loop then sends
+   * to the gateway and to `execute`, so a tool may complete its own call here (git adds the push
+   * URL it resolved as `remoteUrl`, so the receipt binds it). It must not throw.
    */
   gatewayName?: (args: Record<string, unknown>) => string | Promise<string>;
   execute(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolExecResult>;

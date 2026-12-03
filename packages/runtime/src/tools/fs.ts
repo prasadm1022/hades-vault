@@ -62,6 +62,24 @@ function taintFor(o: FsToolOptions, r: Pick<ResolvedPath, "rel" | "root">): Tain
 
 const looksBinary = (buf: Buffer): boolean => buf.subarray(0, 4096).includes(0);
 
+/**
+ * `.git` holds a repository's config (remotes, hooks, filters), so a write there redirects a push
+ * or runs code the next time git does (finding F6). No write tool touches a path with a `.git`
+ * segment, whether the model spelled it or a symbolic link resolved to it. Trailing dots and
+ * spaces are ignored and case is folded, because some filesystems treat them as the same name.
+ */
+function refuseGitInternals(...paths: Array<string | undefined>): void {
+  for (const p of paths) {
+    if (p === undefined) continue;
+    for (const seg of p.split(/[\\/]+/)) {
+      if (seg.replace(/[. ]+$/, "").toLowerCase() === ".git")
+        throw new PathDeniedError(
+          "writing to .git is not allowed: it holds the repository's config",
+        );
+    }
+  }
+}
+
 /** Convert tool-level failures into error results the model can read; rethrow anything unexpected. */
 async function guarded(fn: () => Promise<ToolExecResult>): Promise<ToolExecResult> {
   try {
@@ -176,6 +194,7 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${re}$`);
 }
 
+// There is no move tool: write, edit and delete are the writers, and each refuses `.git` paths.
 export function createFsTools(opts: FsToolOptions = {}): LocalTool[] {
   const o = { ...DEFAULTS, ...opts };
 
@@ -330,7 +349,9 @@ export function createFsTools(opts: FsToolOptions = {}): LocalTool[] {
         if (bytes > o.maxWriteBytes)
           throw new ToolInputError(`content is ${bytes} bytes; the limit is ${o.maxWriteBytes}`);
         const guard = await guardFor(ctx, o);
+        refuseGitInternals(a.path);
         const r = await guard.resolve(a.path);
+        refuseGitInternals(r.rel);
         if (r.rel === "") throw new PathDeniedError("cannot write to a root directory");
         if (a.createDirs) await mkdir(dirname(r.real), { recursive: true });
         // No O_TRUNC at open: truncate only after the descriptor has been verified.
@@ -360,7 +381,9 @@ export function createFsTools(opts: FsToolOptions = {}): LocalTool[] {
       guarded(async () => {
         const a = parseArgs(EditArgs, raw);
         const guard = await guardFor(ctx, o);
+        refuseGitInternals(a.path);
         const r = await guard.resolve(a.path);
+        refuseGitInternals(r.rel);
         if (!r.exists) throw Object.assign(new Error("missing"), { code: "ENOENT" });
         const cur = await readText(guard, r.real, o.maxWriteBytes);
         if (cur.truncated) throw new ToolInputError("file is too large to edit");
@@ -413,7 +436,9 @@ export function createFsTools(opts: FsToolOptions = {}): LocalTool[] {
         // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
         if (/[\u0000-\u001f\u007f]/.test(full))
           throw new PathDeniedError("path contains control characters");
+        refuseGitInternals(full);
         const parent = await guard.resolve(dirname(full));
+        refuseGitInternals(parent.rel);
         if (!parent.exists) throw Object.assign(new Error("missing"), { code: "ENOENT" });
         const target = join(parent.real, name);
         const st = await lstat(target);

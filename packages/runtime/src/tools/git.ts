@@ -14,6 +14,13 @@
  * - No force flags exist, and `push` takes a named remote and a plain branch name only: never a URL
  *   and never a refspec (`+main` forces, `:main` deletes). `push` also refuses to run unless the
  *   gateway says it consumed a receipt for the call.
+ * - The receipt must bind where the push goes, not only the remote's name (finding F6). Before the
+ *   gateway sees a push, `gatewayName` asks git for the remote's effective push URL
+ *   (`git remote get-url --push`) and puts it in the call as `remoteUrl`, so the receipt's
+ *   argument hash covers it and vaultd can check its host against the grant. `execute` resolves it
+ *   again and refuses if it changed or was never bound. Git runs with no global or system config
+ *   and no HOME, so no credential helper, `.netrc` or `url.*.insteadOf` of the user's is in play,
+ *   and a repository that sets `url.*.insteadOf` itself is refused.
  */
 import { stat } from "node:fs/promises";
 import { isAbsolute, relative } from "node:path";
@@ -94,11 +101,88 @@ type GitArgs = z.infer<typeof Args>;
 
 /** Config keys in a repository's own config that git could turn into program execution. */
 const DANGEROUS_LOCAL_KEY =
-  /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy)|sequence\.editor|gpg\.(.+\.)?program|credential\.(.+\.)?helper|filter\..+\.(clean|smudge|process)|diff\..+\.(command|textconv)|merge\..+\.(driver|recursivedriver)|remote\..+\.(receivepack|uploadpack|vcs)|include\..+|includeif\..+)$/i;
+  /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy)|sequence\.editor|gpg\.(.+\.)?program|credential\.(.+\.)?helper|filter\..+\.(clean|smudge|process)|diff\..+\.(command|textconv)|merge\..+\.(driver|recursivedriver)|remote\..+\.(receivepack|uploadpack|vcs)|url\..+\.(pushinsteadof|insteadof)|include\..+|includeif\..+)$/i;
 
 export function dangerousConfigKeys(names: readonly string[]): string[] {
   return names.filter((k) => DANGEROUS_LOCAL_KEY.test(k));
 }
+
+const CONTROL = /[\u0000-\u001f\u007f]/;
+const NETWORK_SCHEMES = new Set(["https", "http", "ssh", "git", "git+ssh", "ssh+git"]);
+
+/** Where a push URL leads. Anything else (`ext::`, `ftp:`, a relative path, credentials) is refused. */
+export type PushTarget =
+  { kind: "network"; host: string; ssh: boolean } | { kind: "local"; path: string };
+
+export function parsePushUrl(url: string): PushTarget | undefined {
+  if (url.length === 0 || url.length > 2048 || CONTROL.test(url)) return undefined;
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(url);
+  if (m) {
+    const scheme = (m[1] as string).toLowerCase();
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return undefined;
+    }
+    if (scheme === "file") {
+      if (u.hostname !== "") return undefined;
+      try {
+        return { kind: "local", path: decodeURIComponent(u.pathname) };
+      } catch {
+        return undefined;
+      }
+    }
+    // A password in a URL is a secret the runtime must not carry into a call, a card or a log.
+    if (!NETWORK_SCHEMES.has(scheme) || u.password !== "" || u.hostname === "") return undefined;
+    return { kind: "network", host: u.hostname.toLowerCase(), ssh: scheme.includes("ssh") };
+  }
+  if (url.startsWith("/")) return { kind: "local", path: url };
+  // `host:path` and `user@host:path`, which git reads as ssh. A colon after a slash is a path.
+  const scp =
+    /^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9][A-Za-z0-9.-]*):[^/:][^:]*$|^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9][A-Za-z0-9.-]*):\/[^:]*$/.exec(
+      url,
+    );
+  const host = scp?.[1] ?? scp?.[2];
+  return host ? { kind: "network", host: host.toLowerCase(), ssh: true } : undefined;
+}
+
+/** An exact host name or `*.suffix`, as grants spell them. */
+const hostGranted = (hosts: readonly string[], host: string): boolean =>
+  hosts.some((p) => {
+    const pat = p.trim().toLowerCase().replace(/\.$/, "");
+    return pat.startsWith("*.") ? host.endsWith(pat.slice(1)) : pat === host;
+  });
+
+/**
+ * The URL git would push this remote to (`git remote get-url --push`), or undefined. Reading
+ * config runs nothing. Global and system config are off, so only the repository's own `url` and
+ * `pushurl` count, and its `insteadOf` rewrites are refused elsewhere.
+ */
+async function resolvePushUrl(
+  run: CommandRunner,
+  cwd: string,
+  remote: string,
+  ceiling?: string,
+): Promise<string | undefined> {
+  const r = await run("git", ["remote", "get-url", "--push", remote], {
+    cwd,
+    env: minimalEnv({ ...CONFIG_OFF, ...(ceiling ? { GIT_CEILING_DIRECTORIES: ceiling } : {}) }),
+    timeoutMs: 10_000,
+    maxBuffer: 64 * 1024,
+  });
+  if (r.code !== 0) return undefined;
+  const url = r.stdout.trim();
+  return url !== "" && !CONTROL.test(url) ? url : undefined;
+}
+
+/** Nothing of the user's reaches git: no global or system config, and HOME points nowhere. */
+const CONFIG_OFF = {
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  HOME: "/dev/null",
+  GIT_TERMINAL_PROMPT: "0",
+};
 
 /** Always-on overrides. These beat anything in repo, user or system config. */
 const HARDENING = [
@@ -137,11 +221,23 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
   return {
     executor: "local",
     ...(o.untrustedOutput ? { untrusted: true } : {}),
+    // The loop sends this same `args` object to the gateway and then to `execute`, so completing
+    // it here puts `remoteUrl` in the call the receipt is bound to. See `bindPushRemote`.
+    gatewayName: async (args) => {
+      await bindPushRemote(run, args);
+      return "git";
+    },
     spec: {
       name: "git",
       description:
         "Run an allowlisted git subcommand in a workspace repository. Read: " +
-        `${GIT_READ.join(", ")}. Local writes: ${GIT_LOCAL.join(", ")}. push needs approval. No force options exist.`,
+        `${GIT_READ.join(", ")}. Local writes: ${GIT_LOCAL.join(", ")}. No force options exist. ` +
+        "push is an external write. It needs a named remote and an absolute cwd. The tool resolves " +
+        "the remote's push URL itself (git remote get-url --push) and the call carries it as remoteUrl, " +
+        "so the receipt covers the URL, not only the remote's name. vaultd refuses the push unless the " +
+        "grant names the URL's host (a push to a local path needs the path inside the workspace). The " +
+        "tool refuses a URL that changed after approval, URLs with credentials, a repository that sets " +
+        "url.*.insteadOf, and runs git with no global or system config and no HOME.",
       inputSchema: jsonSchema(Args),
       actionClass: "write-external",
     },
@@ -170,7 +266,8 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
 
         // Defence in depth: the gateway already classifies push as write-external and consumes a
         // receipt for it. If it ever allowed a push without one, this tool still refuses.
-        if ((GIT_EXTERNAL as readonly string[]).includes(a.subcommand) && !ctx.receiptId)
+        const isPush = (GIT_EXTERNAL as readonly string[]).includes(a.subcommand);
+        if (isPush && !ctx.receiptId)
           return {
             content: `git ${a.subcommand} needs a human-approved receipt for this exact call`,
             isError: true,
@@ -186,6 +283,44 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
             };
         }
 
+        // F6: where the push goes was bound into the receipt; check it is still where it goes.
+        let sshPush = false;
+        if (isPush) {
+          if (!a.remote) throw new ToolInputError("push needs a named remote");
+          const bound = typeof raw.remoteUrl === "string" ? raw.remoteUrl : undefined;
+          const current = await resolvePushUrl(
+            run,
+            cwd.real,
+            a.remote,
+            parentOf(guard.roots[0] as string),
+          );
+          if (bound === undefined || current === undefined || bound !== current)
+            return {
+              content:
+                "refusing to push: the remote's push URL was not bound to this approval, or it has changed since",
+              isError: true,
+            };
+          const target = parsePushUrl(current);
+          if (!target)
+            return {
+              content:
+                "refusing to push: that remote URL is not one this tool pushes to (credentials, ext::, a relative path, an unknown scheme)",
+              isError: true,
+            };
+          if (target.kind === "local") {
+            // A local remote is a write into the filesystem: it must stay inside the granted roots.
+            await guard.resolve(target.path);
+          } else {
+            const hosts = ctx.constraints.hosts;
+            if (!hosts || !hostGranted(hosts, target.host))
+              return {
+                content: `refusing to push: the grant does not allow the host ${target.host}`,
+                isError: true,
+              };
+            sshPush = target.ssh;
+          }
+        }
+
         const needsIdentity =
           a.subcommand === "commit" || (a.subcommand === "tag" && a.message !== undefined);
         const cfg = [
@@ -193,13 +328,16 @@ export function createGitTool(o: GitToolOptions = {}): LocalTool {
           ...(needsIdentity ? [`user.name=${identity.name}`, `user.email=${identity.email}`] : []),
         ];
         const full = [...cfg.flatMap((c) => ["-c", c]), ...argv];
+        // ssh needs HOME for known_hosts, so an ssh push the operator opted into keeps it; git's
+        // own config stays off either way, and https never sees a HOME (no .netrc).
+        const keepHome = isPush && sshPush && o.forwardSshAuthSock === true && !!process.env.HOME;
         const env = minimalEnv({
-          GIT_TERMINAL_PROMPT: "0",
+          ...CONFIG_OFF,
           GIT_LITERAL_PATHSPECS: "1",
-          GIT_CONFIG_NOSYSTEM: "1",
           GIT_CEILING_DIRECTORIES: parentOf(guard.roots[0] as string),
+          ...(keepHome ? { HOME: process.env.HOME as string } : {}),
           ...(isRead ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
-          ...(a.subcommand === "push" && o.forwardSshAuthSock && process.env.SSH_AUTH_SOCK
+          ...(isPush && o.forwardSshAuthSock && process.env.SSH_AUTH_SOCK
             ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }
             : {}),
         });
@@ -240,7 +378,7 @@ async function localConfigKeys(
   firstRoot: string,
 ): Promise<string[]> {
   const env = minimalEnv({
-    GIT_CONFIG_NOSYSTEM: "1",
+    ...CONFIG_OFF,
     GIT_CEILING_DIRECTORIES: parentOf(firstRoot),
   });
   const keys: string[] = [];
@@ -343,5 +481,26 @@ export function buildGitArgs(a: GitArgs, pathspecs: string[]): string[] {
         ...(a.remote ? [a.remote] : []),
         ...(a.branch ? [a.branch] : []),
       ];
+  }
+}
+
+/**
+ * Completes a push call before the gateway sees it: `remoteUrl` is the URL git itself reports for
+ * the remote, from an absolute `cwd` (the roots are not known yet, so a relative one cannot be
+ * resolved). Whatever the model sent as `remoteUrl` is dropped. When the URL cannot be resolved
+ * the call goes out without one, and vaultd refuses a push that has none. Never throws.
+ */
+async function bindPushRemote(run: CommandRunner, args: Record<string, unknown>): Promise<void> {
+  try {
+    delete args.remoteUrl;
+    if (args.subcommand !== "push") return;
+    const { remote, cwd } = args;
+    if (typeof remote !== "string" || !REMOTE_RE.test(remote) || remote.startsWith("-")) return;
+    if (typeof cwd !== "string" || !isAbsolute(cwd) || CONTROL.test(cwd) || cwd.length > 4096)
+      return;
+    const url = await resolvePushUrl(run, cwd, remote);
+    if (url !== undefined) args.remoteUrl = url;
+  } catch {
+    // Left unbound: the gateway refuses the push.
   }
 }

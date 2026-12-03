@@ -54,6 +54,7 @@ import {
   type ToolCatalog,
 } from "@hades/vaultd";
 import type { CliContext, ProviderChoice } from "./context";
+import { learningStep } from "./demo-learning";
 import { clean } from "./io";
 
 /** Public on purpose: it protects nothing, because the vault it opens is deleted when the demo ends. */
@@ -230,8 +231,11 @@ export interface DemoWorld {
 
 export interface DemoOptions {
   emit?: (line: string) => void;
-  /** Runs after sign-off with the live world, before everything is torn down. */
-  extend?: (world: DemoWorld) => Promise<void>;
+  /**
+   * Runs after sign-off with the live world, before everything is torn down. What it returns is
+   * kept in `DemoResult.extension` (the learning step reports its trace, lesson and candidate).
+   */
+  extend?: (world: DemoWorld) => Promise<Record<string, unknown> | void>;
   now?: () => Date;
 }
 
@@ -253,6 +257,8 @@ export interface DemoResult {
   auditChainOk: boolean;
   receiptCoverageOk: boolean;
   signedOff: boolean;
+  /** What the `extend` step returned, if there was one. */
+  extension?: Record<string, unknown>;
 }
 
 const stamp = (s: string): string => clean(s).slice(0, 160);
@@ -288,6 +294,10 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
       runtime: { kind: "unix", path: join(runDir, "runtime.sock") },
       console: { kind: "unix", path: join(runDir, "console.sock") },
       core: { catalog: demoCatalog() },
+      // The operator's explicit decision (F1): runs of this company may ask a person for one
+      // reserved class, cloud resources (the staging deploy). Money, publishing and the rest stay out
+      // of reach: a token cannot even ask for them.
+      tokenCeiling: { allowReservedClasses: ["cloud-resource"] },
       unsafeTestKdf: unsafeTestKdfParams,
     });
     runtime = new VaultClient(daemon.endpoints.runtime);
@@ -502,7 +512,9 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
       `   ${ends.length} run(s), ${modelCalls} model call(s), ${toolCalls} tool call(s), model cost USD ${(cost / 1_000_000).toFixed(4)} (scripted prices)`,
     );
     for (const l of lessons) emit(`   candidate lesson (${l.taskType}): ${stamp(l.text)}`);
-    emit("   Candidate skills come from the learning plane, which this scaffold does not run yet.");
+    if (!o.extend) {
+      emit("   The learning plane is not part of this call; `hades demo` runs it after sign-off.");
+    }
 
     const entries = vault.audit.list({ limit: 10_000 });
     const chain = vault.audit.verifyChain();
@@ -511,7 +523,7 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
       `   audit log: ${chain.ok ? `chain verified, ${chain.entries} entries` : `BROKEN at ${chain.ok ? 0 : chain.brokenAt}`}; ${coverage.covered} of ${coverage.externalWrites} external write(s) have a matching receipt`,
     );
 
-    await o.extend?.(world());
+    const extension = (await o.extend?.(world())) ?? undefined;
     emit("");
     emit("Done. The throwaway vault is deleted. Next: hades init, then hades vault start.");
 
@@ -538,6 +550,7 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
       auditChainOk: chain.ok,
       receiptCoverageOk: coverage.ok,
       signedOff,
+      ...(extension ? { extension } : {}),
     };
   } finally {
     consoleApi?.close();
@@ -558,6 +571,7 @@ export const demoCommand: CommandSpec = {
     const ctx: CliContext = inv.ctx;
     const result = await runDemo({
       now: ctx.now,
+      extend: learningStep,
       ...(inv.json ? {} : { emit: (line: string) => ctx.io.out(`${line}\n`) }),
     });
     return { data: result, text: "" };
