@@ -1,6 +1,6 @@
 # Release
 
-How a release is meant to be made. **Status: planned.** No release exists, the release workflow has never run on a GitHub-hosted runner (HV-010 is partial), and the tickets that lead to the first one (HV-118 to HV-123) are still open. This page describes the process the tooling supports and lists the gaps to close first, so the first release is not the first time anyone reads the workflow.
+How a release is made. **Status: v0.1.0 is prepared and tagged locally; nothing is published.** The release workflow has never run on a GitHub-hosted runner (HV-010 is partial), and the push that would start it is blocked by GitHub push protection (HV-121, HV-123). This page describes the process the tooling supports and lists the gaps that are still open.
 
 The first release is **v0.1.0, a pre-release** (HV-122). It must say, in its notes, that it has had no external security review.
 
@@ -8,10 +8,11 @@ The first release is **v0.1.0, a pre-release** (HV-122). It must say, in its not
 
 The release workflow (`.github/workflows/release.yml`) runs when a tag matching `v*` is pushed, and publishes a GitHub release marked as a pre-release with:
 
-- `hades.mjs`: the single-file bundle of the `hades` command, built by `npm run build` (esbuild, Node 22, ESM). It contains third-party code from the production dependencies.
-- `hades.mjs.sha256`: its checksum, in `sha256sum` format.
+- `hades-<tag>.tar.gz` and its `.sha256`: the bundle, the department packs it reads from a `packs` folder beside itself, `LICENSE`, `THIRD_PARTY_NOTICES.md` and the bundle's license comments (`hades.mjs.LEGAL.txt`). This is the one to download: `hades.mjs` alone has no packs, so `hades packs` and `hades schedule` have nothing to read.
+- `hades.mjs` and `hades.mjs.sha256`: the single-file bundle of the `hades` command, built by `npm run build` (esbuild, Node 22, ESM). It contains third-party code from the production dependencies.
 - `hades.sbom.cdx.json`: a CycloneDX software bill of materials for the production dependency tree, transitive packages included (`npm sbom --omit dev`).
-- A build provenance attestation for `hades.mjs`.
+- `THIRD_PARTY_NOTICES.md` and `LICENSE`.
+- A build provenance attestation for the archive and for `hades.mjs`.
 
 It is not published to npm: the root `package.json` is `private`, and the install story is "download one file".
 
@@ -27,31 +28,31 @@ It is not published to npm: the root `package.json` is `private`, and the instal
    node scripts/third-party-notices.mjs --check
    ```
 
-   `npm run check` is format, lint, typecheck, tests, license, secret-literal and ticket checks. If the notices are out of date, run `node scripts/third-party-notices.mjs` and commit `THIRD_PARTY_NOTICES.md`.
+   `npm run check` is format, lint, typecheck, tests, license, secret-literal, notices, audit (tree) and ticket checks. If the notices are out of date, run `node scripts/third-party-notices.mjs` and commit `THIRD_PARTY_NOTICES.md`. Run the suite once with the clock moved ahead too (a shim that adds an offset to `Date.now()` and `new Date()` through `NODE_OPTIONS=--require`): a test that mixes a fixed date with the real clock passes today and fails the day a time-to-live runs out, as 25 CLI tests did on 2026-12-03. The runs 400 days and 3650 days ahead both passed on 2026-12-03.
 
-4. **The pre-release audit (HV-121).** `npm run check:secrets` and `npm run check:license` look at the tree. They do not look at history, and they do not look for personal data. Also run a history secret scan with a separate, pinned tool of your choice (for example gitleaks, as a sidecar under the [reuse policy](../policies/license-and-reuse.md)), and search for local paths and personal addresses:
+4. **The pre-release audit (HV-121).** `npm run audit` scans the tracked files and every commit in history for secret-shaped literals, private terms, paths of the build machine and stray email addresses, and prints where and which rule, never the text. Give it the terms that must not be public in the environment, so they are not written in the repository: `HADES_AUDIT_PRIVATE="you@example.org,your-company" npm run audit`. Fetch the remote's branches first (`git fetch origin '+refs/heads/*:refs/remotes/origin/*'`), or it counts commits that are already pushed as not pushed. `npm run check` runs only the tree part. A history finding in a commit that is already on the remote cannot be changed: do not rewrite pushed history; fix forward and rotate anything real. A finding in a commit that is not pushed blocks GitHub's push protection; what to do about it is the owner's decision. A pattern match is not a proof: for a second opinion run a separate, pinned history scanner (for example gitleaks, as a sidecar under the [reuse policy](../policies/license-and-reuse.md)).
 
-   ```
-   git grep -n -I -E "C:\\\\Users|/home/[a-z]+/|/Users/[a-z]+/" -- . ':!node_modules'
-   git grep -n -I -E "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}" -- . ':!node_modules' ':!package-lock.json'
-   ```
+   Some addresses are fine: the `noreply` trailer, the MIT copyright line, and the addresses that third-party authors put in their own license texts, which `THIRD_PARTY_NOTICES.md` reproduces because those licenses require their notices to travel.
 
-   Read each hit. Some are fine: the `noreply` trailer, the MIT copyright line, and the addresses that third-party authors put in their own license texts, which `THIRD_PARTY_NOTICES.md` reproduces because those licenses require their notices to travel. This page contains the search patterns, so it matches itself. Do not rewrite pushed history; if something real is in history, fix forward and rotate it.
-
-5. **Build and try the bundle from an empty directory:**
+5. **Build, package and try it from an empty directory** (the workflow's Package step, by hand):
 
    ```
    npm run build
-   mkdir -p ../release-check && cp dist/hades.mjs ../release-check/ && cd ../release-check
+   pkg=hades-v0.1.0
+   mkdir -p dist/pkg/$pkg && cp dist/hades.mjs dist/hades.mjs.LEGAL.txt LICENSE THIRD_PARTY_NOTICES.md dist/pkg/$pkg/
+   cp -r dist/packs dist/pkg/$pkg/packs
+   tar -C dist/pkg -czf dist/$pkg.tar.gz $pkg
+   mkdir -p ../release-check && tar -xzf dist/$pkg.tar.gz -C ../release-check && cd ../release-check/$pkg
    node hades.mjs --help
+   node hades.mjs packs list
    node hades.mjs demo
    ```
 
 ## Cut it
 
-1. **Version.** Set `version` in the root `package.json`. The build injects it into the bundle (`hades --version`).
+1. **Version.** Set `version` (line 3) to the same value in the root `package.json` and in every `packages/*/package.json`, then run `npm install --package-lock-only` so the lockfile follows. The build injects the root version into the bundle (`hades --version`).
 2. **Changelog.** In `CHANGELOG.md`, move the contents of `[Unreleased]` under `## [0.1.0] - <date>` and leave an empty `[Unreleased]` above it.
-3. **Release notes.** Write `RELEASE_NOTES.md` at the repository root: what this is, that it is a **pre-release with no external security review**, what is simulated (scripted models, mock-backed connectors, replayed market data, paper trading only), the known limits from the tickets that are `partial` or blocked, how to verify the download (below), and how to report a vulnerability. The workflow reads this file with `--notes-file`; the file does not exist yet, and without it the release job fails.
+3. **Release notes.** Write `RELEASE_NOTES.md` at the repository root: what this is, that it is a **pre-release with no external security review**, what is simulated (scripted models, mock-backed connectors, replayed market data, paper trading only), the known limits from the tickets that are `partial` or blocked, how to verify the download (below), and how to report a vulnerability. The workflow reads this file with `--notes-file`; without it the release job fails.
 4. **Commit and tag.** One short line, no body:
 
    ```
@@ -62,15 +63,16 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 
    A maintainer pushes. In a shared agent checkout the orchestrator does; agents never push.
 
-5. **Watch the workflow.** It runs `npm ci`, `npm run check`, `npm run build`, the SBOM step, the provenance attestation, then `gh release create` with `--prerelease`. A failure leaves no release; fix forward with a new commit and a new tag (do not move or delete a pushed tag).
+5. **Watch the workflow.** It runs `npm ci`, `npm run check`, `npm run build`, the Package step, the SBOM step, the provenance attestation, then `gh release create` with `--prerelease`. A failure leaves no release; fix forward with a new commit and a new tag (do not move or delete a pushed tag).
 
 ## Verify what you published
 
 In a fresh directory, with the assets downloaded:
 
 ```
-sha256sum -c hades.mjs.sha256
-gh attestation verify hades.mjs --repo <owner>/<repo>
+sha256sum -c hades-v0.1.0.tar.gz.sha256
+gh attestation verify hades-v0.1.0.tar.gz --repo <owner>/<repo>
+tar -xzf hades-v0.1.0.tar.gz && cd hades-v0.1.0
 node hades.mjs --help
 node hades.mjs demo
 ```
@@ -87,14 +89,13 @@ The checksum proves the file matches what the workflow built. The attestation pr
 
 Fix these before the first tag, or say in the notes that they are open.
 
-| Gap                                                                                                                                                                                                                                    | Where                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `RELEASE_NOTES.md` does not exist, so the release step would fail                                                                                                                                                                      | `.github/workflows/release.yml`    |
-| esbuild writes the bundle's license comments to `dist/hades.mjs.LEGAL.txt` (`legalComments: "linked"`), and the workflow does not attach that file or `THIRD_PARTY_NOTICES.md`, so the license notices do not travel with the download | `scripts/build.mjs`, `release.yml` |
-| The CI workflow does not run `npm run check:secrets`; the release workflow does, through `npm run check`                                                                                                                               | `.github/workflows/ci.yml`         |
-| Actions are pinned by major version tag, not by commit SHA, and the release job holds `contents: write`, `id-token: write` and `attestations: write`                                                                                   | HV-111, `release.yml`              |
-| macOS and Windows jobs are non-blocking and unverified; the bundle has been run only on Linux                                                                                                                                          | HV-069, `ci.yml`                   |
-| No signed tags and no signature on the bundle beyond the build provenance attestation                                                                                                                                                  | process                            |
-| The SBOM omits development dependencies (`--omit dev`), which is right for the bundle but does not cover the build toolchain                                                                                                           | `release.yml`                      |
-| Every workspace package is at version `0.0.0` and private                                                                                                                                                                              | `package.json` files               |
-| HV-119 is still `todo` although `scripts/build.mjs` and `packages/cli/test/bundle.test.ts` exist: its status needs reconciling                                                                                                         | `tickets/HV-119-*.md`              |
+| Gap                                                                                                                                                                       | Where                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| The workflow, including the Package step and the packs beside the bundle, has never run on a runner; the shell steps and `bundle.test.ts` were run only on Linux, by hand | HV-010, `release.yml`              |
+| The standalone `hades.mjs` asset does not carry its license comments (`hades.mjs.LEGAL.txt`); they are in the archive, and `THIRD_PARTY_NOTICES.md` is attached beside it | `scripts/build.mjs`, `release.yml` |
+| The CI workflow runs the tree audit (`npm run check:audit`); the history scan needs the remote's branches and private terms, so it is manual                              | `.github/workflows/ci.yml`         |
+| The release job holds `contents: write`, `id-token: write` and `attestations: write`; actions are pinned by commit SHA but nobody has reviewed them                       | HV-111, `release.yml`              |
+| macOS and Windows jobs are non-blocking and unverified; the bundle has been run only on Linux                                                                             | HV-069, `ci.yml`                   |
+| No signed tags and no signature on the bundle beyond the build provenance attestation                                                                                     | process                            |
+| The SBOM omits development dependencies (`--omit dev`), which is right for the bundle but does not cover the build toolchain                                              | `release.yml`                      |
+| Every workspace package is `private`; nothing is published to npm                                                                                                         | `package.json` files               |
