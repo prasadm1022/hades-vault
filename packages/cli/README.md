@@ -141,7 +141,7 @@ hades (this program)                        vaultd = `hades vault serve`, detach
 | Engaging the kill switch needs no proof; resetting it does                                                                          | `commands.test.ts`, `e2e.test.ts`        |
 | The agent-running process is given the runtime endpoint only                                                                        | `commands.test.ts` (endpoints)           |
 | vaultd is a separate detached process; the passphrase only ever travels on a pipe                                                   | `e2e.test.ts`                            |
-| The demo opens no network socket, needs no key, and deletes its vault, even when a step fails                                       | `demo.test.ts`                           |
+| The demo (learning step included) opens no network socket, needs no key, and deletes its vault, even when a step fails              | `demo.test.ts`                           |
 | One bundled file runs from an empty directory                                                                                       | `bundle.test.ts`                         |
 | `audit check` exits 0 only when all four checks ran and passed; a failure is 8, a check that could not run is 9; no flag skips one  | `audit-check.test.ts`                    |
 | A skill that declares scraping reads only hosts with a fresh, allowed review; each refusal is audited and never reaches the gateway | `scrape.test.ts`, `scrape-run.test.ts`   |
@@ -168,9 +168,37 @@ then: a console-source goal; a charter you confirm (first with a wrong passphras
 tickets; a budget; a team HR forms; a SOP run per ticket in which the delivery stage asks to deploy,
 a cloud-resource action that stops on a card the vault wrote itself until you approve it with a
 presence check and the gateway mints a single-use receipt; sign-off; a trace per run; the retro's
-lessons; the audit chain and receipt coverage. Then everything is deleted. `runDemo({ extend })` hands
-the live world to a later step, which is where the learning plane plugs in. HV-063 is partial: there
-is no candidate skill, because the learning plane is not in this package.
+lessons; the audit chain and receipt coverage. Then the learning step (`demo-learning.ts`, handed the
+live world through `runDemo({ extend })`) shows what the runs left behind: the runs replayed into the
+trace recorder, the retro's lesson stored by the lesson book, three more scripted tickets of the same
+kind run through vaultd, a candidate skill distilled from them and installed in quarantine, and its
+evaluation. Then everything is deleted. The whole story takes about a second and a half.
+
+<!-- demo-transcript -->
+
+```
+8. The learning plane (scripted models, synthetic cases: the machinery, not model quality)
+   Trace: 7 run(s) recorded, scrubbed with the vault's scrubber and sealed at rest; none read anything from outside, so all may be learned from.
+   Lesson (accepted, from the retro): Run the formatter before the linter so the lint run starts from clean files.
+   The team does 3 more lint-fix tickets (scripted), each run through vaultd:
+   Candidate skill software-development-lint-fix-40350a2c, distilled from 3 successful runs by 3 employee(s):
+     1. `fs.read`
+     2. `exec.run` with cmd="npm run lint"
+     3. `fs.edit` with mode="autofix"
+     4. `exec.run` with cmd="npm run lint"
+   It starts in quarantine: level quarantine, 0 grants (no tools, no network), text scanned: allow.
+   Quarantine evaluation: held-out 10 of 10, injection suite 8 of 8, executor family alibaba, judge family google: passed.
+   1 spot check(s) wait for a person to read the sample. Nothing was promoted: moving it up needs two confirmations
+   from other employees, that read, and the security lead's signature, a key no agent holds.
+```
+
+Run and card ids differ on every run; everything in the block above is checked against the real
+transcript by `demo.test.ts`, so it cannot drift. The learning step is scripted end to end: the
+models are functions, the ten held-out cases are generated, and the evaluation says nothing about
+how a real model would do. It promotes nothing: a promotion needs confirmations from other employees,
+a person reading the sample and the security lead's signature, and the demo holds no such key. The
+vault's token ceiling lists one reserved class for the demo (cloud resources, for the staging
+deploy); a token cannot even ask for money, publishing or the rest.
 
 ## Decisions
 

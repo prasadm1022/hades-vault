@@ -1,11 +1,29 @@
-import { readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import net from "node:net";
 import { tmpdir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { DEMO_PASSPHRASE, runDemo } from "../src";
+import { learningStep } from "../src/demo-learning";
 import { hades, makeHome } from "./helpers";
 
 const demoDirs = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith("hades-demo-"));
+
+// The demo makes its throwaway vault under the temp directory. Point this file at a private one, so
+// another test file running a demo at the same time (the bundle test does) cannot show up in the listing.
+let realTmp: string | undefined;
+let privateTmp = "";
+beforeAll(() => {
+  realTmp = process.env.TMPDIR;
+  privateTmp = mkdtempSync(join(tmpdir(), "hades-demo-test-"));
+  process.env.TMPDIR = privateTmp;
+});
+afterAll(() => {
+  if (realTmp === undefined) delete process.env.TMPDIR;
+  else process.env.TMPDIR = realTmp;
+  rmSync(privateTmp, { recursive: true, force: true });
+});
 
 describe("hades demo", () => {
   it("runs a company end to end, offline, in under 20 seconds, and deletes its vault", async () => {
@@ -73,6 +91,64 @@ describe("hades demo", () => {
     for (const target of seen) expect(typeof target.path, JSON.stringify(target)).toBe("string");
     // and the throwaway vault is gone
     expect(demoDirs()).toEqual(before);
+  });
+
+  it("shows a trace, a lesson, a candidate skill in quarantine and its evaluation, offline, and the README quotes it", async () => {
+    const before = demoDirs();
+    const real = net.Socket.prototype.connect;
+    const seen: { path?: unknown }[] = [];
+    net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
+      const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+      seen.push(typeof first === "object" && first !== null ? first : { path: undefined });
+      return (real as (...a: unknown[]) => net.Socket).apply(this, args);
+    } as never;
+    const t0 = Date.now();
+    let r;
+    try {
+      r = await runDemo({ extend: learningStep });
+    } finally {
+      net.Socket.prototype.connect = real;
+    }
+    expect(Date.now() - t0).toBeLessThan(20_000);
+    for (const target of seen) expect(typeof target.path, JSON.stringify(target)).toBe("string");
+    expect(demoDirs()).toEqual(before);
+
+    const l = r.extension?.learning as {
+      traces: number;
+      lessons: unknown[];
+      candidate: unknown;
+      evaluation: { verdict: string; judgeFamily: string; executorFamily: string };
+      spotChecksPending: number;
+      deliveryTraceSteps: string[];
+    };
+    expect(l.traces).toBe(7);
+    expect(l.lessons).toEqual([
+      expect.objectContaining({ status: "accepted", text: expect.stringContaining("formatter") }),
+    ]);
+    expect(l.candidate).toMatchObject({
+      level: "quarantine",
+      status: "passed",
+      grants: 0,
+      sources: 3,
+      employees: 3,
+    });
+    expect(l.evaluation).toMatchObject({
+      verdict: "passed",
+      heldOut: { passed: 10, total: 10 },
+      injection: { passed: 8, total: 8 },
+    });
+    expect(l.evaluation.judgeFamily).not.toBe(l.evaluation.executorFamily);
+    expect(l.spotChecksPending).toBe(1);
+    // the delivery run's trace shows the gateway tool and the card it waited on
+    expect(l.deliveryTraceSteps).toContain("tool deploy.staging");
+    expect(l.deliveryTraceSteps).toContain("approval");
+
+    // the README's excerpt is the real output (ids aside), so it can be pasted and cannot drift
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+    const block = /<!-- demo-transcript -->\n\n```\n([\s\S]*?)\n```/.exec(readme)?.[1] ?? "";
+    expect(block.split("\n").length).toBeGreaterThan(8);
+    for (const line of block.split("\n")) expect(r.transcript, line).toContain(line);
+    expect(r.transcript.join("\n")).not.toContain(DEMO_PASSPHRASE);
   });
 
   it("hands the live world to an extension after sign-off, then still cleans up", async () => {

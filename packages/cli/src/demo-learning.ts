@@ -82,7 +82,11 @@ const judgeModel: CompleteFn = async (req) => {
   const wanted = [...t.matchAll(/must contain "([^"]+)"/g)].map((x) => x[1] as string);
   const said = /<answer>([\s\S]*?)<\/answer>/.exec(t)?.[1] ?? "";
   const pass = wanted.every((w) => said.toLowerCase().includes(w.toLowerCase()));
-  return answer(req, JUDGE, JSON.stringify({ pass, reason: pass ? "meets the requirements" : "misses one" }));
+  return answer(
+    req,
+    JUDGE,
+    JSON.stringify({ pass, reason: pass ? "meets the requirements" : "misses one" }),
+  );
 };
 
 const tool = (name: string, actionClass: "read" | "write-local"): LocalTool => ({
@@ -103,7 +107,9 @@ const routine = (n: number): ScriptStep[] => [
   { toolUses: [{ name: "fs.read", input: { path: `${ROOT}/src/item-${n}.ts` } }] },
   { toolUses: [{ name: "exec.run", input: { cmd: CONVENTIONS[0] } }] },
   {
-    toolUses: [{ name: "fs.edit", input: { path: `${ROOT}/src/item-${n}.ts`, mode: CONVENTIONS[1] } }],
+    toolUses: [
+      { name: "fs.edit", input: { path: `${ROOT}/src/item-${n}.ts`, mode: CONVENTIONS[1] } },
+    ],
   },
   { toolUses: [{ name: "exec.run", input: { cmd: CONVENTIONS[0] } }] },
   { text: "Lint is clean." },
@@ -140,7 +146,9 @@ export async function learningStep(w: DemoWorld): Promise<Record<string, unknown
   const quarantine = new QuarantineEvaluator({ store, board, clock, ids, scrub });
 
   emit("");
-  emit("8. The learning plane (scripted models, synthetic cases: the machinery, not model quality)");
+  emit(
+    "8. The learning plane (scripted models, synthetic cases: the machinery, not model quality)",
+  );
 
   // A trace: the runs the company just did, replayed into the recorder.
   for (const e of w.events.events) recorder.emit(e);
@@ -149,7 +157,9 @@ export async function learningStep(w: DemoWorld): Promise<Record<string, unknown
   emit(
     `   Trace: ${traces.length} run(s) recorded, scrubbed with the vault's scrubber and sealed at rest; none read anything from outside, so all may be learned from.`,
   );
-  const shown = traces.find((t) => archive.get(t.id)?.steps.some((s) => s.tool === "deploy.staging"));
+  const shown = traces.find((t) =>
+    archive.get(t.id)?.steps.some((s) => s.tool === "deploy.staging"),
+  );
   const steps = shown ? (archive.get(shown.id)?.steps ?? []) : [];
   if (shown) {
     emit(
@@ -163,7 +173,9 @@ export async function learningStep(w: DemoWorld): Promise<Record<string, unknown
   for (const l of lessons) emit(`   Lesson (${l.status}, from the retro): ${stamp(l.text)}`);
 
   // Practice: the same kind of ticket three more times, through vaultd's gateway like any run.
-  emit(`   The team does ${CASES > 0 ? 3 : 0} more ${taskType.split(".")[1]} tickets (scripted), each run through vaultd:`);
+  emit(
+    `   The team does 3 more ${taskType.split(".")[1]} tickets (scripted), each run through vaultd:`,
+  );
   const pricing = PricingTable.default().with(
     [TEACHER].map((model) => ({
       provider: "open-weight",
@@ -171,14 +183,17 @@ export async function learningStep(w: DemoWorld): Promise<Record<string, unknown
       inputPerMTok: 1_000_000,
       outputPerMTok: 5_000_000,
       cacheReadPerMTok: 100_000,
-      cacheWriteTokens: 0,
       cacheWritePerMTok: 1_250_000,
       source: "demo script",
       asOf: "2026-12-01",
       verify: true,
     })),
   );
-  const tools = [tool("fs.read", "read"), tool("fs.edit", "write-local"), tool("exec.run", "write-local")];
+  const tools = [
+    tool("fs.read", "read"),
+    tool("fs.edit", "write-local"),
+    tool("exec.run", "write-local"),
+  ];
   const staff = w.company.store.employees.list().map((e) => e.id);
   for (let i = 0; i < 3; i++) {
     const employeeId = staff[i] ?? `practice_${i + 1}`;
@@ -229,9 +244,10 @@ export async function learningStep(w: DemoWorld): Promise<Record<string, unknown
   emit(
     `   Candidate skill ${cand.name}, distilled from ${cand.sourceTraceIds.length} successful runs by ${cand.employeeIds.length} employee(s):`,
   );
-  for (const line of loaded.body.split("\n").filter((l) => /^\d+\. /.test(l))) emit(`     ${stamp(line)}`);
+  for (const line of loaded.body.split("\n").filter((l) => /^\d+\. /.test(l)))
+    emit(`     ${stamp(line)}`);
   emit(
-    `   It starts in quarantine: level ${cand.level}, ${cand.grantLayer.length} grants (no tools, no network), a scan of the text before anything else.`,
+    `   It starts in quarantine: level ${cand.level}, ${cand.grantLayer.length} grants (no tools, no network), text scanned: ${cand.scan.decision}.`,
   );
 
   // Its evaluation: held-out cases, another family's judge, the injection suite.
@@ -257,11 +273,14 @@ export async function learningStep(w: DemoWorld): Promise<Record<string, unknown
     `   Quarantine evaluation: held-out ${ev.heldOut.passed} of ${ev.heldOut.total}, injection suite ${ev.injection.passed} of ${ev.injection.total}, ` +
       `executor family ${ev.executor.family}, judge family ${ev.judge.family}: ${ev.verdict}.`,
   );
+  const after = store.candidates.require(cand.id);
   const pending = store.spotChecks.list({ status: "pending" });
   emit(
-    `   ${pending.length} spot check(s) wait for a person to read the sample. Nothing was promoted: that needs two confirmations from other employees,`,
+    `   ${pending.length} spot check(s) wait for a person to read the sample. Nothing was promoted: moving it up needs two confirmations`,
   );
-  emit("   that read, and the security lead's signature, a key no agent holds.");
+  emit(
+    "   from other employees, that read, and the security lead's signature, a key no agent holds.",
+  );
 
   return {
     learning: {
@@ -271,8 +290,8 @@ export async function learningStep(w: DemoWorld): Promise<Record<string, unknown
       candidate: {
         name: cand.name,
         taskType: cand.taskType,
-        level: cand.level,
-        status: cand.status,
+        level: after.level,
+        status: after.status,
         grants: cand.grantLayer.length,
         sources: cand.sourceTraceIds.length,
         employees: cand.employeeIds.length,
