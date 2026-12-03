@@ -44,8 +44,13 @@ the vault, makes the `0700` socket directory, listens, hands the ready line to `
 `reason` of `unlock` or `start`. `hades vault serve` calls the same function.
 
 ```
-node --import tsx packages/vaultd/src/main.ts --dir <vault dir> [--run-dir <dir>] [--tcp]
+node --import tsx packages/vaultd/src/main.ts --dir <vault dir> [--run-dir <dir>] [--tcp] \
+  (--workspace <dir> [--workspace <dir> ...] | --no-workspace)
 ```
+
+The file tools are held to the workspace folders, or to nothing with `--no-workspace`. vaultd does not
+start with neither: without file roots in the operator's ceiling a token's roots are whatever its
+caller asked for (F12).
 
 The passphrase is the first line of stdin (never argv or the environment). When the listeners are
 up, one JSON line goes to stdout: `{"event":"ready","version":"v1","runtime":<endpoint>,"console":<endpoint>}`.
@@ -158,8 +163,8 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   route on the runtime's.
 - **A token ceiling vaultd owns (F1).** Every `tokens/issue` is intersected with a layer the caller
   cannot see: the catalog's tools (or `tokenCeiling.tools`) and no reserved class unless the operator
-  lists it in `tokenCeiling.allowReservedClasses`. The operator's own `ceiling` (for example workspace
-  roots) is one more layer. A request with no layers is refused. Deployments that want approval cards
+  lists it in `tokenCeiling.allowReservedClasses`. The operator's own `ceiling` (the workspace roots) is
+  one more layer, and it is required: see F12 below. A request with no layers is refused. Deployments that want approval cards
   for money, publishing, deploys or irreversible actions must say so explicitly when they start vaultd;
   the in-process demo, the CLI test helper and the eval rig are such operators.
 - **Taint follows the work, not the run id (F2).** Taint is kept per run, and also per ticket (per
@@ -181,6 +186,27 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   are judged per minute (`globalMaxFailures`, `globalMaxAttemptsPerWindow`). A TOTP proof has only its
   own subject's limit. The limit also locks out the owner for the lockout while someone guesses; that
   is the price of the control.
+- **Step-up failures are counted per console session first (F11).** A proof may carry `session`, the
+  label of the console session it came from (`[A-Za-z0-9._:-]`, at most 128; set by the console
+  process, and a label that does not fit makes the proof invalid). A session has its own failure
+  count and rate limit (5 failures lock that session for 15 minutes) and, for the passphrase, the
+  name typed beside it is not counted against it. The limits that span callers come second, and
+  there are two: one for proofs that name a session and one for proofs that name none, so wrong
+  proofs from callers with no session cannot lock out a session. The sessions' limit, once tripped,
+  stops every passphrase proof, so rotating labels buys nothing. Per-session state is in memory only;
+  the limits that span callers persist. At most 512 sessions are tracked; further labels count as
+  anonymous. Callers that send no `session` (the CLI, and the console until it is wired) behave as in F5.
+- **A card is spent by the token that asked for it (F10).** A gateway card records the run, the
+  employee and the `jti` of the requesting token; `redeem` and `findLiveForCall` need all three, and a
+  card stored without a token id is never redeemable. A token the issuer mints later for the same run
+  and employee (a crash-resume) has to ask again, and a person approves again; the old card expires to
+  deny. The gateway refuses a pending card of another token at once instead of letting the caller wait.
+- **The operator ceiling must pin file roots (F12).** `createRuntimeApi`, `startVaultd` and `runVaultd`
+  refuse to start unless the `ceiling` has `roots` on every grant. An empty list is allowed and means
+  no file access. The filesystem root, a relative root and a missing ceiling are refused. The only way
+  round it is `unsafeAllowUnrootedCeiling`, which exists for tests. `runVaultd` checks before it spends
+  the passphrase on key derivation. `workspaceCeiling(roots, { allowReservedClasses })` builds the usual
+  one (every tool, no reserved class unless listed there and in `tokenCeiling`).
 - **The passphrase check** tries the passphrase against the keystore's wrapped key (Argon2id plus an
   AEAD tag check) and discards the key. There is no string comparison to time.
 
@@ -202,6 +228,16 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   nothing stores TOTP enrolments: until `core.stepUp.totpSecret` is wired (the CLI does not),
   cards that need a second approver cannot be approved.
 - Nothing runs `receiptCoverage` on a schedule.
+- F11 is only half wired: `packages/console` does not send `session` in the proofs it builds
+  (`decideCard`, the kill reset, the taint clear), so until it does every proof is anonymous and the
+  behaviour is F5's. It should send a hash of its session id, never the cookie value.
+- Accepted residual risks of the second internal pass (`knowledge/security/review-internal.md`): whoever
+  holds the issuer secret chooses run, ticket and employee ids (F9: tool code must be sandboxed from
+  vaultd's sockets), and second-approver cards cannot be approved until TOTP enrolments exist (F13: fails
+  closed).
+- A run whose token expires while a card is pending asks again (F10); the person approves again.
+- Fuzzing (HV-109) covers request parsing, tokens, narrowing, receipts and egress, with fixed seeds; the
+  longer run is by hand (`HV_FUZZ_RUNS`) and no scheduled job runs it. See "Fuzzing and property tests".
 - Only the connectors that ship are in the catalog, and nothing runs a connector's code behind the
   gateway yet: classification exists, execution does not.
 - The vault scrubber matches one string at a time, so a credential reflected in two halves across two
@@ -218,3 +254,26 @@ npx vitest run packages/vaultd
 `contract-suite.ts` is the port contract: `contract.test.ts` runs it in process, over a Unix socket
 and over loopback TCP. `server.test.ts` is the hostile side of the socket. `main.test.ts` starts the
 real daemon as a child process with the production key-derivation settings (about three seconds).
+
+### Fuzzing and property tests (HV-109)
+
+`test/fuzz-*.test.ts` use fast-check against the surfaces an attacker reaches. `npm test` runs them with a
+fixed seed per suite and a small number of cases (about four seconds of wall time in all); the same suites run longer
+with environment variables, and a failure prints its seed and the shrunk counterexample.
+
+```
+HV_FUZZ_RUNS=20000 npx vitest run packages/vaultd/test/fuzz   # more cases per property (cost-weighted)
+HV_FUZZ_SEED=4242 HV_FUZZ_RUNS=20000 npx vitest run packages/vaultd/test/fuzz packages/vault/test/fuzz \
+  packages/runtime/test/fuzz packages/skills/test/fuzz         # another seed, all four packages
+```
+
+| File                  | What is thrown at what                                                                                                                                                                                                                 | The claim                                                                                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fuzz-routes.test.ts` | Random JSON, near-miss envelopes, arbitrary bytes, duplicate keys, `__proto__`, deep and huge bodies, odd methods, paths and content types, TCP bearer, Host and Origin combinations and raw sockets, to every route of both listeners | A result or a typed refusal, quickly; no 5xx; the server stays up; `Object.prototype` untouched                                                                              |
+| `fuzz-tokens.test.ts` | Edited, spliced and truncated tokens; random layers of grants; receipts (wrong, forged, parallel, expired, a random order over many); random cards through the port; `hashArgs` on non-JSON                                            | A token verifies only as the exact string issued; narrowing never widens and is order independent; a receipt is spent once, for its own call; no port card becomes a receipt |
+| `fuzz-egress.test.ts` | Every IPv4 and IPv6 spelling of a private address (octal, hex, short forms, mapped, full-width digits), userinfo, ports, redirects, DNS answers mixed public and private, arbitrary strings as URLs                                    | `classifyAddress` agrees with the IANA ranges (Node's `BlockList` is the oracle); nothing private or off the allowlist reaches the transport                                 |
+
+The same kit also covers `packages/vault` (the scrubber), `packages/runtime` (the path guard) and
+`packages/skills` (codec and scanner): see `knowledge/security/fuzzing.md` for the full list, the seeds, what
+was found and what is not covered. The fuzzing found one bug (a lookalike `[REDACTED:...]` marker carried a
+value through the scrubber, fixed with a regression test) and none in vaultd.

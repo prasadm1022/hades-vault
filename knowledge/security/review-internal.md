@@ -74,6 +74,16 @@ Each fix has a regression test that fails on the code before it. The PoCs in the
   broker run a call under one grant that allows where it goes and has room under its own cap, with that
   grant's constraints alone. The reviewer's `/a` cap 1 and `/b` cap 100 example is a test.
 
+### Found by fuzzing (HV-109)
+
+| Id  | Severity                  | Invariant / threat           | Where                   | Finding                                                                                                                                                                                                                                                                      | Status              |
+| --- | ------------------------- | ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| F14 | low, reproduced (fuzzing) | Inv 8 (no secret in any log) | `vault/src/scrubber.ts` | Text shaped like a marker, `[REDACTED:` + lower-case letters, digits or hyphens + `]`, was an opaque barrier. A held value of that shape (a hex token, a UUID, a lower-case password), or the hex spelling of any held value, passed through unscrubbed when wrapped in one. | **fixed** `e888af1` |
+
+Only markers with an id the scrubber writes are barriers now; regression tests in
+`packages/vault/test/scrubber-lookalike.test.ts`. Reachable only by text from something that already holds
+the value. Details, seeds and what the fuzzing did not cover: [fuzzing.md](fuzzing.md).
+
 ### Second-pass notes
 
 - **F9** (accepted). The issuer credential (`x-hades-issuer`) is the line between "can run tools" and
@@ -140,6 +150,12 @@ field back to an older value may be possible and is unconfirmed); the runtime pa
 `gh` arguments and MCP trust; skill scanner evasion, signing and quarantine; the CLI and adapters
 (intake MCP server, teacher runner); org and learning (lesson and strategy-note promotion); egress
 fragment redaction and concurrent redemption races.
+
+HV-109 fuzzing has since run over parts of this list: the scrubber (ReDoS, idempotence, the exact-match
+guarantee; one bypass found, F14), the path guard against random paths and a symlink workspace (no escape
+found; the swap race is not covered), skill codec and scanner evasion by noise, and vaultd's request
+parsing, tokens, narrowing, receipts and egress (nothing found). Fuzzing is not review: every area above
+still needs a person. See [fuzzing.md](fuzzing.md).
 
 ## Residual risk that stays after the fixes
 
