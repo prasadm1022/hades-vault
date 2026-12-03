@@ -74,7 +74,7 @@ A recovery key you have never tried is a hope, not a backup. The check below ope
 
 ## Change the passphrase
 
-**Status: planned.** There is no `hades` command and no public `Vault` method for it. The keystore supports it (the master key is wrapped, so a new passphrase re-wraps without touching any data; HV-012 tests the primitive), but it is not exposed. Until it is, the passphrase you chose in `hades init` is the passphrase of that vault. Choose a long one. The minimum is eight characters, and a long phrase is far better.
+**Status: planned.** There is no `hades` command and no public `Vault` method for it. The keystore supports it (the master key is wrapped, so a new passphrase re-wraps without touching any data; HV-012 tests the primitive), but it is not exposed. Until it is, the passphrase you chose in `hades init` is the passphrase of that vault. Choose a long one. `hades init` requires at least twelve characters (the vault library itself accepts eight), and a long phrase is far better.
 
 ## Related
 

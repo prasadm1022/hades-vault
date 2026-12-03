@@ -8,9 +8,13 @@
  * binaries; their tests use fake CLIs that imitate the assumed format. A wrong flag makes the CLI
  * exit non-zero, which is a failed run, never a silent wrong answer.
  *
- * Prompts go in on stdin where the CLI takes them there (nothing long or private in `ps`, and no
- * prompt that starts with `-` can be mistaken for a flag). None of these profiles passes a flag that
- * lowers a sandbox or skips a permission check.
+ * Prompts go in on stdin where the CLI takes them there (and no prompt that starts with `-` can be
+ * mistaken for a flag). Two things are on the command line instead, so any local user can read them
+ * in `ps` or `/proc/<pid>/cmdline` for as long as the CLI runs (F24): Claude Code's system prompt
+ * (the value of `--append-system-prompt=`, up to 60,000 characters; longer goes to stdin) and
+ * Qoder's whole prompt (the value of `-p`). Teacher system prompts hold role and charter text, so
+ * run teachers as a user no one else shares the machine with. None of these profiles passes a flag
+ * that lowers a sandbox or skips a permission check.
  */
 import { z } from "zod";
 import type { Usage } from "@hades/schemas";

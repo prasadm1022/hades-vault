@@ -48,8 +48,8 @@ it may not see, so it is not an existence oracle; charter plans, objectives and 
 
 `IntakeApi` is a port: `submitGoal`, `getGoal`, `listCharters`. The CLI wires it to `@hades/org`'s
 `GoalIntake` and stores, and serves it with `serveIntakeOverStdio`. A coding agent then adds it like
-any stdio MCP server, for example `claude mcp add hades -- hades intake-mcp` (that command is the
-CLI package's to add).
+any stdio MCP server, for example `claude mcp add hades -- hades intake serve` (the CLI's `intake`
+command serves it).
 
 ## Teachers
 
@@ -61,7 +61,7 @@ CLI package's to add).
    a minimal environment: PATH, HOME, locale, proxy and CA variables, plus the names in `passEnv`
    (its API key variable, say) and `childEnv`. The run's capability token, Hades secrets and the
    parent's other variables never reach it, and a test checks argv, stdin and environment for them.
-3. The prompt goes in on stdin (Qoder is the exception, see gaps). The CLI's own tools are switched
+3. The prompt goes in on stdin (Qoder's whole prompt and Claude Code's system prompt are the exceptions, see gaps). The CLI's own tools are switched
    off (`--tools ""` for Claude Code), so it is a pure brain: it answers in text and the org applies
    the answer through the gateway. Hades's tools are not offered to it. Opt in with `cliTools` and the
    run is tainted (`teacher:<provider>:own-tools`); Codex and Qoder cannot be switched off, so their
@@ -116,7 +116,11 @@ relying on them. Model quality is not tested anywhere: tests show the machinery,
 - `automationAllowed` in the terms table is a separate question from recording and is not
   consulted here; the wiring should check it before constructing a runner.
 - No bridge exposes Hades's gateway tools to the CLI (an MCP server in the other direction).
-- Qoder's prompt is on the command line (visible in `ps`, bounded by argument length).
+- Qoder's prompt is on the command line (visible in `ps`, bounded by argument length), and so is
+  Claude Code's system prompt, up to 60,000 characters (`--append-system-prompt=`; longer goes to
+  stdin). Both are readable by every local user through `/proc/<pid>/cmdline` while the CLI runs
+  (F24). Moving them needs a CLI flag that reads a file or stdin, which has not been checked
+  against the real binaries.
 - Codex and Qoder report no cost: it is 0 unless `estimateCostUsdMicros` is given, so a dollar
   budget is not enforced for them (the timeout still is).
 - No streaming, no resuming a session. Windows is untested (process groups and `.cmd` shims).
