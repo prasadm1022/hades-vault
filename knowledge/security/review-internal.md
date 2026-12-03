@@ -222,6 +222,113 @@ and atomic writes; the skill install race (documented: one writer at a time); th
 model-family check; CLI argv and log leakage; the console after F11; signature replay across levels
 (a signature is not bound to a level, so level checks rest on the key's role and on cards).
 
+## Fourth pass (F20 to F24)
+
+A fourth reviewer attacked the git and gh tools after the third-pass fixes, and also read the skills
+registry and signing, the vault's rollback fix, the CLI and console, and the adapters. It edited
+nothing in the repository; its proof-of-concept scripts ran against real git 2.43 with local paths and
+a loopback listener only, and the orchestrator re-ran F20 after fixing it. While testing the
+fix the orchestrator found a third way a repository's config could change a push (see F20), so the
+count of effects below is the orchestrator's, not the reviewer's. Verdict at the time: **fix first**,
+because F20 bypassed the control the third pass had just repaired. F20 to F22 are fixed with regression
+tests, F24 is documented, and F23 is accepted design risk. This is still an internal review, not a
+substitute for HV-108.
+
+| Id  | Severity         | Invariant / threat        | Where                                               | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Status                                               |
+| --- | ---------------- | ------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| F20 | high, reproduced | Inv 3, Inv 4, egress, T12 | `runtime/src/tools/git.ts`, `fs.ts`                 | `git mv` renames on disk before it checks the index. After `git add evil`, `git mv -- evil sub/.git` moved a directory the model had written with `fs.write` (`HEAD`, `refs/`, `objects/`, `config`) into place as a repository inside the workspace, and git complained about the index only afterwards. Its config then drove git: (a) `extensions.partialclone` with a promisor remote made a read-only `git log` (no receipt) fetch from a URL of the model's choosing; (b) `remote.<name>.mirror` turned a push with an automatic receipt into a forced update that deleted the target's other branches; (c) `core.worktree` pointed the work tree outside the roots. | fixed (`ee7e6b5`)                                    |
+| F21 | medium, partial  | Inv 3, Inv 1 (HOME)       | `runtime/src/tools/gh.ts`                           | `gh` found the repository by running git with the user's own global config, no `-c` hardening and no config scan, so a repository that names `core.fsmonitor` or a clean filter ran it under `gh` although the git tool refused the same repository (reproduced with plain git under gh's old environment; gh itself was not run). `gh` also took the target repository from the remotes of `cwd`, so an approval for `pr create` did not say where it wrote.                                                                                                                                                                                                              | fixed (`ee7e6b5`)                                    |
+| F22 | low, reproduced  | Inv 7                     | `skills/src/registry.ts`, `floors.ts`, `signing.ts` | Build metadata has no precedence in semver. A signed `2.0.0+rebuild` with other content installed beside `2.0.0` and became active: the downgrade checks compare by precedence (equal, so not older), `version-exists` and revocations compare the string (a different release). A revocation of `name@2.0.0` did not name it. Separately, `VersionFloors.raise` read the floor and then wrote it, so two raises at once could leave the lower value written last.                                                                                                                                                                                                         | fixed (`31efd01`)                                    |
+| F23 | low, design      | Inv 7                     | `skills/src/signing.ts`, `registry.ts` `promote`    | A signature binds name, version, content hash, signing time and key id, not a level. A signature by an `org-security` key verifies at every level from personal to company, and `promote` takes no card, so the level a skill reaches rests on the caller and on the key's role.                                                                                                                                                                                                                                                                                                                                                                                           | **accepted design risk**                             |
+| F24 | low              | Inv 8 (privacy)           | `adapters/src/teacher/profiles.ts`                  | The header said "nothing long or private in `ps`". Claude Code's system prompt (up to 60,000 characters) is the value of `--append-system-prompt=` and Qoder's whole prompt is the value of `-p`, so both are readable by any local user in `/proc/<pid>/cmdline` while the CLI runs.                                                                                                                                                                                                                                                                                                                                                                                      | documented, claim corrected (`7cf623e`); not changed |
+
+### Fourth-pass notes
+
+- **F20** (`ee7e6b5`). The git tool refuses any `cwd` or path with a `.git` segment, as written and as
+  resolved (a link to `.git` counts), for every subcommand: `hasGitSegment` in `path.ts`, now shared
+  with the file tools. It folds case, trailing dots and spaces, `git~1`, an NTFS stream suffix and the
+  zero-width characters HFS+ ignores. The config scan also refuses `extensions.partialclone`,
+  promisor, mirror and proxy remote keys, `core.worktree`, `http.*`, `protocol.*`,
+  `submodule.*.update`, `submodule.recurse` and the push keys that widen a push (`push.followTags`,
+  `push.recurseSubmodules`, `push.pushOption`, `push.gpgSign`). Every git call sets
+  `GIT_NO_LAZY_FETCH` (git 2.44 and newer), so a promisor remote that gets past the scan still
+  fetches nothing. `push` needs a remote and a branch and sends exactly
+  `refs/heads/<branch>:refs/heads/<branch>` with `--no-follow-tags` and `--recurse-submodules=no`.
+  The explicit `src:dst` matters: **git takes the destination, and the `+` that forces it, of a bare
+  branch name from a matching `remote.<name>.push`**, so with `+refs/heads/*:refs/heads/*` in the
+  repository's config the old `git push origin main` force-overwrote a diverged branch the approver
+  had seen as a plain push (the orchestrator reproduced this; the reviewer had reported only the
+  mirror case). A full refspec takes nothing from config and git refuses it together with a mirror
+  remote. There is no way to push a tag now. Regression tests: `packages/runtime/test/git-dotgit.test.ts`
+  builds the attack through the real file tool and runs it on real git, with controls that show git
+  itself plants the directory, forces the bare name and mirrors, so the assertions are not vacuous; with
+  the `.git` check and the explicit refspec taken out again, 6 of its tests fail. Not covered: the denylist is a list of known keys,
+  not a proof, and the explicit refspec, `GIT_NO_LAZY_FETCH` and the planting check are the second lock;
+  a filesystem that folds names some other way than `hasGitSegment` does is not covered; only Linux has
+  been run. A repository the operator did not make should be run in a container.
+- **F21** (`ee7e6b5`). `gh` now needs git 2.38 or newer, refuses a `cwd` with a `.git` segment, and runs
+  the same config scan as the git tool (a directory that is not a repository is allowed, because
+  `--repo` works anywhere). Its git children get the git tool's switches through the environment
+  (`GIT_CHILD_ENV`: `safe.bareRepository`, no hooks or fsmonitor, no user or system config, no prompts,
+  no lazy fetch). `create` and `comment` must name `repo`, so the receipt's argument hash and the card
+  say where the write goes. `gh pr create` is believed not to push a branch when prompts are off (it
+  stops and asks for a pushed branch or `--head`); that is gh's behaviour as read from its source, not
+  something this tool enforces, and the real `gh` has not been run against it. Tests: `packages/runtime/test/gh-hardening.test.ts`, which
+  includes a real-git control that shows `core.fsmonitor` running under the old environment. Not
+  covered: `gh` keeps the real `HOME` (its login lives there), so its git children can read
+  `~/.netrc` and gh's own token file; the git tool sets `HOME=/dev/null` and gh cannot.
+- **F22** (`31efd01`). `install` refuses a version with build metadata (`invalid-manifest`) at every
+  level, and `RevocationList.find` ignores build metadata when it matches. `VersionFloors.raise` runs
+  one at a time per floor file across every registry object in the process. Across processes the race
+  stays (there is still no lock file). Tests: `packages/skills/test/build-metadata.test.ts`; with the
+  fix removed, 5 of its 7 tests fail, including the race test.
+- **F23** (accepted). Making a signature level-bound would need a signed payload with a level and a
+  card on `promote`; neither exists, and both belong with the signing command (HV-124). Today the
+  controls are the key's role in the keyring and the caller of `promote`. No run loads a skill body
+  yet, so the level has no effect on anything that runs.
+- **F24** (documented). The Claude profile's inline system prompt and Qoder's prompt stay on the
+  command line, because moving them needs a flag that reads a file or stdin and that has not been
+  checked against the real binaries. The header and the adapters README now say so. Run teachers as a
+  user nobody else shares the machine with.
+- **A test that depended on the date.** The CLI tests fixed the commands' clock at 2026-11-30 12:00 UTC
+  while the in-process vaultd read the wall clock, so every card the CLI created (a three-day TTL from
+  the fixed time) was "already expired" once the real date passed 2026-12-03 12:00 UTC: 25 tests
+  failed with no code change (`c1173ae`). The demo had the same split in the product code and now
+  gives vaultd the clock it gives the company. This was not a security finding, but it is the same
+  class as the "fake clocks" rule in CLAUDE.md, and a reminder that a fixed date in a test is a
+  deadline.
+
+### Claims in the code that did not hold (fourth pass)
+
+- The git tool text: "No force options exist." True of the arguments the model could pass, false of
+  what git did with the repository's config: a bare branch name was forced by `remote.<name>.push`
+  (F20).
+- The third pass's "Held up" line about a `core.worktree` escape from a planted git directory: held
+  only while nothing could plant one. `git mv` could.
+- The runtime README: "There is no move tool". True of the tools, but `git mv` is one.
+- `profiles.ts`: "nothing long or private in `ps`" (F24).
+- The skills registry's downgrade and revocation checks, for versions that differ only in build
+  metadata (F22).
+
+### Held up in the fourth pass
+
+The console (Host allowlist, Origin, CSRF compared in constant time, `no-store` and `no-referrer`,
+single-use hashed launch key, the cookie set only on launch); goal intake (a draft, tainted, with a
+per-connection cap; nothing found); the CLI's handling of the passphrase (stdin to the daemon, an
+environment of `PATH` only, state files 0600 and directories 0700; `init --json` prints the recovery
+key by design); skill names (a strict pattern, no normalisation), revoked keys (refused at install
+and at open) and the F17 AAD (the version is in it).
+
+### Not covered by the fourth pass
+
+Leads, not verified with a script: the F17 audit cross-check matches rows by the scrubbed subject
+and `data.id`, and the scrubber's state changes over time (retired values drop out on lock or
+restart, new ones come in), so an entry written under one sanitisation may not be found under
+another and an older row would be accepted; the quarantine judge's family check lets a declared
+family override the table and misreads distilled models (`deepseek-r1-distill-llama` reads as
+`meta`); keystore recovery and passphrase change (not exposed); the blob store; error messages of the
+CLI outside debug mode are not scrubbed; MCP trust.
+
 ## Claims in the code that did not hold
 
 These were true of the code under review; each is now fixed (see above) except where noted.
@@ -243,12 +350,13 @@ CSRF token, single-use launch key and CSP.
 
 ## Not yet reviewed
 
-The vault package (scrubber bypasses and ReDoS, recovery key, blob and atomic-write behaviour; audit
-truncation and checkpoints were only skimmed; the AAD-without-version suspicion was confirmed and fixed
-as F17); the runtime path-check-then-open race,
-`gh` arguments and MCP trust; skill scanner evasion, signing and quarantine; the CLI and adapters
-(intake MCP server, teacher runner); org and learning (lesson and strategy-note promotion); egress
-fragment redaction and concurrent redemption races.
+After four passes, what no one has attacked yet: the vault package beyond the secret store (scrubber
+bypasses and ReDoS were fuzzed, not reviewed; recovery key, blob and atomic-write behaviour; audit
+truncation and checkpoints were only skimmed); the runtime path-check-then-open race (documented);
+MCP trust; skill scanner evasion beyond fuzzing; egress fragment redaction and concurrent redemption
+races; and the leads listed under each pass. Passes three and four covered the git and gh tools, the
+skills registry and signing, org and learning promotion, the CLI, console and adapters at the level of
+reading and proof-of-concept scripts.
 
 HV-109 fuzzing has since run over parts of this list: the scrubber (ReDoS, idempotence, the exact-match
 guarantee; one bypass found, F14), the path guard against random paths and a symlink workspace (no escape

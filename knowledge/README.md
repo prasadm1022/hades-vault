@@ -54,7 +54,7 @@ hades-vault is a pre-release, open-source agentic framework built in one autonom
 | [policies/security-invariants](policies/security-invariants.md) | The nine rules no change may break, with where each is enforced                                                                                                            |
 | [policies/license-and-reuse](policies/license-and-reuse.md)     | What outside code may enter, how it is recorded, what CI checks                                                                                                            |
 | [policies/provider-terms](policies/provider-terms.md)           | Why no teacher run is recorded for learning until counsel approves the provider                                                                                            |
-| [security/threat-model](security/threat-model.md)               | 25 threats, each with a control, its tickets and the risk left over; and what is not defended                                                                              |
+| [security/threat-model](security/threat-model.md)               | 27 threats, each with a control, its tickets and the risk left over; and what is not defended                                                                              |
 
 ### Engineering, runbooks and the glossary
 
