@@ -1,4 +1,4 @@
-# hades-vault v0.1.0 (pre-release)
+# hades-vault v3.0.0 (pre-release)
 
 **This is a pre-release, built in one autonomous pass. It has had no external security review. Do not use it to protect anything you cannot afford to lose.**
 
@@ -46,7 +46,7 @@ You need Node 22, and git 2.38 or newer for the `git` tool (older git ignores `s
 
 ## Verify what you download
 
-The release attaches an archive, `hades-v0.1.0.tar.gz` (the bundled command, the department packs it reads from beside itself, `LICENSE` and `THIRD_PARTY_NOTICES.md`), the bundled `hades.mjs` on its own, a SHA-256 file for each, a CycloneDX SBOM, and a build provenance attestation for both. Check the hash before you run anything. The workflow that builds them has never run on a hosted runner (HV-010).
+The release attaches an archive, `hades-v3.0.0.tar.gz` (the bundled command, the department packs it reads from beside itself, `LICENSE` and `THIRD_PARTY_NOTICES.md`), the bundled `hades.mjs` on its own, a SHA-256 file for each, a CycloneDX SBOM, and a build provenance attestation for both. Check the hash before you run anything. The workflow that builds them has never run on a hosted runner (HV-010).
 
 ## License
 

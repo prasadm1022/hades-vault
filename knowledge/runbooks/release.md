@@ -1,8 +1,8 @@
 # Release
 
-How a release is made. **Status: v0.1.0 is prepared and tagged locally; nothing is published.** The release workflow has never run on a GitHub-hosted runner (HV-010 is partial), and the push that would start it is blocked by GitHub push protection (HV-121, HV-123). This page describes the process the tooling supports and lists the gaps that are still open.
+How a release is made. **Status: v3.0.0 is prepared and tagged locally; nothing is published.** The release workflow has never run on a GitHub-hosted runner (HV-010 is partial), and the push that would start it is blocked by GitHub push protection (HV-121, HV-123). This page describes the process the tooling supports and lists the gaps that are still open.
 
-The first release is **v0.1.0, a pre-release** (HV-122). It must say, in its notes, that it has had no external security review.
+The first release is **v3.0.0, a pre-release** (HV-122). It must say, in its notes, that it has had no external security review.
 
 ## What a release contains
 
@@ -38,7 +38,7 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 
    ```
    npm run build
-   pkg=hades-v0.1.0
+   pkg=hades-v3.0.0
    mkdir -p dist/pkg/$pkg && cp dist/hades.mjs dist/hades.mjs.LEGAL.txt LICENSE THIRD_PARTY_NOTICES.md dist/pkg/$pkg/
    cp -r dist/packs dist/pkg/$pkg/packs
    tar -C dist/pkg -czf dist/$pkg.tar.gz $pkg
@@ -51,14 +51,14 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 ## Cut it
 
 1. **Version.** Set `version` (line 3) to the same value in the root `package.json` and in every `packages/*/package.json`, then run `npm install --package-lock-only` so the lockfile follows. The build injects the root version into the bundle (`hades --version`).
-2. **Changelog.** In `CHANGELOG.md`, move the contents of `[Unreleased]` under `## [0.1.0] - <date>` and leave an empty `[Unreleased]` above it.
+2. **Changelog.** In `CHANGELOG.md`, move the contents of `[Unreleased]` under `## [3.0.0] - <date>` and leave an empty `[Unreleased]` above it.
 3. **Release notes.** Write `RELEASE_NOTES.md` at the repository root: what this is, that it is a **pre-release with no external security review**, what is simulated (scripted models, mock-backed connectors, replayed market data, paper trading only), the known limits from the tickets that are `partial` or blocked, how to verify the download (below), and how to report a vulnerability. The workflow reads this file with `--notes-file`; without it the release job fails.
 4. **Commit and tag.** One short line, no body:
 
    ```
-   git commit -m "chore: release 0.1.0"
-   git tag -a v0.1.0 -m "v0.1.0"
-   git push origin v0.1.0
+   git commit -m "chore: release 3.0.0"
+   git tag -a v3.0.0 -m "v3.0.0"
+   git push origin v3.0.0
    ```
 
    A maintainer pushes. In a shared agent checkout the orchestrator does; agents never push.
@@ -70,9 +70,9 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 In a fresh directory, with the assets downloaded:
 
 ```
-sha256sum -c hades-v0.1.0.tar.gz.sha256
-gh attestation verify hades-v0.1.0.tar.gz --repo <owner>/<repo>
-tar -xzf hades-v0.1.0.tar.gz && cd hades-v0.1.0
+sha256sum -c hades-v3.0.0.tar.gz.sha256
+gh attestation verify hades-v3.0.0.tar.gz --repo <owner>/<repo>
+tar -xzf hades-v3.0.0.tar.gz && cd hades-v3.0.0
 node hades.mjs --help
 node hades.mjs demo
 ```

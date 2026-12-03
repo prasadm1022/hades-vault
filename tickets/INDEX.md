@@ -190,5 +190,5 @@ Status meanings: `done` = every acceptance criterion is met and tested; `partial
 | [HV-119](HV-119-single-file-cli-bundle.md) | Single-file CLI bundle | `scripts` | p0 | done | HV-061 |
 | [HV-120](HV-120-end-to-end-offline-demo.md) | End-to-end offline demo | `packages/evals` | p0 | done | HV-063, HV-081 |
 | [HV-121](HV-121-pre-release-audit.md) | Pre-release audit | `scripts` | p0 | done | HV-118, HV-119, HV-110 |
-| [HV-122](HV-122-release-v0-1-0-under-mit.md) | Release v0.1.0 under MIT | `root` | p0 | partial | HV-121, HV-120 |
+| [HV-122](HV-122-release-v0-1-0-under-mit.md) | Release v3.0.0 under MIT | `root` | p0 | partial | HV-121, HV-120 |
 | [HV-123](HV-123-make-the-repository-public.md) | Put the work on the public default branch | `root` | p0 | blocked-external | HV-122 |

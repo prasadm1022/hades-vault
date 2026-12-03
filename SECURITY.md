@@ -54,7 +54,7 @@ If you are not sure, report it. We would rather read a report that turns out to 
 
 ## Supported versions
 
-There is no release yet. Only the default branch is supported. The first release (v0.1.0, HV-122) will be marked as a pre-release.
+There is no release yet. Only the default branch is supported. The first release (v3.0.0, HV-122) will be marked as a pre-release.
 
 ## For contributors
 
