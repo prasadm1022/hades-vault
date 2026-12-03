@@ -5,15 +5,34 @@
  *
  * Failures are rate limited per subject and lock the subject out after repeated failures; while
  * locked out even a correct proof is refused, so guessing cannot continue in the background.
+ * Passphrase proofs also meet one limit across every subject (F5), and, when the console says
+ * which of its sessions a proof came from, a limit of that session's own first (F11).
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { ClockPort } from "@hades/schemas";
 import { z } from "zod";
 import { Mutex, type Store } from "./store";
 
+/**
+ * The console session a proof came from: an opaque label the console process sets, not something
+ * the person types. A label that does not fit this shape makes the proof invalid (it fails closed:
+ * it cannot succeed, so it gains nothing by being counted nowhere).
+ */
+export const SESSION_LABEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+const SessionLabel = z.string().regex(SESSION_LABEL).optional();
+
 export const StepUpProof = z.discriminatedUnion("method", [
-  z.object({ method: z.literal("passphrase"), passphrase: z.string().min(1).max(1024) }),
-  z.object({ method: z.literal("totp"), code: z.string().regex(/^\d{6,8}$/) }),
+  z.object({
+    method: z.literal("passphrase"),
+    passphrase: z.string().min(1).max(1024),
+    session: SessionLabel,
+  }),
+  z.object({
+    method: z.literal("totp"),
+    code: z.string().regex(/^\d{6,8}$/),
+    session: SessionLabel,
+  }),
 ]);
 export type StepUpProof = z.infer<typeof StepUpProof>;
 
@@ -130,7 +149,9 @@ export interface StepUpOptions {
    * The same limits across every subject, for the passphrase factor (F5). The vault passphrase is
    * one secret whatever name is typed beside it, so guessing it under a hundred names must meet
    * one limit. Defaults: 10 failures in a row lock every passphrase proof for `lockoutMs`, and at
-   * most 20 attempts per rate window.
+   * most 20 attempts per rate window. There are two such limits (F11): one for proofs that name a
+   * console session and one for proofs that name none, so wrong proofs from callers with no
+   * session cannot lock out a session; the session limit, once tripped, stops everyone.
    */
   globalMaxFailures?: number;
   globalMaxAttemptsPerWindow?: number;
@@ -160,8 +181,12 @@ interface PersistedState {
 const stateKey = (subject: string): string =>
   `stepup/${createHash("sha256").update(subject, "utf8").digest("hex")}`;
 
-/** Where the limit that spans all subjects lives (one per factor; only the passphrase has one). */
-const GLOBAL_PASSPHRASE = "stepup-global/passphrase";
+/** Where the limits that span all subjects live (only the passphrase has them). */
+const GLOBAL_PASSPHRASE = "stepup-global/passphrase"; // proofs that name no console session
+const GLOBAL_SESSIONS = "stepup-global/sessions"; // proofs that name one (F11)
+
+/** At most this many console sessions are tracked; more are treated as anonymous (fail closed). */
+const MAX_SESSIONS = 512;
 
 /**
  * Presence verifier with rate limiting and lockout. Checks run one at a time, so a burst of
@@ -170,6 +195,8 @@ const GLOBAL_PASSPHRASE = "stepup-global/passphrase";
  */
 export class StepUpVerifier implements PresenceVerifier {
   private readonly state = new Map<string, SubjectState>();
+  /** Per console session: in memory only. The limits that span sessions are persisted. */
+  private readonly sessions = new Map<string, SubjectState>();
   private readonly lock = new Mutex();
   private readonly maxFailures: number;
   private readonly lockoutMs: number;
@@ -236,50 +263,94 @@ export class StepUpVerifier implements PresenceVerifier {
     return (this.state.get(`s:${subject}`)?.lockedUntil ?? 0) > this.opts.clock.now().getTime();
   }
 
-  /** Whether every passphrase proof is locked out, whoever asks (as of the last check). */
+  /** Whether every passphrase proof from callers with no session is locked out (as of the last check). */
   isGloballyLocked(): boolean {
     return (
       (this.state.get(`g:${GLOBAL_PASSPHRASE}`)?.lockedUntil ?? 0) > this.opts.clock.now().getTime()
     );
   }
 
+  /** Whether the limit that spans console sessions has tripped, which stops every passphrase proof. */
+  isSessionsLocked(): boolean {
+    return (
+      (this.state.get(`g:${GLOBAL_SESSIONS}`)?.lockedUntil ?? 0) > this.opts.clock.now().getTime()
+    );
+  }
+
+  /** Whether one console session is locked out (this process only). */
+  isSessionLocked(session: string): boolean {
+    return (this.sessions.get(session)?.lockedUntil ?? 0) > this.opts.clock.now().getTime();
+  }
+
+  /** The session's own state, or undefined for an anonymous proof or one past the tracking cap. */
+  private sessionState(label: string | undefined): SubjectState | undefined {
+    if (label === undefined) return undefined;
+    let c = this.sessions.get(label);
+    if (c) return c;
+    if (this.sessions.size >= MAX_SESSIONS) return undefined;
+    c = { failures: 0, lockedUntil: 0, attempts: [], lastTotpCounter: -1n };
+    this.sessions.set(label, c);
+    return c;
+  }
+
   async verify(subject: string, proof: unknown): Promise<StepUpResult> {
     return this.lock.run(async () => {
       const s = await this.load(subject);
-      // A passphrase proof is also judged against the limit that spans all subjects.
-      const g =
-        StepUpProof.safeParse(proof).data?.method === "passphrase"
-          ? await this.loadAt(`g:${GLOBAL_PASSPHRASE}`, GLOBAL_PASSPHRASE)
-          : undefined;
+      const parsed = StepUpProof.safeParse(proof);
+      const passphrase = parsed.data?.method === "passphrase";
+      // Where the proof comes from is judged first (F11): a console session has its own failure
+      // count, and wrong proofs from callers with no session cannot touch it. The limits that span
+      // callers come after, so a rotation of sessions does not get past them (F5).
+      const c = this.sessionState(parsed.data?.session);
+      const gKey = c ? GLOBAL_SESSIONS : GLOBAL_PASSPHRASE;
+      const g = passphrase ? await this.loadAt(`g:${gKey}`, gKey) : undefined;
+      // Callers with no session are also stopped while the sessions' limit is tripped.
+      const cross =
+        passphrase && !c ? await this.loadAt(`g:${GLOBAL_SESSIONS}`, GLOBAL_SESSIONS) : undefined;
       const snap = (x: SubjectState | undefined): string =>
         JSON.stringify(x && [x.failures, x.lockedUntil, x.attempts, String(x.lastTotpCounter)]);
       const before = [snap(s), snap(g)];
-      const result = await this.check1(subject, proof, s, g);
+      const result = await this.check1(subject, parsed, { s, c, g, cross });
       // Save before answering, so a crash cannot turn a failed guess into a free one.
       if (snap(s) !== before[0]) await this.save(stateKey(subject), s);
-      if (g && snap(g) !== before[1]) await this.save(GLOBAL_PASSPHRASE, g);
+      if (g && snap(g) !== before[1]) await this.save(gKey, g);
       return result;
     });
   }
 
   private async check1(
     subject: string,
-    proof: unknown,
-    s: SubjectState,
-    g: SubjectState | undefined,
+    parsed: ReturnType<typeof StepUpProof.safeParse>,
+    b: {
+      s: SubjectState;
+      c: SubjectState | undefined;
+      g: SubjectState | undefined;
+      cross: SubjectState | undefined;
+    },
   ): Promise<StepUpResult> {
     const now = this.opts.clock.now().getTime();
-    if (s.lockedUntil > now || (g && g.lockedUntil > now)) return { ok: false, reason: "locked" };
-    s.attempts = s.attempts.filter((t) => now - t < this.windowMs);
-    if (s.attempts.length >= this.maxAttempts) return { ok: false, reason: "rate-limited" };
-    if (g) {
-      g.attempts = g.attempts.filter((t) => now - t < this.windowMs);
-      if (g.attempts.length >= this.globalMaxAttempts) return { ok: false, reason: "rate-limited" };
-      g.attempts.push(now);
-    }
-    s.attempts.push(now);
+    const { s, c, g, cross } = b;
+    // A passphrase proof from a console session is not counted against the subject name: the name
+    // is typed by whoever calls, so wrong proofs under the owner's name from callers with no
+    // session would lock the owner's session out. The session's own limit takes its place.
+    const bySession = c !== undefined && parsed.data?.method === "passphrase";
+    // Judged in this order: the limits that span callers, then the session, then the subject.
+    const counted: Array<{ st: SubjectState; maxFailures: number; maxAttempts: number }> = [
+      ...(g
+        ? [{ st: g, maxFailures: this.globalMaxFailures, maxAttempts: this.globalMaxAttempts }]
+        : []),
+      ...(c ? [{ st: c, maxFailures: this.maxFailures, maxAttempts: this.maxAttempts }] : []),
+      ...(bySession
+        ? []
+        : [{ st: s, maxFailures: this.maxFailures, maxAttempts: this.maxAttempts }]),
+    ];
+    if (counted.some((x) => x.st.lockedUntil > now) || (cross && cross.lockedUntil > now))
+      return { ok: false, reason: "locked" };
+    for (const x of counted) x.st.attempts = x.st.attempts.filter((t) => now - t < this.windowMs);
+    if (counted.some((x) => x.st.attempts.length >= x.maxAttempts))
+      return { ok: false, reason: "rate-limited" };
+    for (const x of counted) x.st.attempts.push(now);
 
-    const parsed = StepUpProof.safeParse(proof);
     let factor: string | undefined;
     if (parsed.success) {
       try {
@@ -289,23 +360,16 @@ export class StepUpVerifier implements PresenceVerifier {
       }
     }
     if (factor !== undefined) {
-      s.failures = 0;
-      if (g) g.failures = 0;
+      for (const x of counted) x.st.failures = 0;
       return { ok: true, factor };
     }
-    s.failures += 1;
-    if (g) {
-      g.failures += 1;
-      if (g.failures >= this.globalMaxFailures) {
-        g.lockedUntil = now + this.lockoutMs;
-        g.failures = 0;
+    for (const x of counted) x.st.failures += 1;
+    for (const x of counted) {
+      if (x.st.failures >= x.maxFailures) {
+        x.st.lockedUntil = now + this.lockoutMs;
+        x.st.failures = 0;
         return { ok: false, reason: "locked" };
       }
-    }
-    if (s.failures >= this.maxFailures) {
-      s.lockedUntil = now + this.lockoutMs;
-      s.failures = 0;
-      return { ok: false, reason: "locked" };
     }
     return { ok: false, reason: "invalid" };
   }
