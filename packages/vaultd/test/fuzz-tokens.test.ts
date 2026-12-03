@@ -1,4 +1,11 @@
-import { ActionClass, canonicalJson, hashArgs, type Grant, type Receipt } from "@hades/schemas";
+import {
+  ActionClass,
+  ApprovalKind,
+  canonicalJson,
+  hashArgs,
+  type Grant,
+  type Receipt,
+} from "@hades/schemas";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { narrow, resolveGrant, TokenError, VaultdError, type GrantTarget } from "../src/index";
@@ -173,6 +180,15 @@ const arbProbe: fc.Arbitrary<Probe> = fc.record(
 const allows = (grants: Grant[], p: Probe): boolean =>
   resolveGrant(grants, p.tool, p.cls, p.target) !== undefined;
 
+/**
+ * The same call without "this grant must name hosts". That rule is a gate of the gateway, not a
+ * permission: a layer with no host list limits nothing, so it is no reason to refuse a call that
+ * another layer confines to named hosts. Soundness is judged on the permission, which is what
+ * "only narrows" is about; the gate is pinned by its own test below.
+ */
+const loose = (p: Probe): Probe =>
+  p.target?.requireHosts ? { ...p, target: { ...p.target, requireHosts: false } } : p;
+
 describe("fuzz: narrowing only narrows", () => {
   it("what the intersection allows, every layer allows", () => {
     fc.assert(
@@ -184,7 +200,7 @@ describe("fuzz: narrowing only narrows", () => {
           for (const p of probes) {
             if (allows(eff, p)) {
               layers.forEach((l, i) =>
-                expect(allows(l, p), `layer ${i} for ${JSON.stringify(p)}`).toBe(true),
+                expect(allows(l, loose(p)), `layer ${i} for ${JSON.stringify(p)}`).toBe(true),
               );
             }
           }
@@ -205,13 +221,32 @@ describe("fuzz: narrowing only narrows", () => {
           const more = narrow([...layers, extra]);
           const reversed = narrow([...layers].reverse());
           for (const p of probes) {
-            if (allows(more, p)) expect(allows(base, p)).toBe(true);
+            if (allows(more, p)) expect(allows(base, loose(p))).toBe(true);
             expect(allows(reversed, p), JSON.stringify(p)).toBe(allows(base, p));
           }
         },
       ),
       params("grants/monotone", 400),
     );
+  });
+
+  it("a call to a network host needs a grant that names hosts, and an intersection can supply the names", () => {
+    const open: Grant = { tool: "*", classes: ["read"], constraints: {} };
+    const named: Grant = {
+      tool: "*",
+      classes: ["read"],
+      constraints: { hosts: ["*.example.com"] },
+    };
+    const to = (hosts: string[]): GrantTarget => ({ hosts, requireHosts: true });
+    // No layer names hosts: a network call is refused, as the gateway requires.
+    expect(
+      resolveGrant(narrow([[open], [open]]), "net.fetch", "read", to(["a.example.com"])),
+    ).toBeUndefined();
+    // One layer names them: the call is allowed to those hosts and to no others.
+    const eff = narrow([[open], [named]]);
+    expect(resolveGrant(eff, "net.fetch", "read", to(["a.example.com"]))).toBeDefined();
+    expect(resolveGrant(eff, "net.fetch", "read", to(["evil.test"]))).toBeUndefined();
+    expect(resolveGrant(eff, "net.fetch", "read", to(["example.com"]))).toBeUndefined();
   });
 
   it("narrowing is idempotent: repeating a layer or re-narrowing the result changes nothing", () => {
@@ -392,6 +427,61 @@ describe("fuzz: a receipt is spent once, for the exact tool and arguments", () =
     );
   });
 
+  it("a random order of attempts over many receipts: each is spent once, for its own call only", async () => {
+    const pool: Array<[string, Record<string, unknown>]> = [
+      ["git", { subcommand: "push", remote: "origin" }],
+      ["git", { subcommand: "push", remote: "other" }],
+      ["pay.send", { to: "acme", amount: "100" }],
+      ["pay.send", { to: "acme", amount: "1000" }],
+      ["deploy.staging", {}],
+    ];
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.nat(pool.length - 1), { minLength: 1, maxLength: 5 }),
+        fc.array(fc.tuple(fc.nat(4), fc.nat(pool.length - 1), fc.boolean()), { maxLength: 24 }),
+        async (minted, ops) => {
+          const { book } = await newBook();
+          const receipts = await Promise.all(
+            minted.map((i) =>
+              book.mint({
+                tool: (pool[i] as [string, unknown])[0],
+                args: (pool[i] as [string, unknown])[1],
+                actionClass: "write-external",
+              }),
+            ),
+          );
+          const used = receipts.map(() => 0);
+          // Operations run in random order, some in parallel batches of two.
+          for (let k = 0; k < ops.length;) {
+            const batch = ops.slice(k, k + (ops[k]?.[2] ? 2 : 1));
+            k += batch.length;
+            const settled = await Promise.allSettled(
+              batch.map(([r, c]) => {
+                const rec = receipts[r % receipts.length] as Receipt;
+                const [tool, args] = pool[c] as [string, Record<string, unknown>];
+                return book.consume(rec, tool, args);
+              }),
+            );
+            settled.forEach((res, n) => {
+              const [r, c] = batch[n] as [number, number, boolean];
+              const idx = r % receipts.length;
+              const own = minted[idx] as number;
+              const sameCall =
+                hashArgs(...(pool[own] as [string, unknown])) ===
+                hashArgs(...(pool[c] as [string, unknown]));
+              if (res.status === "fulfilled") {
+                expect(sameCall, "a receipt was spent for another call").toBe(true);
+                used[idx] = (used[idx] as number) + 1;
+              }
+            });
+          }
+          for (const n of used) expect(n).toBeLessThanOrEqual(1);
+        },
+      ),
+      params("receipts/model", 100, 5),
+    );
+  });
+
   it("receipts do not survive their lifetime", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -478,3 +568,94 @@ function sortDeep(v: unknown): unknown {
     );
   return v;
 }
+
+describe("fuzz: no card the runtime can create becomes a receipt", () => {
+  it("random cards through the port, approved by a person, are never redeemable", async () => {
+    const arbBase = fc.record(
+      {
+        kind: fc.constantFrom(...ApprovalKind.options),
+        actionClass: fc.constantFrom(...ActionClass.options),
+        title: fc.string({ maxLength: 40 }),
+        summary: fc.string({ maxLength: 80 }),
+        facts: fc.dictionary(fc.string({ maxLength: 8 }), fc.string({ maxLength: 20 }), {
+          maxKeys: 3,
+        }),
+        requestedBy: fc.constantFrom("run_1", "emp_1", "x"),
+        requires: fc.record({ stepUp: fc.boolean(), secondApprover: fc.boolean() }),
+      },
+      { requiredKeys: ["kind", "title", "summary", "requestedBy", "requires"] },
+    );
+    // A decision binding is a name and a hash together, or nothing: the names include real tools.
+    const arbBinding = fc.oneof(
+      fc.constant({}),
+      fc.record({
+        tool: fc.constantFrom(
+          "git",
+          "pay.send",
+          "deploy.staging",
+          "net.fetch",
+          "org.hire",
+          "x",
+          "",
+          "*",
+          "fs.*",
+          "a b",
+        ),
+        argsHash: fc.oneof(
+          fc.constantFrom(
+            hashArgs("pay.send", { to: "acme", amount: "100" }),
+            hashArgs("git", { subcommand: "push" }),
+            hashArgs("org.hire", { role: "x" }),
+          ),
+          fc.stringMatching(/^[0-9a-f]{64}$/),
+          fc.string({ maxLength: 10 }),
+        ),
+      }),
+    );
+    const arbCard = fc.tuple(arbBase, arbBinding).map(([base, bind]) => ({ ...base, ...bind }));
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ["pay.send", { to: "acme", amount: "100" }],
+      ["git", { subcommand: "push" }],
+      ["org.hire", { role: "x" }],
+    ];
+    let created = 0;
+    await fc.assert(
+      fc.asyncProperty(arbCard, async (card) => {
+        const env = makeEnv();
+        env.core.catalog.register({ name: "pay.send", actionClass: "money" });
+        let made;
+        try {
+          made = await env.core.approvals.request(card as never);
+        } catch (e) {
+          expect(e).toBeInstanceOf(VaultdError);
+          return;
+        }
+        created++;
+        try {
+          await env.core.approvals.decide(made.id, {
+            decision: "approve",
+            by: "alice",
+            stepUp: { method: "passphrase", passphrase: "correct horse battery staple" },
+          });
+        } catch (e) {
+          expect(e).toBeInstanceOf(VaultdError);
+        }
+        // Whoever asks, with whatever call and identity, an approved card of this kind is no receipt.
+        for (const [tool, args] of calls) {
+          for (const who of [
+            { runId: "run_1", employeeId: "emp_1", tokenId: "tok_1" },
+            { runId: made.requestedBy, employeeId: "emp_1", tokenId: made.id },
+            { runId: made.requestedBy, employeeId: made.requestedBy, tokenId: "tok_1" },
+          ]) {
+            await expect(
+              env.core.approvals.redeem(made.id, tool, args, who),
+            ).rejects.toBeInstanceOf(VaultdError);
+          }
+        }
+        expect(env.audit.byAction("receipt.minted")).toHaveLength(0);
+      }),
+      params("cards/decision", 120, 5),
+    );
+    expect(created).toBeGreaterThan(20);
+  });
+});

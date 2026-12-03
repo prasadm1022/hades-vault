@@ -459,7 +459,7 @@ describe("fuzz: every route answers with a result or a typed refusal", () => {
           c.on("connect", () => {
             c.write(bytes);
             // A half request is closed by us after a moment, so the case cannot wait on a timeout.
-            setTimeout(() => c.end(), 150);
+            setTimeout(() => c.end(), 60);
           });
         }),
       );
@@ -491,10 +491,10 @@ describe("fuzz: every route answers with a result or a typed refusal", () => {
           if (m && !out.includes('"ok":true')) expect(Number(m[1])).toBeGreaterThanOrEqual(400);
         },
       ),
-      params("routes/raw-socket", 40, 10),
+      params("routes/raw-socket", 40, 100),
     );
     await alive();
-  });
+  }, 120_000);
 });
 
 /** `send`, but with control over whether the harness adds the bearer header. */

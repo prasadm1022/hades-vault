@@ -13,7 +13,8 @@
  * Properties the tests pin down:
  * - Output marks what was removed as `[REDACTED:<rule>]` and leaves the rest of the text alone.
  * - Idempotent: `scrub(scrub(x)) === scrub(x)`. Existing markers are opaque barriers (nothing
- *   matches inside or across one) and the scan repeats until the text stops changing, so a
+ *   matches inside or across one; only markers with an id this scrubber writes count, so a
+ *   lookalike cannot hide a value) and the scan repeats until the text stops changing, so a
  *   token that only becomes visible once its neighbour is replaced is still caught. If that does
  *   not settle within `MAX_PASSES`, the whole text is withheld (fail closed).
  * - Linear time: the automaton is O(n), every rule is bounded, a pass is O(n + matches).
@@ -34,6 +35,8 @@ export const EXACT_RULE_ID = "vault-secret";
 export const REDACTION_MARKER = /\[REDACTED:[a-z0-9-]{1,48}\]/g;
 /** What `scrub` returns when it cannot reach a fixed point. Itself a fixed point. */
 export const UNSCRUBBABLE = "[REDACTED:unscrubbable]";
+/** Marker ids written by code that is not a rule: `sanitize` and the fail-closed answers. */
+const FIXED_MARKER_IDS = ["unscrubbable", "too-deep"] as const;
 const MAX_PASSES = 8;
 const MAX_RETIRED = 256;
 const MAX_DEPTH = 64;
@@ -55,6 +58,8 @@ export interface ScrubberOptions {
 
 export class Scrubber implements SecretValueSink {
   readonly #rules: readonly DetectionRule[];
+  /** The ids this scrubber writes into markers. Only a marker with one of these is a barrier. */
+  readonly #markerIds: ReadonlySet<string>;
   readonly #active = new Map<string, { value: string; variants: string[] }>();
   readonly #retired: string[][] = [];
   #ac: AhoCorasick | undefined;
@@ -62,6 +67,11 @@ export class Scrubber implements SecretValueSink {
 
   constructor(opts: ScrubberOptions = {}) {
     this.#rules = opts.rules ?? DETECTION_RULES;
+    this.#markerIds = new Set([
+      EXACT_RULE_ID,
+      ...FIXED_MARKER_IDS,
+      ...this.#rules.map((r) => r.id),
+    ]);
   }
 
   get ruleIds(): readonly string[] {
@@ -151,7 +161,12 @@ export class Scrubber implements SecretValueSink {
   }
 
   #pass(text: string): string {
-    const markers = [...text.matchAll(REDACTION_MARKER)];
+    // Only a marker this scrubber could have written is an opaque barrier. A lookalike that anyone
+    // else typed, such as `[REDACTED:` + a lower-case secret + `]`, is ordinary text: otherwise
+    // wrapping a value in brackets would carry it through unscrubbed.
+    const markers = [...text.matchAll(REDACTION_MARKER)].filter((m) =>
+      this.#markerIds.has(m[0].slice("[REDACTED:".length, -1)),
+    );
     if (markers.length === 0) return this.#segment(text);
     let out = "";
     let at = 0;
