@@ -35,7 +35,7 @@ import type { ToolCatalog } from "./catalog";
 import { callLimits, type EgressBroker } from "./egress/broker";
 import type { RunCounters } from "./counters";
 import { ApprovalError, ReceiptError, VaultdError } from "./errors";
-import { hostAllowed, pathAllowed, resolveGrant, toolMatches } from "./grants";
+import { resolveGrant, toolMatches } from "./grants";
 import type { ReceiptBook } from "./receipts";
 import { Mutex } from "./store";
 import { scopeOf, type TaintTracker } from "./taint";
@@ -375,9 +375,10 @@ export class Gateway implements GatewayPort {
       const cls = this.o.catalog.classify(call);
       ctx.cls = cls;
 
-      // 6. grant
-      const eff = resolveGrant(claims.grants, call.tool, cls);
-      if (!eff) {
+      // 6. grant, judged one grant at a time (F8): the call is allowed only if one single grant
+      // allows the tool, the class and everywhere the call goes, under that grant's own cap.
+      const any = resolveGrant(claims.grants, call.tool, cls);
+      if (!any) {
         const toolGranted = claims.grants.some((g) => toolMatches(g.tool, call.tool));
         return deny(
           toolGranted ? "class-not-granted" : "tool-not-granted",
@@ -386,23 +387,33 @@ export class Gateway implements GatewayPort {
             : `tool ${ctx.tool} is not granted`,
         );
       }
-
-      // 6b. where the call goes: a push's URL is bound into the call, so check it against the
-      // grant's hosts and roots (F6). A network push needs hosts to be named.
+      // 6b. where the call goes: a push's URL is bound into the call, a file call names a path,
+      // a fetch names a host (F6, F8). A network push needs hosts to be named.
       const target = this.o.catalog.targetOf(call);
       if (target?.invalid) return deny("invalid-target", target.invalid);
-      if (target?.host !== undefined) {
-        const hosts = eff.constraints.hosts;
-        if (hosts === undefined ? target.requireHosts === true : !hostAllowed(hosts, target.host))
-          return deny(
-            "host-not-granted",
-            hosts === undefined
-              ? `${ctx.tool} to a network host needs a grant that names its hosts`
-              : `host ${target.host} is not granted for ${ctx.tool}`,
+      let eff = target ? resolveGrant(claims.grants, call.tool, cls, target) : any;
+      // A vault-side tool (net.fetch) enforces its own hosts and says why it refused, with its own
+      // audit entry: it runs under the first grant, never under a mix.
+      if (!eff && this.executors.has(call.tool)) eff = any;
+      if (!eff) {
+        const hostWhy =
+          target?.hosts !== undefined &&
+          !any.candidates.some((g) =>
+            resolveGrant([g], call.tool, cls, {
+              hosts: target.hosts,
+              ...(target.requireHosts ? { requireHosts: true } : {}),
+            }),
           );
-      }
-      if (target?.path !== undefined && !pathAllowed(eff.constraints.roots, target.path))
+        if (hostWhy) {
+          return any.candidates.every((g) => g.constraints.hosts === undefined)
+            ? deny(
+                "host-not-granted",
+                `${ctx.tool} to a network host needs a grant that names its hosts`,
+              )
+            : deny("host-not-granted", `host ${target?.hosts?.[0]} is not granted for ${ctx.tool}`);
+        }
         return deny("path-not-granted", `that path is outside the roots granted for ${ctx.tool}`);
+      }
 
       // 7. taint
       const taint = await this.o.taint.current(claims);
@@ -413,19 +424,30 @@ export class Gateway implements GatewayPort {
         });
       }
 
-      // 8. caps (peek first so a refused call spends nothing)
-      const limits = callLimits(claims.grants, call.tool, cls);
+      // 8. caps (peek first so a refused call spends nothing). The call runs under the first
+      // candidate grant that has room under its own cap, with that grant's constraints alone.
       const total =
         claims.budget.maxToolCalls !== undefined
           ? [{ name: "#total", max: claims.budget.maxToolCalls }]
           : [];
-      const peek = await this.o.counters.peek(claims.sub, limits, total);
-      if (!peek.ok) {
+      let chosen: (typeof eff.candidates)[number] | undefined;
+      let blockedBy: string | undefined;
+      for (const g of eff.candidates) {
+        const peek = await this.o.counters.peek(claims.sub, callLimits([g], call.tool, cls), total);
+        if (peek.ok) {
+          chosen = g;
+          break;
+        }
+        blockedBy ??= peek.name;
+      }
+      if (!chosen) {
         return deny(
-          peek.name === "#total" ? "budget" : "cap",
-          peek.name === "#total" ? "run tool-call budget exhausted" : "per-run call cap reached",
+          blockedBy === "#total" ? "budget" : "cap",
+          blockedBy === "#total" ? "run tool-call budget exhausted" : "per-run call cap reached",
         );
       }
+      const limits = callLimits([chosen], call.tool, cls);
+      const constraints = { ...chosen.constraints };
 
       // 9. approval or policy receipt
       let receiptId: string | undefined;
@@ -511,7 +533,7 @@ export class Gateway implements GatewayPort {
         kind: "allow",
         claims,
         actionClass: cls,
-        constraints: eff.constraints,
+        constraints,
         args: parsedArgs,
         ...(receiptId ? { receiptId } : {}),
       };

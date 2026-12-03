@@ -142,6 +142,13 @@ Windows has not been run: the loopback-TCP path is exercised on Linux only.
   not only the remote's name. The gateway refuses a push with no URL, credentials in it, `ext::`, an
   unknown scheme or a relative path; a network push needs a grant that names the host (an absent
   `hosts` is not enough, unlike for `net.fetch`); a local remote must be inside the grant's roots.
+- **One grant allows a call, under its own cap (F8).** When several grants match a tool and class, each
+  is judged on its own: the call is allowed only if a single grant allows the tool, the class and
+  everywhere the call goes (the catalog names the targets: a file call's path, a fetch's host, a git
+  call's `cwd` and push URL), and it runs under the first such grant that has room under its own
+  `maxCallsPerRun`, with that grant's constraints alone. Roots from one grant are never paired with the
+  cap of another (`/a` with cap 1 and `/b` with cap 100 is not 100 calls into `/a`), and each grant's
+  calls are counted on its own. `resolveGrant` returns the candidates and the first one's constraints.
 - **Receipts never leave.** The gateway mints and consumes receipts itself; callers only name an
   approved card. The runtime port's `redeem` always refuses.
 - **Keys are per process.** Signing and receipt keys are generated at start and never written

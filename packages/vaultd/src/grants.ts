@@ -312,41 +312,84 @@ function dedupe(grants: Grant[]): Grant[] {
   return [...seen.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, g]) => g);
 }
 
-/** What a set of grants allows for one (tool, class): merged constraints, or undefined. */
+/**
+ * What one call touches, for holding it to a grant's `roots` and `hosts` (finding F8). A path may
+ * be relative, as the runtime's file tools take it: it is read from the first root of the grant
+ * that is being tried, exactly as the tool will read it.
+ */
+export interface GrantTarget {
+  paths?: string[];
+  hosts?: string[];
+  /** The grant must name hosts: for this call "no host limit" is not enough. */
+  requireHosts?: boolean;
+}
+
+/** Does this one grant allow every path and host the call touches? Lexical: tools check real paths. */
+export function grantAllows(g: Grant, t: GrantTarget): boolean {
+  const roots = g.constraints.roots;
+  for (const p of t.paths ?? []) {
+    if (roots === undefined) continue;
+    if (roots.length === 0) return false;
+    const full = /^([A-Za-z]:)?[\\/]/.test(p) ? p : `${roots[0]}/${p}`;
+    if (!pathAllowed(roots, full)) return false;
+  }
+  for (const h of t.hosts ?? []) {
+    if (
+      g.constraints.hosts === undefined
+        ? t.requireHosts === true
+        : !hostAllowed(g.constraints.hosts, h)
+    )
+      return false;
+  }
+  return true;
+}
+
+/**
+ * What the grants allow for one (tool, class), judged one grant at a time. `candidates` are the
+ * grants that match the tool and class and, when a `target` is given, allow every path and host it
+ * names. `constraints` are the first candidate's own, never a mix: roots from one grant paired with
+ * the call cap of another would allow what neither granted (the reviewer's `/a` cap 1 and `/b`
+ * cap 100 gave 100 calls into `/a`). A caller that counts calls tries the candidates in order and
+ * runs the call under the first that has room, with that grant's constraints alone.
+ */
 export interface EffectiveGrant {
   tool: string;
   actionClass: ActionClass;
   constraints: Constraints;
-  /** The grant patterns that matched. */
+  /** The tool patterns of the candidates. */
   matched: string[];
+  /** Each grant that could allow the call, in a fixed order, with its own constraints. */
+  candidates: Grant[];
 }
 
-/**
- * Resolve the effective grant for a call. Several grants may match (for example `*` read and
- * `fs.*` write-local); they are a union, so roots and hosts are unioned (an unconstrained grant
- * makes the dimension unconstrained) and the call cap is the largest. Every merged value is
- * still within what each layer allowed, because each grant here is already an intersection.
- */
 export function resolveGrant(
   grants: Grant[],
   tool: string,
   actionClass: ActionClass,
+  target?: GrantTarget,
 ): EffectiveGrant | undefined {
-  const hits = grants.filter((g) => g.classes.includes(actionClass) && toolMatches(g.tool, tool));
-  if (hits.length === 0) return undefined;
-  const constraints: Constraints = {};
-  if (hits.every((g) => g.constraints.roots !== undefined)) {
-    constraints.roots = minimiseRoots(
-      hits.flatMap((g) => (g.constraints.roots as string[]).map(normaliseRoot)),
-    );
+  const candidates = grants.filter(
+    (g) =>
+      g.classes.includes(actionClass) &&
+      toolMatches(g.tool, tool) &&
+      (target === undefined || safeAllows(g, target)),
+  );
+  const first = candidates[0];
+  if (first === undefined) return undefined;
+  return {
+    tool,
+    actionClass,
+    constraints: { ...first.constraints },
+    matched: candidates.map((g) => g.tool),
+    candidates,
+  };
+}
+
+/** A path or host that cannot be read (a `..`, a bad host name) is not allowed. */
+function safeAllows(g: Grant, t: GrantTarget): boolean {
+  try {
+    return grantAllows(g, t);
+  } catch {
+    return false;
   }
-  if (hits.every((g) => g.constraints.hosts !== undefined)) {
-    constraints.hosts = normaliseHostList(hits.flatMap((g) => g.constraints.hosts as string[]));
-  }
-  if (hits.every((g) => g.constraints.maxCallsPerRun !== undefined)) {
-    constraints.maxCallsPerRun = Math.max(
-      ...hits.map((g) => g.constraints.maxCallsPerRun as number),
-    );
-  }
-  return { tool, actionClass, constraints, matched: hits.map((g) => g.tool) };
 }

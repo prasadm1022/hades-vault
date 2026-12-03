@@ -16,11 +16,14 @@ export interface CallDescription {
   facts: Record<string, string>;
 }
 
-/** Where a call goes, so the gateway can hold it to the grant's `hosts` and `roots`. */
+/**
+ * Where a call goes, so the gateway can hold it to a grant's `hosts` and `roots`. One grant must
+ * allow all of it (see `GrantTarget`).
+ */
 export interface CallTarget {
-  host?: string;
-  /** An absolute path the call writes to or reads from. */
-  path?: string;
+  /** Paths the call reads or writes; relative ones are read from the grant's first root. */
+  paths?: string[];
+  hosts?: string[];
   /** The grant must name hosts: for this call, "no host limit" is not enough. */
   requireHosts?: boolean;
   /** The call cannot be placed, so it is refused. The text is shown to the caller. */
@@ -217,7 +220,34 @@ export function pushTarget(args: Record<string, unknown>): CallTarget | undefine
       invalid:
         "that push URL is not allowed (credentials in it, ext::, an unknown scheme, or a relative path)",
     };
-  return t.kind === "network" ? { host: t.host, requireHosts: true } : { path: t.path };
+  return t.kind === "network" ? { hosts: [t.host], requireHosts: true } : { paths: [t.path] };
+}
+
+/** The directory a `git` call runs in (when it names one) and, for a push, where it pushes to. */
+export function gitTarget(args: Record<string, unknown>): CallTarget | undefined {
+  const push = pushTarget(args);
+  if (push?.invalid) return push;
+  const cwd = typeof args.cwd === "string" && args.cwd !== "" ? [args.cwd] : [];
+  const paths = [...cwd, ...(push?.paths ?? [])];
+  if (paths.length === 0 && !push) return undefined;
+  return {
+    ...(paths.length ? { paths } : {}),
+    ...(push?.hosts ? { hosts: push.hosts, requireHosts: true } : {}),
+  };
+}
+
+/** The file tools name one path (relative ones are read from the first root, as the tools do). */
+export function pathArgTarget(args: Record<string, unknown>): CallTarget | undefined {
+  return typeof args.path === "string" && args.path !== "" ? { paths: [args.path] } : undefined;
+}
+
+/** `net.fetch` goes to the host of its URL. An unreadable URL is left to the broker to refuse. */
+export function fetchTarget(args: Record<string, unknown>): CallTarget | undefined {
+  try {
+    return { hosts: [new URL(str(args.url)).hostname] };
+  } catch {
+    return undefined;
+  }
 }
 
 /** `net.fetch`: safe methods read, anything else writes to the outside world. */
@@ -262,12 +292,12 @@ function connectorTools(
  */
 export function defaultCatalog(): ToolCatalog {
   return new ToolCatalog([
-    { name: "fs.read", actionClass: "read" },
-    { name: "fs.list", actionClass: "read" },
-    { name: "fs.search", actionClass: "read" },
-    { name: "fs.write", actionClass: "write-local" },
-    { name: "fs.edit", actionClass: "write-local" },
-    { name: "fs.delete", actionClass: "write-local" },
+    { name: "fs.read", actionClass: "read", target: pathArgTarget },
+    { name: "fs.list", actionClass: "read", target: pathArgTarget },
+    { name: "fs.search", actionClass: "read", target: pathArgTarget },
+    { name: "fs.write", actionClass: "write-local", target: pathArgTarget },
+    { name: "fs.edit", actionClass: "write-local", target: pathArgTarget },
+    { name: "fs.delete", actionClass: "write-local", target: pathArgTarget },
     { name: "memory.read", actionClass: "read" },
     { name: "memory.write", actionClass: "write-local" },
     { name: "exec.run", actionClass: "write-local" },
@@ -275,7 +305,7 @@ export function defaultCatalog(): ToolCatalog {
       name: "git",
       actionClass: "irreversible",
       classify: classifyGit,
-      target: pushTarget,
+      target: gitTarget,
       describe: (a) => ({
         title: `git ${renderFact(str(a.subcommand))}`,
         summary: `Run git ${renderFact(str(a.subcommand))} in the workspace.`,
@@ -329,6 +359,7 @@ export function defaultCatalog(): ToolCatalog {
       name: "net.fetch",
       actionClass: "irreversible",
       classify: classifyFetch,
+      target: fetchTarget,
       untrustedOutput: true,
       taintSource: (a) => `web:${fetchHost(a)}`,
       describe: (a) => ({

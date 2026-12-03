@@ -31,6 +31,7 @@ import type { ToolCatalog } from "../catalog";
 import type { RunCounters } from "../counters";
 import { EgressError, VaultdError } from "../errors";
 import { hostAllowed, intersectHosts, resolveGrant } from "../grants";
+import { fetchTarget } from "../catalog";
 import { scopeOf, type TaintReader } from "../taint";
 import type { TokenVerifier } from "../tokens";
 import { classifyAddress } from "./ip";
@@ -131,17 +132,25 @@ export class EgressBroker implements EgressPort {
     const call = { tool: "net.fetch", args: parsed.data as Record<string, unknown> };
     const cls = this.o.catalog.classify(call);
     if (cls !== "read") return this.fail(claims, "write requests must go through the gateway");
-    const eff = resolveGrant(claims.grants, "net.fetch", cls);
-    if (!eff) return this.fail(claims, "net.fetch is not granted");
-    const take = await this.o.counters.take(
-      claims.sub,
-      callLimits(claims.grants, "net.fetch", cls),
+    if (!resolveGrant(claims.grants, "net.fetch", cls))
+      return this.fail(claims, "net.fetch is not granted");
+    // One grant must allow the host and have room under its own cap (F8).
+    // When none allows the host, the first grant still runs the request and `execute` refuses it
+    // with its own reason.
+    const eff =
+      resolveGrant(claims.grants, "net.fetch", cls, fetchTarget(parsed.data) ?? {}) ??
+      (resolveGrant(claims.grants, "net.fetch", cls) as NonNullable<
+        ReturnType<typeof resolveGrant>
+      >);
+    const total =
       claims.budget.maxToolCalls !== undefined
         ? [{ name: "#total", max: claims.budget.maxToolCalls }]
-        : [],
-    );
-    if (!take.ok) return this.fail(claims, "call cap reached");
-    return this.execute(parsed.data, { claims, constraints: eff.constraints });
+        : [];
+    for (const g of eff.candidates) {
+      const take = await this.o.counters.take(claims.sub, callLimits([g], "net.fetch", cls), total);
+      if (take.ok) return this.execute(parsed.data, { claims, constraints: { ...g.constraints } });
+    }
+    return this.fail(claims, "call cap reached");
   }
 
   private async fail(claims: CapabilityClaims, reason: string): Promise<never> {

@@ -218,7 +218,25 @@ describe("narrow properties", () => {
     );
   });
 
-  it("constraints are never wider than any layer's", () => {
+  it("every narrowed grant sits inside one single grant of every layer, never a mix (F8)", () => {
+    // The old property compared merged constraints: roots from one grant with the cap of another
+    // looked "within" the layers while neither grant allowed the pairing.
+    const within = (a: Grant["constraints"], b: Grant["constraints"]): boolean => {
+      if (b.roots !== undefined) {
+        if (a.roots === undefined) return false;
+        const outer = b.roots.map(normaliseRoot);
+        if (!a.roots.every((r) => outer.some((o) => rootCovers(o, normaliseRoot(r))))) return false;
+      }
+      if (b.hosts !== undefined) {
+        if (a.hosts === undefined) return false;
+        const outer = b.hosts;
+        if (!a.hosts.every((h) => outer.some((o) => hostPatternCovers(o, h)))) return false;
+      }
+      if (b.maxCallsPerRun !== undefined) {
+        if (a.maxCallsPerRun === undefined || a.maxCallsPerRun > b.maxCallsPerRun) return false;
+      }
+      return true;
+    };
     fc.assert(
       fc.property(layersArb, (layers) => {
         const out = narrow(layers);
@@ -226,30 +244,15 @@ describe("narrow properties", () => {
           for (const cls of ActionClass.options) {
             const eff = resolveGrant(out, tool, cls);
             if (!eff) continue;
-            for (const layer of layers) {
-              const l = resolveGrant(layer, tool, cls);
-              expect(l).toBeDefined();
-              if (l?.constraints.roots !== undefined) {
-                expect(eff.constraints.roots).toBeDefined();
-                for (const r of eff.constraints.roots ?? []) {
-                  expect(
-                    (l.constraints.roots ?? []).some((lr) => rootCovers(normaliseRoot(lr), r)),
-                  ).toBe(true);
-                }
-              }
-              if (l?.constraints.hosts !== undefined) {
-                expect(eff.constraints.hosts).toBeDefined();
-                for (const h of eff.constraints.hosts ?? []) {
-                  expect((l.constraints.hosts ?? []).some((lh) => hostPatternCovers(lh, h))).toBe(
-                    true,
-                  );
-                }
-              }
-              if (l?.constraints.maxCallsPerRun !== undefined) {
-                expect(eff.constraints.maxCallsPerRun).toBeDefined();
-                expect(eff.constraints.maxCallsPerRun as number).toBeLessThanOrEqual(
-                  l.constraints.maxCallsPerRun,
+            for (const g of eff.candidates) {
+              for (const layer of layers) {
+                const ok = layer.some(
+                  (lg) =>
+                    lg.classes.includes(cls) &&
+                    toolMatches(lg.tool, tool) &&
+                    within(g.constraints, lg.constraints),
                 );
+                expect(ok).toBe(true);
               }
             }
           }
@@ -257,6 +260,55 @@ describe("narrow properties", () => {
       }),
       { numRuns: 400 },
     );
+  });
+
+  it("judges each matching grant on its own: /a with cap 1 and /b with cap 100 are not /a with cap 100 (F8)", () => {
+    const grants = [
+      g("fs.write", ["write-local"], { roots: ["/a"], maxCallsPerRun: 1 }),
+      g("fs.write", ["write-local"], { roots: ["/b"], maxCallsPerRun: 100 }),
+    ];
+    const none = resolveGrant(grants, "fs.write", "write-local");
+    expect(none?.candidates).toHaveLength(2);
+    // Without a target the first grant's constraints are returned alone: no union of roots, no max cap.
+    expect(none?.constraints).toEqual({ roots: ["/a"], maxCallsPerRun: 1 });
+    const inA = resolveGrant(grants, "fs.write", "write-local", { paths: ["/a/x"] });
+    expect(inA?.candidates).toEqual([grants[0]]);
+    expect(inA?.constraints).toEqual({ roots: ["/a"], maxCallsPerRun: 1 });
+    const inB = resolveGrant(grants, "fs.write", "write-local", { paths: ["/b/deep/x"] });
+    expect(inB?.constraints).toEqual({ roots: ["/b"], maxCallsPerRun: 100 });
+    expect(resolveGrant(grants, "fs.write", "write-local", { paths: ["/c/x"] })).toBeUndefined();
+    expect(resolveGrant(grants, "fs.write", "write-local", { paths: ["/ab/x"] })).toBeUndefined();
+    expect(
+      resolveGrant(grants, "fs.write", "write-local", { paths: ["/a/../b/x"] }),
+    ).toBeUndefined();
+    // A relative path is read from the first root of the grant being tried, as the tools do.
+    expect(
+      resolveGrant(grants, "fs.write", "write-local", { paths: ["x"] })?.candidates,
+    ).toHaveLength(2);
+    expect(resolveGrant(grants, "fs.write", "write-local", { paths: ["../x"] })).toBeUndefined();
+  });
+
+  it("holds hosts to one grant too, and a call that needs hosts named is refused without them", () => {
+    const grants = [
+      g("net.fetch", ["read"], { hosts: ["api.example.com"], maxCallsPerRun: 1 }),
+      g("net.fetch", ["read"], { hosts: ["*.example.org"], maxCallsPerRun: 100 }),
+      g("net.fetch", ["read"]),
+    ];
+    const a = resolveGrant(grants, "net.fetch", "read", { hosts: ["api.example.com"] });
+    expect(a?.candidates.map((x) => x.constraints.maxCallsPerRun)).toEqual([1, undefined]);
+    const o = resolveGrant(grants, "net.fetch", "read", { hosts: ["x.example.org"] });
+    expect(o?.candidates.map((x) => x.constraints.maxCallsPerRun)).toEqual([100, undefined]);
+    const named = resolveGrant(grants, "net.fetch", "read", {
+      hosts: ["x.example.org"],
+      requireHosts: true,
+    });
+    expect(named?.candidates.map((x) => x.constraints.maxCallsPerRun)).toEqual([100]);
+    expect(
+      resolveGrant([grants[2] as Grant], "net.fetch", "read", {
+        hosts: ["h.io"],
+        requireHosts: true,
+      }),
+    ).toBeUndefined();
   });
 
   it("adding a layer never widens the result", () => {

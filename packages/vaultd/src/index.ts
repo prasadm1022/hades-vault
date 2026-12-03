@@ -18,9 +18,11 @@ export {
   pathAllowed,
   rootCovers,
   resolveGrant,
+  grantAllows,
   isValidToolName,
   MAX_GRANTS,
   type EffectiveGrant,
+  type GrantTarget,
 } from "./grants";
 export {
   ToolCatalog,
@@ -28,6 +30,9 @@ export {
   classifyGit,
   classifyFetch,
   pushTarget,
+  gitTarget,
+  pathArgTarget,
+  fetchTarget,
   renderFact,
   maxClass,
   type ToolDescriptor,
