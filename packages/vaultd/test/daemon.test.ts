@@ -9,6 +9,7 @@ import {
   keystorePassphraseVerifier,
   runVaultd,
   startVaultd,
+  workspaceCeiling,
   VaultClient,
   type Endpoint,
   type RunningVaultd,
@@ -32,12 +33,15 @@ let daemon: RunningVaultd | undefined;
 const transport = new FakeTransport();
 const dns = new FakeDns({ "api.example.com": [["93.184.216.34"]] });
 
+// The operator's ceiling always pins file roots (F12); these tests use a workspace under `dir`.
+const rooted = () => workspaceCeiling([join(dir, "workspace")]);
+
 const start = async (v: Vault, ceiling?: Parameters<typeof startVaultd>[0]["ceiling"]) =>
   startVaultd({
     vault: v,
     runtime: { kind: "unix", path: join(dir, "runtime.sock") },
     console: { kind: "unix", path: join(dir, "console.sock") },
-    ...(ceiling ? { ceiling } : {}),
+    ceiling: ceiling ?? rooted(),
     clock: new FakeClock(Date.now()),
     core: { egress: { transport, dns } },
     unsafeTestKdf: unsafeTestKdfParams,
@@ -180,6 +184,7 @@ describe("vaultd on a real vault", () => {
     daemon = await startVaultd({
       vault,
       runtime: { kind: "unix", path: join(dir, "only-runtime.sock") },
+      ceiling: rooted(),
       clock: new FakeClock(Date.now()),
       unsafeTestKdf: unsafeTestKdfParams,
     });
@@ -194,6 +199,7 @@ describe("vaultd on a real vault", () => {
         vault,
         runtime: { kind: "unix", path: join(dir, "runtime.sock") },
         console: { kind: "unix", path: join(dir, "console.sock") },
+        ceiling: rooted(),
         clock,
         core: { egress: { transport, dns }, stepUp: { globalMaxFailures: 3, maxFailures: 50 } },
         unsafeTestKdf: unsafeTestKdfParams,
@@ -258,7 +264,7 @@ describe("vaultd on a real vault", () => {
     await expect(issue()).rejects.toMatchObject({ code: "killed" });
     await ui.resetKill("alice", proof);
     // The old token is dead for two reasons: the epoch moved, and the signing key is new.
-    const call = { id: "c", tool: "fs.read", args: { path: "/a" } };
+    const call = { id: "c", tool: "fs.read", args: { path: join(dir, "workspace", "a") } };
     expect(await runtime.authorize(call, old.token)).toMatchObject({ status: "deny" });
     expect((await runtime.authorize(call, (await issue()).token)).status).toBe("allow");
     expect(vault.audit.verifyChain().ok).toBe(true);
@@ -276,6 +282,7 @@ describe("runVaultd (the start-up sequence behind main.ts and `hades vault serve
     const finished = runVaultd({
       dir: join(dir, "vault"),
       runDir: join(dir, "run"),
+      ceiling: rooted(),
       passphrase: PASS,
       unsafeTestKdf: unsafeTestKdfParams,
       signal: stop.signal,

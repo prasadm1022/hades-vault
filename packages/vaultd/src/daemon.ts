@@ -13,7 +13,7 @@ import type { SecretStore, Vault, VaultOpenOptions } from "@hades/vault";
 import { createVaultdCore, type VaultdCore, type VaultdCoreOptions } from "./core";
 import type { SecretResolver } from "./egress/broker";
 import { createConsoleApi, createRuntimeApi } from "./api/local";
-import type { TokenCeilingOptions } from "./ceiling";
+import { requireRootedCeiling, type TokenCeilingOptions } from "./ceiling";
 import type { Endpoint } from "./api/protocol";
 import { VaultdServer, type ListenSpec, type ServerLimits } from "./api/server";
 import { keystorePassphraseVerifier } from "./passphrase";
@@ -45,8 +45,13 @@ export interface StartVaultdOptions {
   runtime: ListenSpec;
   /** Without it there is no console listener, so nothing can be approved over a socket. */
   console?: ListenSpec;
-  /** The user's own grant: one more layer in every token request, outside the runtime's reach. */
+  /**
+   * The user's own grant: one more layer in every token request, outside the runtime's reach. It
+   * must set filesystem `roots` on every grant, or vaultd does not start (F12).
+   */
   ceiling?: Grant[];
+  /** TEST ONLY: start without a rooted `ceiling`. Never set it in a deployment (F12). */
+  unsafeAllowUnrootedCeiling?: boolean;
   /**
    * Tools and reserved classes any token may hold (default: the catalog's tools, no reserved
    * class). A deployment that wants approval cards for money, publishing, deploys or irreversible
@@ -75,6 +80,8 @@ export interface RunningVaultd {
 }
 
 export async function startVaultd(o: StartVaultdOptions): Promise<RunningVaultd> {
+  // Before anything is built, so a refusal leaves nothing half-started (F12).
+  if (o.unsafeAllowUnrootedCeiling !== true) requireRootedCeiling(o.ceiling);
   const { vault } = o;
   const clock = o.clock ?? systemClock;
   const store = new SqliteStore(vault.db, clock);
@@ -103,6 +110,7 @@ export async function startVaultd(o: StartVaultdOptions): Promise<RunningVaultd>
       core,
       audit: vault.audit,
       ...(o.ceiling ? { ceiling: o.ceiling } : {}),
+      ...(o.unsafeAllowUnrootedCeiling ? { unsafeAllowUnrootedCeiling: true } : {}),
       ...(o.tokenCeiling ? { tokenCeiling: o.tokenCeiling } : {}),
     }),
     ...(o.console ? { console: createConsoleApi(core) } : {}),

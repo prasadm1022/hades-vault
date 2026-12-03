@@ -66,7 +66,7 @@ describe("vaultd as a process", () => {
     const made = await Vault.create({ dir: vaultDir, passphrase: PASS });
     made.vault.close();
 
-    child = launch(["--dir", vaultDir], `${PASS}\n`);
+    child = launch(["--dir", vaultDir, "--workspace", "/work"], `${PASS}\n`);
     const ready = await firstLine(child.stdout);
     expect(ready).toMatchObject({ event: "ready", version: "v1" });
     const runtime = ready.runtime as Endpoint;
@@ -123,7 +123,7 @@ describe("vaultd as a process", () => {
   it("refuses a wrong passphrase with a fixed message, and does not leave sockets", async () => {
     const vaultDir = join(dir, "vault");
     (await Vault.create({ dir: vaultDir, passphrase: PASS })).vault.close();
-    child = launch(["--dir", vaultDir], "not the passphrase\n");
+    child = launch(["--dir", vaultDir, "--no-workspace"], "not the passphrase\n");
     const err = await firstLine(child.stderr);
     expect(err).toEqual({ event: "error", message: "could not unlock the vault" });
     expect(await new Promise((r) => child!.once("exit", r))).toBe(1);
@@ -131,10 +131,28 @@ describe("vaultd as a process", () => {
   }, 60_000);
 
   it("refuses to run without a passphrase or with bad arguments", async () => {
-    child = launch(["--dir", join(dir, "vault")], "");
+    child = launch(["--dir", join(dir, "vault"), "--no-workspace"], "");
     expect(await firstLine(child.stderr)).toMatchObject({ event: "error" });
     await new Promise((r) => child!.once("exit", r));
     child = launch(["--nope"], "x\n");
     expect(await firstLine(child.stderr)).toEqual({ event: "error", message: "unknown argument" });
+  }, 60_000);
+
+  it("refuses to start without saying where the file tools may go, or both ways at once (F12)", async () => {
+    const message =
+      "give --workspace <dir> (the folder the file tools may touch) or --no-workspace";
+    for (const args of [
+      ["--dir", join(dir, "vault")],
+      ["--dir", join(dir, "vault"), "--workspace", dir, "--no-workspace"],
+    ]) {
+      child = launch(args, "x\n");
+      expect(await firstLine(child.stderr)).toEqual({ event: "error", message });
+      expect(await new Promise((r) => child!.once("exit", r))).toBe(1);
+    }
+    child = launch(["--dir", join(dir, "vault"), "--workspace"], "x\n");
+    expect(await firstLine(child.stderr)).toEqual({
+      event: "error",
+      message: "--workspace needs a folder",
+    });
   }, 60_000);
 });

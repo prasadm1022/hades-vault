@@ -14,7 +14,7 @@ import type { Grant } from "@hades/schemas";
 import type { Vault, VaultOpenOptions } from "@hades/vault";
 import { API_VERSION } from "./api/protocol";
 import type { ListenSpec } from "./api/server";
-import type { TokenCeilingOptions } from "./ceiling";
+import { rootedCeilingProblem, type TokenCeilingOptions } from "./ceiling";
 import { startVaultd } from "./daemon";
 
 export interface RunVaultdOptions {
@@ -26,8 +26,14 @@ export interface RunVaultdOptions {
   tcp?: boolean;
   /** The vault passphrase. The caller read it from a pipe, never from argv or the environment. */
   passphrase: string;
-  /** The user's own grant ceiling: one more layer in every token request. */
+  /**
+   * The user's own grant ceiling: one more layer in every token request. It must set filesystem
+   * `roots` on every grant (`workspaceCeiling([dir])`, or `[]` roots for no file access) or vaultd
+   * does not start (F12).
+   */
   ceiling?: Grant[];
+  /** TEST ONLY: start without a rooted `ceiling`. Never set it in a deployment (F12). */
+  unsafeAllowUnrootedCeiling?: boolean;
   /** Tools and reserved classes any token may hold; the default holds no reserved class. */
   tokenCeiling?: TokenCeilingOptions;
   /** TEST ONLY: accept the vault's test-strength KDF settings. */
@@ -59,6 +65,17 @@ export class VaultdStartError extends Error {
  * else that goes wrong after the ready line is left to the caller's fail-closed handlers.
  */
 export async function runVaultd(o: RunVaultdOptions): Promise<void> {
+  // First, before the passphrase is spent on a slow key derivation: a ceiling that pins no file
+  // roots is a configuration error, not something to find out after unlocking (F12).
+  const unrooted =
+    o.unsafeAllowUnrootedCeiling === true ? undefined : rootedCeilingProblem(o.ceiling);
+  if (unrooted) {
+    throw new VaultdStartError(
+      `vaultd: refusing to start: ${unrooted}. Set the operator ceiling with filesystem roots on ` +
+        "every grant (an empty list means no file access)",
+      "start",
+    );
+  }
   // Lazy on purpose: see the header.
   const { Vault: VaultOpener } = await import("@hades/vault");
   const dir = resolve(o.dir);
@@ -82,6 +99,7 @@ export async function runVaultd(o: RunVaultdOptions): Promise<void> {
         runtime: spec("runtime.sock"),
         console: spec("console.sock"),
         ...(o.ceiling ? { ceiling: o.ceiling } : {}),
+        ...(o.unsafeAllowUnrootedCeiling ? { unsafeAllowUnrootedCeiling: true } : {}),
         ...(o.tokenCeiling ? { tokenCeiling: o.tokenCeiling } : {}),
         ...kdf,
       });

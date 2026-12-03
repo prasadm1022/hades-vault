@@ -98,7 +98,14 @@ export {
   type TransportRequest,
   type TransportResponse,
 } from "./egress/transport";
-export { ceilingGrants, checkCeilingOptions, type TokenCeilingOptions } from "./ceiling";
+export {
+  ceilingGrants,
+  checkCeilingOptions,
+  requireRootedCeiling,
+  rootedCeilingProblem,
+  workspaceCeiling,
+  type TokenCeilingOptions,
+} from "./ceiling";
 export { createVaultdCore, type VaultdCore, type VaultdCoreOptions } from "./core";
 export { keystorePassphraseVerifier } from "./passphrase";
 export {

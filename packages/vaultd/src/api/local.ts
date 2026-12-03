@@ -5,7 +5,12 @@
 import type { AuditPort, Grant, TokenRequest } from "@hades/schemas";
 import { z } from "zod";
 import { approvalDeciderFacade, approvalPortFacade } from "../approvals";
-import { ceilingGrants, checkCeilingOptions, type TokenCeilingOptions } from "../ceiling";
+import {
+  ceilingGrants,
+  checkCeilingOptions,
+  requireRootedCeiling,
+  type TokenCeilingOptions,
+} from "../ceiling";
 import type { VaultdCore } from "../core";
 import { TokenError } from "../errors";
 import { narrow } from "../grants";
@@ -35,9 +40,15 @@ export interface RuntimeApiDeps {
   audit: AuditPort;
   /**
    * The user's own grant (for example the workspace roots), configured in vaultd and unreachable
-   * from the runtime. One more layer on every token request, on top of `tokenCeiling`.
+   * from the runtime. One more layer on every token request, on top of `tokenCeiling`. It must set
+   * filesystem `roots` on every grant, or the API is not created (F12).
    */
   ceiling?: Grant[];
+  /**
+   * TEST ONLY: create the API without a rooted `ceiling`. Never set it in a deployment: without
+   * roots a token's file tools reach every path the vaultd user can (F12).
+   */
+  unsafeAllowUnrootedCeiling?: boolean;
   /**
    * Which tools and which reserved classes any token may hold. Applied to every request, always:
    * the default holds no reserved class and only the catalog's tools, so a caller that asks for
@@ -53,6 +64,7 @@ export function createRuntimeApi(deps: RuntimeApiDeps): VaultPorts {
   // A typo in the operator's ceiling fails here, at wiring time, not on the first token.
   checkCeilingOptions(deps.tokenCeiling);
   if (deps.ceiling) narrow([deps.ceiling]);
+  if (deps.unsafeAllowUnrootedCeiling !== true) requireRootedCeiling(deps.ceiling);
   const gw = core.gateway;
   return {
     audit: {

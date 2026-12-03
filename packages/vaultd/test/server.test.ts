@@ -508,6 +508,7 @@ describe("Unix socket: where it lives and who can reach it", () => {
     dir = mkdtempSync(join(tmpdir(), "hv-vaultd-sock-"));
     const h = await makeHarness("in-process");
     api = createRuntimeApi({
+      unsafeAllowUnrootedCeiling: true,
       core: h.env.core,
       audit: h.env.audit,
       tokenCeiling: OPEN_CEILING,
@@ -597,6 +598,7 @@ describe("what the server says when things go wrong inside", () => {
   it("unexpected failures become a fixed message; vaultd errors are redacted and keep their code", async () => {
     const h = await makeHarness("in-process");
     const api = createRuntimeApi({
+      unsafeAllowUnrootedCeiling: true,
       core: h.env.core,
       audit: h.env.audit,
       tokenCeiling: OPEN_CEILING,

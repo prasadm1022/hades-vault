@@ -3,6 +3,11 @@
  * endpoint and nothing else.
  *
  *   node --import tsx packages/vaultd/src/main.ts --dir <vault dir> [--run-dir <dir>] [--tcp]
+ *       (--workspace <dir> [--workspace <dir> ...] | --no-workspace)
+ *
+ * The file tools are held to the workspace folders, or to nothing with `--no-workspace`; vaultd
+ * does not start with neither, because a token with no file roots reaches every path the vaultd
+ * user can (F12).
  *
  * The vault passphrase is read from the first line of stdin (never from argv or the
  * environment, where it would show up in `ps`). Once the sockets are listening, one JSON line
@@ -16,6 +21,8 @@
  */
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
+import type { Grant } from "@hades/schemas";
+import { workspaceCeiling } from "./ceiling";
 import { runVaultd, VaultdStartError } from "./run";
 
 const die = (message: string): never => {
@@ -23,19 +30,40 @@ const die = (message: string): never => {
   process.exit(1);
 };
 
-function parseArgs(argv: string[]): { dir: string; runDir?: string; tcp: boolean } {
+function parseArgs(argv: string[]): {
+  dir: string;
+  runDir?: string;
+  tcp: boolean;
+  ceiling: Grant[];
+} {
   let dir: string | undefined;
   let runDir: string | undefined;
   let tcp = false;
+  let noWorkspace = false;
+  const workspaces: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dir") dir = argv[++i];
     else if (a === "--run-dir") runDir = argv[++i];
     else if (a === "--tcp") tcp = true;
+    else if (a === "--workspace") {
+      const w = argv[++i];
+      if (!w) return die("--workspace needs a folder");
+      workspaces.push(resolve(w));
+    } else if (a === "--no-workspace") noWorkspace = true;
     else return die("unknown argument");
   }
   if (!dir) return die("--dir <vault directory> is required");
-  return { dir: resolve(dir), ...(runDir ? { runDir: resolve(runDir) } : {}), tcp };
+  if (noWorkspace === workspaces.length > 0) {
+    return die("give --workspace <dir> (the folder the file tools may touch) or --no-workspace");
+  }
+  return {
+    dir: resolve(dir),
+    ...(runDir ? { runDir: resolve(runDir) } : {}),
+    tcp,
+    // F12: the operator's ceiling always pins file roots; no workspace means roots of none.
+    ceiling: workspaceCeiling(workspaces),
+  };
 }
 
 async function readPassphrase(): Promise<string> {

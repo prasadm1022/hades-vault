@@ -40,6 +40,7 @@ export async function makeHarness(
   const env = opts.env ?? makeEnv({ approvals: { defaultTtlMs: 60_000 } });
   env.core.catalog.register({ name: "pay.send", actionClass: "money" });
   const runtime = createRuntimeApi({
+    unsafeAllowUnrootedCeiling: true,
     core: env.core,
     audit: env.audit,
     tokenCeiling: OPEN_CEILING,
