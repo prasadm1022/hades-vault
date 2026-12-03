@@ -105,7 +105,9 @@ export async function buildKit(
       {
         roles,
         definitions,
-        ...(o.skills ? { skills: new SkillRegistry({ root: paths.skillsDir, keyring: new Keyring() }) } : {}),
+        ...(o.skills
+          ? { skills: new SkillRegistry({ root: paths.skillsDir, keyring: new Keyring() }) }
+          : {}),
       },
       { level: "quarantine" },
     );

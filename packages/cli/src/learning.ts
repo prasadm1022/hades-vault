@@ -93,7 +93,10 @@ export async function unlockTraceKey(
   const master = await wrapper.unwrap(record, { vaultId: ks.vaultId });
   const keys = new KeyRing(master, ks.vaultId); // keeps its own copy
   master.fill(0);
-  return { cipher: new FieldTraceCipher(new FieldCipher(keys, "memory")), lock: () => keys.zeroize() };
+  return {
+    cipher: new FieldTraceCipher(new FieldCipher(keys, "memory")),
+    lock: () => keys.zeroize(),
+  };
 }
 
 export interface Learning {
@@ -153,7 +156,11 @@ export function openLearning(o: {
     audit: o.audit,
   });
   const book = new LessonBook({ store, clock, ids, scrub: vaultScrub, audit: o.audit });
-  const audit = (action: string, subject: string, data: Record<string, unknown>): Promise<unknown> =>
+  const audit = (
+    action: string,
+    subject: string,
+    data: Record<string, unknown>,
+  ): Promise<unknown> =>
     o.audit.append({ actor: "learning", action, subject, data }).catch(() => undefined);
 
   async function recordTeacherRun(rec: TeacherRunRecord): Promise<void> {

@@ -574,7 +574,8 @@ export const runCommand: CommandSpec = {
     "max-steps": { type: "string", description: "stop after this many stage attempts (100)" },
     "passphrase-stdin": {
       type: "boolean",
-      description: "with `hades learn on`: read the vault passphrase (to seal the trace) from stdin",
+      description:
+        "with `hades learn on`: read the vault passphrase (to seal the trace) from stdin",
     },
     teacher: {
       type: "string",

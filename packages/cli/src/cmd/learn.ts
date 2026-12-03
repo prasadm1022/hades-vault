@@ -221,7 +221,11 @@ function render(s: LearnStatus): string {
 }
 
 /** Best effort: the switch works with vaultd down; it is only not in the audit log then. */
-async function audited(inv: Invocation, action: string, data: Record<string, unknown>): Promise<boolean> {
+async function audited(
+  inv: Invocation,
+  action: string,
+  data: Record<string, unknown>,
+): Promise<boolean> {
   try {
     const c = await connect(inv.paths, { console: false });
     try {
@@ -246,7 +250,10 @@ async function turnOn(inv: Invocation, cfg: HadesConfig): Promise<Outcome> {
     // A real round trip through the vault's field cipher, so "on" means it works.
     const ref = { table: "traces", column: "sealed", rowId: "learn-on-check" } as const;
     if (key.cipher.open(ref, key.cipher.seal(ref, "ok")) !== "ok") {
-      throw new CliError(ExitCode.failure, "the trace cipher did not round-trip; recording stays off");
+      throw new CliError(
+        ExitCode.failure,
+        "the trace cipher did not round-trip; recording stays off",
+      );
     }
   } finally {
     key.lock();
