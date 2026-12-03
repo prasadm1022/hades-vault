@@ -1,0 +1,51 @@
+# hades-vault v0.1.0 (pre-release)
+
+**This is a pre-release, built in one autonomous pass. It has had no external security review. Do not use it to protect anything you cannot afford to lose.**
+
+hades-vault is an open-source framework for running a small company of AI employees. **Hades** is the framework: you direct it as CEO, give it a goal, and departments, teams and a fixed loop (brief, plan, build, verify, review, deliver, retro) work on it until you sign off. **Vault** is the private datastore and trust kernel: a separate process (`vaultd`) holds every key, and no agent can approve its own money or irreversible actions.
+
+## What is in this release
+
+- A TypeScript monorepo on Node 22 with 16 packages: schemas and ports, the vault (keystore, encrypted storage, secrets, scrubber, hash-chained audit log), `vaultd` (capability tokens, approval cards, single-use receipts, step-up checks, kill switch, egress broker, tool gateway, taint tracking), an agent runtime (providers, router, MCP client, built-in tools), skills (SKILL.md, scanner, signing, registry with quarantine), the company model (13 departments, goal intake, charters, HR, SOP engine, budgets, vetoes, sign-off), the learning plane and memory, a double-entry ledger, a paper trading engine, a connector SDK, department packs, coding-agent adapters, the `hades` command and a local approval console.
+- The `hades` command: `init`, `doctor`, `vault`, `console`, `goal`, `inbox`, `approve`, `deny`, `status`, `employees`, `teams`, `skills`, `packs`, `learn`, `audit`, `budget`, `kill`, `run`, `schedule`, `intake` and `demo`. `hades demo` runs a scripted company end to end, offline, in a throwaway vault.
+- Documentation: a user guide under `docs/`, and architecture, decisions, policies, the threat model, the internal security review, runbooks and a glossary under `knowledge/`. Claude Code skills for contributors are under `.claude/`.
+- The build plan as 124 tickets under `tickets/`. [`tickets/INDEX.md`](tickets/INDEX.md) is the record of what is done, partial, blocked or deferred.
+
+## Try it
+
+```
+npm ci
+npm run build
+node dist/hades.mjs demo
+```
+
+You need Node 22, and git 2.38 or newer for the `git` tool (older git ignores `safe.bareRepository`, so the tool refuses to run; `hades doctor` warns). The demo needs no key and no network. For a real vault, run `hades init` and read the recovery key runbook first: the recovery key is printed once.
+
+## What is simulated
+
+- Every model call in the tests, the gate suites and the demo is scripted or replayed. The gates test the machinery, not model quality. **A real model has never been called**: the Anthropic and OpenAI-compatible providers are tested against hand-written fixtures, so `hades run` has not been used with a live API.
+- Coding-agent teachers are fake CLI fixtures. Email and calendar connectors are mock-backed. Market data is replayed from files. Trading is **paper only**; nothing in this repository routes a live order.
+- Pack skills ship quarantined, and no run loads a skill body yet (HV-102, HV-124).
+- Distillation, promotion and graduation of lessons run in the tests and in the offline demo. `hades learn` shows what runs left behind and turns recording on or off; nothing learns from a live model, because none has been called.
+
+## Security status
+
+- **No external security review has happened** (HV-108 needs an independent firm). Four internal adversarial passes were run by reviewers who did not write the code; they found and fixed several high-severity issues (token layers chosen by the caller, taint laundering by re-minting a run id, a card redeemed by another run, bare-repository and multi-URL tricks in the git tool) and a number of lower ones. Findings, fixes and the risks that stay are in [`knowledge/security/review-internal.md`](knowledge/security/review-internal.md). An internal review is not a substitute for an external one.
+- Accepted residual risks, documented rather than fixed: whoever holds the issuer credential chooses run, ticket and employee ids (F9); a second-approver card cannot be approved until per-approver secrets are enrolled (F13); a teacher CLI runs as your OS user and can read what you can read (F19). The structural answer to the first and last is to run tool code and teachers in a container or as another OS user; nothing here does that for you.
+- The [threat model](knowledge/security/threat-model.md) lists what the design does not defend, and the [security invariants](knowledge/policies/security-invariants.md) are the rules every change is reviewed against.
+
+## Known limitations
+
+- Provider terms have not been reviewed by counsel (HV-006). Runs on closed providers are not recorded for learning until a lawyer approves that provider in the terms table.
+- The CI workflows have never run on hosted runners (HV-010), and macOS and Windows have not been run (HV-069).
+- No real accounting, bank, CRM, ads or broker connectors (HV-098), no licensed market data (HV-094), no OS keychain or hardware-key backends (HV-113), no SQLCipher backend (HV-112), no live trading (HV-116) and no auto-send rules (HV-117). Document production tools (HV-099), a skill signing command and pack activation (HV-124), optional weight training (HV-114) and a Rust port of vaultd (HV-115) are deferred.
+- Approving a card needs a person at a terminal, or the console on loopback with a presence check. This is on purpose.
+- The `git` tool pushes to network hosts the grant names; pushing to a local path is off by default.
+
+## Verify what you download
+
+The release attaches `hades.mjs` (the bundled command), its SHA-256, a CycloneDX SBOM, `THIRD_PARTY_NOTICES.md` and `LICENSE`, and a build provenance attestation for the bundle. Check the hash before you run it.
+
+## License
+
+MIT. Third-party code keeps its own license; see `THIRD_PARTY_NOTICES.md` and the license and reuse policy.

@@ -22,7 +22,7 @@ Nothing has been released. The first release, v0.1.0, is tracked by HV-122 and w
 
 ### Known limits
 
-- No external security review. The adversarial internal review has not run.
+- No external security review. Internal adversarial passes ran and their findings are fixed or recorded in `knowledge/security/review-internal.md`; an internal review is not a substitute.
 - Model calls in tests, gates and the demo are scripted or replayed. The gate suites test the machinery, not model quality.
 - Several tickets are partial or blocked on outside parties (counsel, an external review, real sandbox accounts, a licensed data feed, hardware keys). See `tickets/INDEX.md`.
 - Windows and macOS have not been run.
