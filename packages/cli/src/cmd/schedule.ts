@@ -15,8 +15,9 @@ import { runCommand } from "./work";
 
 /**
  * The SOP definitions that declare a schedule: those of the packs the loader accepts (the same
- * packs `run` installs). A bundled `hades.mjs` has no packs directory beside it, so there the
- * answer is an error that says so, not an empty list that would look like "nothing is scheduled";
+ * packs `run` installs). A `hades.mjs` copied away from its `packs` folder has no packs directory
+ * beside it, so there the answer is an error that says so, not an empty list that would look like
+ * "nothing is scheduled";
  * a pack the loader refuses is an error with the loader's own message, not an omission.
  */
 async function scheduledSops(ctx: CliContext): Promise<SopDefinition[]> {
@@ -29,7 +30,7 @@ async function scheduledSops(ctx: CliContext): Promise<SopDefinition[]> {
         ExitCode.failure,
         "the department packs could not be found, so no schedule is known",
         set.absent ??
-          "Packs are read from the packs directory of a source checkout; a bundled hades.mjs has none yet.",
+          "Packs are read from the packs folder beside hades.mjs (`dist/packs` after a build); keep the two together.",
       );
     }
     sops = set.packs.flatMap((p) => p.sops);

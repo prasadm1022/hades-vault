@@ -210,7 +210,7 @@ If you think something is wrong while vaultd is running, run `hades kill`. It re
 - Exit 3, `hades is not set up here yet`. Run `hades init`, or check `HADES_HOME`.
 - Exit 4, `vaultd is not running`. Run `hades vault start`.
 - `vaultd exited before it was ready`. The likeliest cause is a home path that is too long. Use a shorter one.
-- `hades packs list` and `hades schedule` fail from `dist/hades.mjs`: the bundle has no packs folder beside it. From a checkout, run `node --import tsx packages/cli/src/main.ts packs list`.
+- `hades packs list` and `hades schedule` need the packs folder beside `hades.mjs`. `npm run build` puts it there (`dist/packs`); if you copy `hades.mjs` somewhere else, copy `packs/` with it.
 
 ## Where next
 

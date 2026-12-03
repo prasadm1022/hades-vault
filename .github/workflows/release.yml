@@ -21,16 +21,28 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - name: Package
+        # hades.mjs reads the department packs from a `packs` folder beside itself, so the archive holds both.
+        run: |
+          pkg="hades-${GITHUB_REF_NAME}"
+          mkdir -p "dist/pkg/$pkg"
+          cp dist/hades.mjs dist/hades.mjs.LEGAL.txt LICENSE THIRD_PARTY_NOTICES.md "dist/pkg/$pkg/"
+          cp -r dist/packs "dist/pkg/$pkg/packs"
+          tar -C dist/pkg -czf "dist/$pkg.tar.gz" "$pkg"
+          (cd dist && sha256sum "$pkg.tar.gz" > "$pkg.tar.gz.sha256")
       - name: SBOM
         run: npm sbom --sbom-format cyclonedx --omit dev > dist/hades.sbom.cdx.json
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
-          subject-path: dist/hades.mjs
+          subject-path: |
+            dist/hades.mjs
+            dist/hades-*.tar.gz
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
+            "dist/hades-${GITHUB_REF_NAME}.tar.gz" "dist/hades-${GITHUB_REF_NAME}.tar.gz.sha256" \
             dist/hades.mjs dist/hades.mjs.sha256 dist/hades.sbom.cdx.json THIRD_PARTY_NOTICES.md LICENSE \
             --title "$GITHUB_REF_NAME" \
             --notes-file RELEASE_NOTES.md \

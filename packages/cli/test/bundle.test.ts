@@ -1,6 +1,14 @@
 /** `npm run build` makes one file that runs on its own: no install step, no node_modules next to it. */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +47,32 @@ describe("the bundled hades.mjs", () => {
       const doctor = run(["doctor", "--json"]);
       expect(doctor.status).toBe(3); // not set up here: a documented exit code
       expect(JSON.parse(doctor.stdout.trim()).ok).toBe(false);
+      // The packs ship in dist/packs, beside the bundle, and the bundle reads only from there.
+      const packs = run(["packs", "list", "--json"]);
+      expect(packs.status, packs.stderr).toBe(0);
+      const listed = JSON.parse(packs.stdout.trim()).result;
+      expect(listed.root).toBe(join(ROOT, "dist/packs"));
+      expect(listed.packs.map((x: { id: string }) => x.id)).toEqual(
+        expect.arrayContaining(["marketing", "software-development", "treasury-trading"]),
+      );
+      // A hades.mjs copied away on its own has no packs, and does not look in the folder above it.
+      mkdirSync(join(cwd, "stray/packs/not-ours"), { recursive: true });
+      mkdirSync(join(cwd, "stray/bin"), { recursive: true });
+      copyFileSync(BUNDLE, join(cwd, "stray/bin/hades.mjs"));
+      const lone = spawnSync(
+        process.execPath,
+        [join(cwd, "stray/bin/hades.mjs"), "packs", "list"],
+        {
+          cwd,
+          env: {
+            PATH: process.env.PATH ?? "",
+            NODE_NO_WARNINGS: "1",
+            HADES_HOME: join(cwd, "home"),
+          },
+          encoding: "utf8",
+        },
+      );
+      expect(lone.stdout + lone.stderr).toContain("there are no department packs to list");
       const demo = run(["demo", "--json"]);
       expect(demo.status, demo.stderr).toBe(0);
       expect(JSON.parse(demo.stdout.trim()).result).toMatchObject({ signedOff: true });

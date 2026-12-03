@@ -15,8 +15,22 @@ import { fail } from "./errors";
 import { sopProblems } from "./evidence";
 import { PERMISSIVE_LICENSES, PackManifest } from "./schema";
 
-/** Where the packs that ship with hades live: `packages/packs/packs`, next to `src`. */
-export const PACKS_ROOT = fileURLToPath(new URL("../packs", import.meta.url));
+/** Set by the build (`scripts/build.mjs`) and by nothing else: this code is running from `dist/hades.mjs`. */
+declare const __HADES_BUNDLED__: boolean | undefined;
+
+/**
+ * Where the packs that ship with hades live. From source that is `packages/packs/packs`, next to `src`.
+ * In the bundle every module is `hades.mjs`, so `../packs` would be a folder above `dist/` that this
+ * code did not put there (and would then try to load as packs): the build copies the packs to
+ * `dist/packs`, and the bundle looks only beside itself. A `hades.mjs` copied away alone has no packs,
+ * and `hades packs` says so instead of reaching for another folder.
+ */
+export const PACKS_ROOT = fileURLToPath(
+  new URL(
+    typeof __HADES_BUNDLED__ === "boolean" && __HADES_BUNDLED__ ? "./packs" : "../packs",
+    import.meta.url,
+  ),
+);
 
 const MAX_JSON_BYTES = 128 * 1024;
 

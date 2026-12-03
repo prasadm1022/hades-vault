@@ -109,8 +109,9 @@ hades (this program)                        vaultd = `hades vault serve`, detach
   skill's body into a prompt or supplies org's `skillLayerFor`, so a pack's SOP instructions and
   role reach the model and its skills do not (yet). A pack the loader refuses stops the command
   with its own message (`a department pack is refused (above-ceiling): ...`, exit 1) before vaultd
-  or a model is touched; nothing is skipped, half installed or audited. The bundled `hades.mjs` has no
-  packs directory beside it: `run` then says so and goes on with the built-in roles, `packs list`
+  or a model is touched; nothing is skipped, half installed or audited. The build copies the packs to
+  `dist/packs`, and the bundled `hades.mjs` reads them only from beside itself. A `hades.mjs` copied
+  away alone has no packs directory: `run` then says so and goes on with the built-in roles, `packs list`
   and `schedule` fail with that reason. `hades approve`, `deny` and `status` read the packs only
   when some run started under a pack's SOP (it cannot be resumed without its definition), and a
   pack that fails there is a warning, because the decision is already made in vaultd.
@@ -343,9 +344,10 @@ deploy); a token cannot even ask for money, publishing or the rest.
   prompt through something other than a tool result would not be redacted here.
 - **The key is in the run process.** One purpose key (not the master key) lives in the process that
   runs the agent loop for the length of a recorded run.
-- The packs directory is the one of a source checkout (or `CliContext.packsRoot`); a bundled
-  `hades.mjs` has none beside it and says so (`run` carries on with the built-in roles, which cannot
-  staff a pack-only role such as the marketer; `packs list` and `schedule` fail).
+- The packs directory is `packages/packs/packs` from source, `dist/packs` beside the bundle (the
+  build copies it), or `CliContext.packsRoot`. A `hades.mjs` copied away without it says so (`run`
+  carries on with the built-in roles, which cannot staff a pack-only role such as the marketer;
+  `packs list` and `schedule` fail). The bundle never looks in the folder above itself.
 - The site-terms gate judges the host a call asks for, not where a redirect ends. A `--teacher` CLI's
   own tools are off and its network is its own: outside vaultd's egress and outside the gate.
 - `audit check` runs in this process (it needs the passphrase), not inside vaultd; nothing writes

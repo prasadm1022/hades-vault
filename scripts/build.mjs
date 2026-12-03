@@ -2,7 +2,7 @@
 // Usage: npm run build
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -27,10 +27,15 @@ await build({
   banner: {
     js: "#!/usr/bin/env node\nimport { createRequire as __hvCreateRequire } from 'node:module';\nconst require = __hvCreateRequire(import.meta.url);",
   },
-  define: { __HADES_VERSION__: JSON.stringify(version) },
+  define: { __HADES_VERSION__: JSON.stringify(version), __HADES_BUNDLED__: "true" },
   legalComments: "linked",
   logLevel: "info",
 });
+
+// The packs are data the bundle reads from beside itself (see PACKS_ROOT in @hades/packs).
+const packsOut = resolve(dirname(outfile), "packs");
+rmSync(packsOut, { recursive: true, force: true });
+cpSync(resolve(root, "packages/packs/packs"), packsOut, { recursive: true });
 
 const sum = createHash("sha256").update(readFileSync(outfile)).digest("hex");
 writeFileSync(`${outfile}.sha256`, `${sum}  hades.mjs\n`);

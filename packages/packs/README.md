@@ -114,7 +114,7 @@ the department's roster in `@hades/org`, or HR cannot hire it and a test fails.
 - **Gates can only ask for an evidence kind.** `Evidence.kind` has no `legal-approval` kind, so SOPs that depend on Legal ask for a `citation` with ref `legal-approval:<id>`; the engine does not look behind a citation, and `src/compliance` checks the record at the send gate.
 - **A test run counts for `ledger` and `paper` tools.** Finance and Treasury have no `exec`, `data` or `audit` tool and a built-in verify gate that is a test run, so `producibleKinds` treats ledger checks and paper-engine checks as deterministic checks.
 - **Pack skills are unsigned.** There is no signing tool here and an agent must not hold the key.
-- **`PACKS_ROOT` is found from `import.meta.url`.** A bundled build must pass the packs folder to `loadAllPacks`.
+- **`PACKS_ROOT` is found from `import.meta.url`.** From source it is `../packs`; in the bundle (`__HADES_BUNDLED__`, set by `scripts/build.mjs`) it is `./packs` beside `hades.mjs`, where the build copies the packs, and nowhere else. A `hades.mjs` moved away from that folder has no packs.
 
 ## Decisions
 

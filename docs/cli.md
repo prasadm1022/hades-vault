@@ -221,7 +221,7 @@ List the department packs: the roles, SOPs and skills each adds.
 hades packs list
 ```
 
-Example: `hades packs list`. Prints a table (pack, department, version, roles, SOPs, skills with the number installed) and a footer. The bundled `dist/hades.mjs` has no packs folder beside it, so this exits 1 there. From a checkout it works: `node --import tsx packages/cli/src/main.ts packs list`. Exits 1 too if the loader refuses a pack.
+Example: `hades packs list`. Prints a table (pack, department, version, roles, SOPs, skills with the number installed) and a footer. The packs are read from the `packs` folder beside `hades.mjs` (`npm run build` creates `dist/packs`); a `hades.mjs` copied away on its own has none, and this exits 1 there. Exits 1 too if the loader refuses a pack.
 
 ## learn
 

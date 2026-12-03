@@ -142,10 +142,11 @@ npx eslint packages/packs && npx prettier --check packages/packs
 npm run check:license
 ```
 
-Use scripted providers and fake clocks. No test may use the network. To see what a pack adds, run `hades packs list` from a source checkout:
+Use scripted providers and fake clocks. No test may use the network. To see what a pack adds, run `hades packs list`, from the built bundle or from source:
 
 ```
+npm run build && node dist/hades.mjs packs list
 node --import tsx packages/cli/src/main.ts packs list
 ```
 
-A pack the loader refuses stops `run`, `packs list` and `schedule` with its own message, before vaultd is asked anything. The bundled `dist/hades.mjs` has no packs folder beside it, so it cannot list packs.
+A pack the loader refuses stops `run`, `packs list` and `schedule` with its own message, before vaultd is asked anything. The build copies the packs to `dist/packs`, and `dist/hades.mjs` reads them from there; a `hades.mjs` copied away on its own has no packs folder beside it, so it cannot list packs.
