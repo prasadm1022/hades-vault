@@ -11,7 +11,13 @@ import { SqliteOrgStore } from "@hades/org";
 import { PACKS_ROOT } from "@hades/packs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ExitCode, HadesConfig, type CliContext } from "../src";
-import { SOP, marketingPacksRoot, marketingProvider, openMarketingTicket } from "./pack-helpers";
+import {
+  SOP,
+  marketingPacksRoot,
+  marketingProvider,
+  openMarketingTicket,
+  prepareMarketing,
+} from "./pack-helpers";
 import { hades, initHome, makeHome, startInProcessDaemon, type Daemon, type Home } from "./helpers";
 
 let h: Home;
@@ -182,6 +188,105 @@ describe("a scheduled marketing ticket in the CLI", () => {
     const json = await hades(h.home, ["status", "--json"], { ctx: { packsRoot: bad } });
     expect(json.err).toBe("");
     expect(json.json().ok).toBe(true);
+  });
+});
+
+describe("the digest from one timer entry", () => {
+  interface Tick {
+    due: number;
+    opened: { slot: string; ticketId: string; missed: number }[];
+    runs: { ticketId: string; exit: number; result?: { status: string } }[];
+  }
+
+  it("opens and runs each slot's digest; a slot that was missed is a gap, not backfilled", async () => {
+    const root = marketingPacksRoot(scratch);
+    const seen = { systems: [] as string[], tasks: [] as string[] };
+    // the clock is a fake and the model a script: the timer is the user's cron, called with --run
+    const at = (iso: string): Partial<CliContext> => ({
+      packsRoot: root,
+      now: () => new Date(iso),
+      makeProvider: marketingProvider(seen),
+      makeTools: () => [],
+    });
+    const tick = async (iso: string) => {
+      const r = await hades(h.home, ["schedule", "run-due", "--run", "--json"], { ctx: at(iso) });
+      return { r, res: r.json().result as unknown as Tick };
+    };
+    await prepareMarketing(h, at("2026-11-28T12:00:00Z"));
+
+    const first = await tick("2026-11-28T12:00:00Z");
+    expect(first.r.code, first.r.out + first.r.err).toBe(0);
+    expect(first.res.opened).toHaveLength(1);
+    expect(first.res.runs).toEqual([
+      expect.objectContaining({
+        ticketId: first.res.opened[0]?.ticketId,
+        exit: 0,
+        result: expect.objectContaining({ status: "completed" }),
+      }),
+    ]);
+
+    // the timer fires again inside the same slot: nothing is due, nothing runs twice
+    const again = await tick("2026-11-28T12:30:00Z");
+    expect(again.res).toMatchObject({ due: 0, opened: [], runs: [] });
+
+    // six hours on: the next slot, and only that one
+    const next = await tick("2026-11-28T18:05:00Z");
+    expect(next.res.opened).toHaveLength(1);
+    expect(next.res.opened[0]?.slot).toMatch(/^2026-11-28T18:00/);
+    expect(next.res.runs.map((r) => r.exit)).toEqual([0]);
+
+    // the timer was dead for two days: the current slot runs, the six in between are gaps
+    const late = await tick("2026-11-30T12:10:00Z");
+    expect(late.res.opened).toHaveLength(1);
+    expect(late.res.opened[0]).toMatchObject({ missed: 6 });
+    expect(late.res.runs.map((r) => r.exit)).toEqual([0]);
+
+    org((s) => {
+      const tickets = s.tickets.list();
+      expect(tickets).toHaveLength(3);
+      expect(tickets.map((t) => t.status)).toEqual(["done", "done", "done"]);
+      expect(s.sopRuns.list().map((r) => r.definitionId)).toEqual([SOP, SOP, SOP]);
+      // one team and three people for every slot: a schedule does not hire anew every six hours
+      expect(s.teams.list()).toHaveLength(1);
+      expect(s.employees.list()).toHaveLength(3);
+    });
+    expect(
+      d.vault.audit.list({ limit: 2000 }).filter((e) => e.action.endsWith("run.team-reused")),
+    ).toHaveLength(2);
+    expect(seen.systems.filter((t) => t.includes("Marketer in Marketing.")).length).toBeGreaterThan(
+      2,
+    );
+  });
+
+  it("does not stop at a ticket that cannot run, and reports the worst exit", async () => {
+    const root = marketingPacksRoot(scratch);
+    const at = (iso: string, over: Partial<CliContext> = {}): Partial<CliContext> => ({
+      packsRoot: root,
+      now: () => new Date(iso),
+      makeProvider: marketingProvider({ systems: [], tasks: [] }),
+      makeTools: () => [],
+      ...over,
+    });
+    await prepareMarketing(h, at("2026-11-28T12:00:00Z"));
+    // no budget for the month the timer fires in: the slot opens, the run waits for a person
+    const r = await hades(h.home, ["schedule", "run-due", "--run", "--json"], {
+      ctx: at("2026-12-02T12:00:00Z"),
+    });
+    expect(r.code).toBe(ExitCode.waiting);
+    const res = r.json().result as unknown as {
+      runs: { exit: number; result: { status: string } }[];
+    };
+    expect(res.runs).toEqual([
+      expect.objectContaining({
+        exit: ExitCode.waiting,
+        result: expect.objectContaining({ status: "awaiting-budget" }),
+      }),
+    ]);
+    // --run belongs to run-due
+    const bad = await hades(h.home, ["schedule", "list", "--run"], {
+      ctx: at("2026-12-02T12:00:00Z"),
+    });
+    expect(bad.code).toBe(ExitCode.usage);
   });
 });
 

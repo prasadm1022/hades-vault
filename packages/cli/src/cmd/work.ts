@@ -29,6 +29,7 @@ import {
   budgetRows,
   describeApplied,
   dollars,
+  freeTeamOfCharter,
   openCompany,
   parseDollars,
   reconcile,
@@ -41,6 +42,7 @@ import { CliError, ExitCode } from "../exit";
 import { clean } from "../io";
 import { startLearning, type Learning } from "../learning";
 import { buildKit } from "../packs";
+import { isSlotTicket } from "../schedule";
 import { count, countsText, renderCard, table } from "../render";
 import { buildRunner } from "../runner";
 import { openScrapeGuard } from "../scrape";
@@ -696,15 +698,32 @@ export const runCommand: CommandSpec = {
       const ticket = company.store.tickets.get(ticketId as string);
       if (!ticket) throw new CliError(ExitCode.failure, `no ticket ${clean(ticketId ?? "")}`);
       if (!company.store.sopRuns.get(ticket.id)) {
-        const formed = await company.org.hr.formTeam({
-          department: ticket.department,
-          needs: defaultNeeds(ticket.department),
-          charterId: ticket.charterId,
-        });
-        progress(
-          `team ${formed.team.id} ${formed.reused ? "reused" : `formed with ${formed.members.length} member(s)`}`,
-        );
-        await company.org.sop.start(ticket.id, formed.team.id);
+        const needs = defaultNeeds(ticket.department);
+        // A slot ticket of a schedule goes to the team its charter already has, when that team is
+        // free: asking HR would hire a new team for every slot (see `freeTeamOfCharter`).
+        const own = isSlotTicket(ticket.id)
+          ? freeTeamOfCharter(company.store, ticket, needs)
+          : undefined;
+        if (own) {
+          await company.org.deps.audit.append({
+            actor: "cli",
+            action: "run.team-reused",
+            subject: own.id,
+            data: { ticketId: ticket.id, charterId: ticket.charterId },
+          });
+          progress(`team ${own.id} reused (this charter's own team)`);
+          await company.org.sop.start(ticket.id, own.id);
+        } else {
+          const formed = await company.org.hr.formTeam({
+            department: ticket.department,
+            needs,
+            charterId: ticket.charterId,
+          });
+          progress(
+            `team ${formed.team.id} ${formed.reused ? "reused" : `formed with ${formed.members.length} member(s)`}`,
+          );
+          await company.org.sop.start(ticket.id, formed.team.id);
+        }
       }
       let state = company.store.sopRuns.require(ticket.id);
       for (let i = 0; i < maxSteps; i++) {

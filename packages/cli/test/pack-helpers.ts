@@ -75,9 +75,9 @@ export const marketingProvider =
 
 /**
  * A charter a person already confirmed (put straight into the store: routing is not under test), a
- * budget, the schedule enabled for it, and one `run-due`. Returns the ticket that slot opened.
+ * budget, and the schedule enabled for it. Nothing is opened yet.
  */
-export async function openMarketingTicket(h: Home, ctx: Partial<CliContext>): Promise<string> {
+export async function prepareMarketing(h: Home, ctx: Partial<CliContext>): Promise<void> {
   const store = new SqliteOrgStore(h.paths.orgDb);
   try {
     store.goals.put({
@@ -86,7 +86,7 @@ export async function openMarketingTicket(h: Home, ctx: Partial<CliContext>): Pr
       source: "console",
       status: "active",
       taint: { tainted: false, sources: [] },
-      createdAt: "2026-11-30T12:00:00.000Z",
+      createdAt: "2026-11-01T00:00:00.000Z",
     });
     store.charters.put({
       id: CHARTER,
@@ -112,6 +112,11 @@ export async function openMarketingTicket(h: Home, ctx: Partial<CliContext>): Pr
     const r = await hades(h.home, [...argv, "--json"], { ctx, io });
     if (r.code !== 0) throw new Error(`${argv.join(" ")} failed: ${r.out} ${r.err}`);
   }
+}
+
+/** `prepareMarketing`, then one `run-due`. Returns the ticket that slot opened. */
+export async function openMarketingTicket(h: Home, ctx: Partial<CliContext>): Promise<string> {
+  await prepareMarketing(h, ctx);
   const due = await hades(h.home, ["schedule", "run-due", "--json"], { ctx });
   const opened = (due.json().result as { opened?: { ticketId: string }[] } | undefined)?.opened;
   if (due.code !== 0 || !opened?.[0])

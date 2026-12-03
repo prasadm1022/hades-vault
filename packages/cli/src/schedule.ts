@@ -116,6 +116,9 @@ export async function withScheduleLock<T>(
   }
 }
 
+/** Is this a ticket a schedule opened for one slot? (`slotTicketId` is the only thing that makes such ids.) */
+export const isSlotTicket = (ticketId: string): boolean => ticketId.startsWith("tk_sched_");
+
 /** The ticket id for a slot: the same slot always maps to the same ticket, so a retry cannot double it. */
 export function slotTicketId(sopId: string, slotIso: string): string {
   const key =

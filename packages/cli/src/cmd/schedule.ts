@@ -1,7 +1,7 @@
 /** `hades schedule`: list the schedules packs declare, open what is due, bind a charter to one. */
 import { existsSync } from "node:fs";
 import { dueRuns, nextSlot, SqliteOrgStore, type SopDefinition } from "@hades/org";
-import { argc, str, type CommandSpec, type Invocation, type Outcome } from "../command";
+import { argc, flag, str, type CommandSpec, type Invocation, type Outcome } from "../command";
 import { openCompany } from "../company";
 import { readConfig } from "../config";
 import type { CliContext } from "../context";
@@ -11,6 +11,7 @@ import { loadPackSet } from "../packs";
 import { table } from "../render";
 import { readScheduleState, slotTicket, withScheduleLock, writeScheduleState } from "../schedule";
 import { connect } from "../vaultctl";
+import { runCommand } from "./work";
 
 /**
  * The SOP definitions that declare a schedule: those of the packs the loader accepts (the same
@@ -53,7 +54,7 @@ export const scheduleCommand: CommandSpec = {
   summary: "list pack schedules, open the tickets that are due (run it from cron), bind a charter",
   usage: [
     "schedule list",
-    "schedule run-due",
+    "schedule run-due [--run] [--passphrase-stdin]",
     "schedule enable <sop-id> --charter <charter-id>",
     "schedule disable <sop-id>",
   ],
@@ -64,9 +65,22 @@ export const scheduleCommand: CommandSpec = {
       type: "string",
       description: "(enable) an active charter you confirmed; each slot's ticket belongs to it",
     },
+    run: {
+      type: "boolean",
+      description:
+        "(run-due) also run each ticket it opened, as `hades run` does, one after another",
+    },
+    "passphrase-stdin": {
+      type: "boolean",
+      description: "(run-due --run) with `hades learn on`: the vault passphrase, from stdin",
+    },
   },
   async run(inv): Promise<Outcome> {
     const { ctx, paths } = inv;
+    // Checked first, like every usage error: before anything is read.
+    if (flag(inv, "run") && inv.sub !== "run-due") {
+      throw new CliError(ExitCode.usage, "--run goes with `schedule run-due`");
+    }
     readConfig(paths);
     if (inv.sub === "list") {
       argc(inv, 0, 0, "no arguments");
@@ -74,11 +88,14 @@ export const scheduleCommand: CommandSpec = {
     }
     if (inv.sub === "run-due") {
       argc(inv, 0, 0, "no arguments");
-      return withScheduleLock(
+      // Slots are opened under the lock; the tickets are run after it is released, so a run that
+      // parks on a card for hours cannot make the next timer find the lock taken and miss a slot.
+      const opened = await withScheduleLock(
         paths.scheduleState,
         () => ctx.now().getTime(),
         () => runDue(inv),
       );
+      return flag(inv, "run") ? runOpened(inv, opened) : opened;
     }
     const [id] = argc(inv, 1, 1, "<sop-id>");
     return inv.sub === "enable" ? enable(inv, id as string) : disable(inv, id as string);
@@ -206,6 +223,53 @@ async function runDue(inv: Invocation): Promise<Outcome> {
     .filter(Boolean)
     .join("\n");
   return { data: { due: due.length, opened, skipped }, text };
+}
+
+interface RunReport {
+  ticketId: string;
+  exit: number;
+  /** What `hades run` reported, or why it could not run. */
+  result?: unknown;
+  error?: string;
+}
+
+/**
+ * `run-due --run`: one timer entry opens each due slot and runs its ticket through the same gated
+ * loop as `hades run` (budget, vetoes, cards), one after another. Only the tickets this call
+ * opened are run: a slot that was missed stays a gap and an earlier ticket that never ran is not
+ * picked up late. A ticket that cannot run does not stop the others; the exit code is the worst
+ * one (a failure before waiting on a person before ok).
+ */
+async function runOpened(inv: Invocation, due: Outcome): Promise<Outcome> {
+  const data = due.data as { opened: Opened[] };
+  const runs: RunReport[] = [];
+  const lines: string[] = [];
+  for (const o of data.opened) {
+    try {
+      const r = await runCommand.run({
+        ...inv,
+        sub: undefined,
+        positionals: [o.ticketId],
+        values: { "passphrase-stdin": inv.values["passphrase-stdin"] },
+      });
+      runs.push({ ticketId: o.ticketId, exit: r.exit ?? ExitCode.ok, result: r.data });
+      lines.push(r.text);
+    } catch (e) {
+      const exit = e instanceof CliError ? e.exit : ExitCode.failure;
+      const error = e instanceof CliError ? e.message : "unexpected failure";
+      runs.push({ ticketId: o.ticketId, exit, error });
+      lines.push(`ticket ${o.ticketId}: not run: ${clean(error)}`);
+    }
+  }
+  const failed = runs.find((r) => r.exit !== ExitCode.ok && r.exit !== ExitCode.waiting);
+  const exit =
+    failed?.exit ??
+    (runs.some((r) => r.exit === ExitCode.waiting) ? ExitCode.waiting : ExitCode.ok);
+  return {
+    data: { ...(due.data as object), runs },
+    text: [due.text, ...lines].filter(Boolean).join("\n"),
+    exit,
+  };
 }
 
 async function enable(inv: Invocation, id: string): Promise<Outcome> {

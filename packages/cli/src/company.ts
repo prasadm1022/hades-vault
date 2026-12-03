@@ -11,7 +11,7 @@ import type {
   ModelPort,
   TokenIssuerPort,
 } from "@hades/schemas";
-import { newId } from "@hades/schemas";
+import { newId, type Team } from "@hades/schemas";
 import {
   RoleRegistry,
   SopRegistry,
@@ -25,6 +25,7 @@ import {
   type Org,
   type OrgDeps,
   type OrgStore,
+  type OrgTicket,
   type StageExecutor,
 } from "@hades/org";
 import type { Paths } from "./config";
@@ -77,6 +78,36 @@ export function openCompany(
     ...(opts.executor ? { executor: opts.executor } : {}),
   });
   return { org, store, close: () => store.close() };
+}
+
+/**
+ * A team that already works for this ticket's charter, covers what the department needs and has
+ * nothing in flight, or undefined. A schedule opens a ticket for every slot under one active charter,
+ * and org's HR counts a team on an active charter as busy, so asking it would hire a new team for
+ * every slot (four a day for a six-hourly schedule). Reusing a free team hires nobody and widens
+ * nobody's hands: the same people, in the same department, do the next slot.
+ */
+export function freeTeamOfCharter(
+  store: OrgStore,
+  ticket: Pick<OrgTicket, "charterId" | "department">,
+  needs: readonly string[],
+): Team | undefined {
+  const parked = new Set(
+    store.sopRuns
+      .list()
+      .filter((r) => r.status !== "completed")
+      .map((r) => r.teamId),
+  );
+  const wanted = new Set(["project-manager", ...needs]);
+  return store.teams.list({ department: ticket.department, status: "active" }).find((t) => {
+    if (t.charterId !== ticket.charterId || parked.has(t.id)) return false;
+    const members = t.memberIds.flatMap((id) => {
+      const e = store.employees.get(id);
+      return e && e.status !== "retired" ? [e] : [];
+    });
+    const roles = new Set(members.map((m) => m.roleId));
+    return members.some((m) => m.id === t.leadId) && [...wanted].every((r) => roles.has(r));
+  });
 }
 
 export interface Applied {
