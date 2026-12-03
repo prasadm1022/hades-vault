@@ -189,7 +189,8 @@ Simulated or not exercised here:
   not a repository is fine, since `--repo` works anywhere), and gives its git children the git
   tool's switches through the environment (`GIT_CHILD_ENV`: no hooks or fsmonitor, no user or
   system config, no bare-repository guessing, no prompts, no lazy fetch). It keeps the real `HOME`,
-  because the `gh` login lives there. With prompts off, `gh pr create` does not push a branch.
+  because the `gh` login lives there. With prompts off, `gh pr create` is believed not to push a branch
+  (gh's own behaviour, not enforced here and not tested against the real `gh`).
 - **`git` paths are relative to `cwd`,** as in git itself, and must stay inside both the granted
   roots and the repository directory. File tools take paths relative to the first root.
 - **MCP servers are third-party code.** Only allowlisted tools exist; the action class comes from the
