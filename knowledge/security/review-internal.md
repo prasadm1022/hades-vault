@@ -18,6 +18,21 @@ areas under "Not yet reviewed" still stand between this and an external review.
 | F7  | low, from code     | grant drift (fails closed) | `org/src/departments.ts`, `org/src/roles.ts`, `vaultd/src/grants.ts` | `git.*` does not match a tool named `git`, and `github.pr.draft` does not match the catalog's `git.draft_pr`: the software department cannot use git or draft PRs at all.                                                                        | **fixed** `ce8dcb1`            |
 | F8  | low, unconfirmed   | Inv 2                      | `vaultd/src/grants.ts` `resolveGrant`                                | When two grants match one (tool, class), roots are unioned and the call cap takes the maximum, allowing a pairing neither grant allowed.                                                                                                         | **fixed** `2357828`            |
 
+## Second pass (F9 to F13)
+
+A second reading of vaultd and the CLI wiring after the fixes above. These findings are from reading
+the code, not from reproductions: treat them as unconfirmed until an external review has seen them.
+F10, F11 and F12 are fixed with regression tests; F9 and F13 are **accepted residual risk** and
+documented here and in the threat model rather than fixed.
+
+| Id  | Severity                        | Invariant / threat           | Where                                                                   | Finding                                                                                                                                                                                                                                                                                     | Status                                             |
+| --- | ------------------------------- | ---------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| F9  | medium, unconfirmed             | Inv 3, Inv 5 (identity)      | `vaultd/src/tokens.ts`, `api/server.ts` (issuer credential)             | Whoever holds the issuer secret chooses the run, ticket and employee ids of a token. A fresh ticket and employee id start with no taint history, and a fresh run id has no call counts. The F3 and F10 bindings and F2 taint tie work to those ids, so they are only as good as the issuer. | **accepted residual risk**                         |
+| F10 | medium, unconfirmed             | Inv 3, Inv 4                 | `vaultd/src/approvals.ts`, `gateway.ts`                                 | A gateway card was bound to the run and the employee only. The issuer can mint another token for the same pair (a crash-resume, or a caller holding the issuer credential), and that token redeemed the approved card.                                                                      | **fixed** `2a53ba3`                                |
+| F11 | low, unconfirmed (availability) | step-up brute force, DoS     | `vaultd/src/stepup.ts`                                                  | The passphrase lockout spans every caller and every name (F5), so wrong proofs from callers that hold no console session, under the owner's name, locked the owner's authenticated session out for the lockout period.                                                                      | **fixed in vaultd** `803b57f`; console wiring open |
+| F12 | medium, unconfirmed             | Inv 2, T12 (file roots)      | `vaultd/src/api/local.ts`, `daemon.ts`, `run.ts`, `cli/src/vaultctl.ts` | With no operator `ceiling`, nothing in vaultd pinned file roots: a token's roots were whatever its caller asked for, and a caller that asked for none got every path the vaultd user can reach. The CLI passed a ceiling only when a workspace was given.                                   | **fixed** `9177ee5`                                |
+| F13 | low, unconfirmed (fails closed) | Inv 4, T10 (second approver) | `vaultd/src/approvals.ts`, `passphrase.ts`                              | A second-approver card needs another person with another credential factor (F4). Nothing stores TOTP enrolments and the daemon wires only the shared vault passphrase, so such a card cannot be approved at all.                                                                            | **accepted residual risk** (fails closed)          |
+
 ## Fix notes
 
 Each fix has a regression test that fails on the code before it. The PoCs in the review (`vd.mts`,
@@ -58,6 +73,45 @@ Each fix has a regression test that fails on the code before it. The PoCs in the
 - **F8** (`2357828`). `resolveGrant` judges each matching grant on its own; the gateway and the egress
   broker run a call under one grant that allows where it goes and has room under its own cap, with that
   grant's constraints alone. The reviewer's `/a` cap 1 and `/b` cap 100 example is a test.
+
+### Second-pass notes
+
+- **F9** (accepted). The issuer credential (`x-hades-issuer`) is the line between "can run tools" and
+  "can mint identity". vaultd cannot tell a legitimate orchestrator from tool code that has read the
+  secret, so the answer is structural, as in ADR 0002: tool code runs where it cannot reach vaultd's
+  sockets or read the issuer secret (a container with no socket mount, a separate user), and `exec`
+  asks first where there is no sandbox. Nothing in vaultd fixes this and the review does not claim it.
+  What F10 changes: a card is bound to one token, so the identity a stand-in token needs is not only
+  chosen ids but a card of its own, which a person must approve again.
+- **F10** (`2a53ba3`). A gateway card records the run, the employee and the `jti` of the token that
+  asked (vaultd generates the `jti`). `redeem` and `findLiveForCall` need all three; a card stored
+  without a token id (older records, decision cards) is never redeemable. The gateway denies a pending
+  card that another token of the run asked for instead of sending the caller to wait on it, and a
+  re-minted token that asks for the same call gets a new card. Consequence for crash-resume and for a
+  token that expires while a card is pending: the run asks again and the person approves again; the
+  old card expires to deny. Regression tests: `test/card-binding.test.ts` (fail with the token check
+  removed).
+- **F11** (`803b57f`, small version). A step-up proof may carry `session`, the label of the console
+  session it came from (set by the console process, a bad label makes the proof invalid). Failures are
+  counted per session first, then against one limit that spans sessions; callers that name no session
+  keep today's per-name and global limits and have a global limit of their own, and they are stopped
+  too while the sessions' limit is tripped. So wrong proofs from callers with no session cannot lock a
+  session out, and a rotation of session labels still meets the global limit. Per-session state is in
+  memory only (the limits that span callers persist, F5). Still open: `packages/console` does not pass
+  `session` yet, so every proof is anonymous and the behaviour is F5's. The console should send a hash
+  of its session id (never the cookie value) in the proof built in `decideCard`, the kill reset and the
+  taint clear.
+- **F12** (`9177ee5`). `createRuntimeApi`, `startVaultd` and `runVaultd` refuse to start unless the
+  operator `ceiling` sets `roots` on every grant (an empty list means no file access and is allowed;
+  the filesystem root `/` or a drive root, a relative root and a missing ceiling are refused). The
+  only way round it is `unsafeAllowUnrootedCeiling`, named for tests. `runVaultd` checks before it
+  spends the passphrase on a key derivation. `vaultd/src/main.ts` takes `--workspace <dir>` (repeatable)
+  or `--no-workspace`. The CLI's `vault start` passes a ceiling always, with no roots when no workspace
+  is set, which is what it already told the user.
+- **F13** (accepted). Fails closed, as intended by F4. The control is usable only where an operator
+  wires per-approver secrets; the CLI cannot enrol approvers yet. Until then, a card class that needs
+  a second approver is a card nobody can approve: the operator should not list a class in
+  `secondApproverFor` without enrolling a second person.
 
 ## Claims in the code that did not hold
 
