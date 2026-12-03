@@ -213,6 +213,9 @@ export function signRevocationList(
 }
 
 /** A verified revocation list. Construct only through `RevocationList.verify`. */
+/** A version without its `+build` suffix. */
+const withoutBuild = (v: string): string => v.split("+", 1)[0] as string;
+
 export class RevocationList {
   private constructor(readonly body: RevocationListBody) {}
 
@@ -293,10 +296,14 @@ export class RevocationList {
 
   /** The matching entry if name@version (with this content) is revoked. */
   find(name: string, version: string, contentHash: string): RevocationEntry | undefined {
+    // Build metadata does not make a different release (F22): `1.0.0+x` is `1.0.0` here, so a
+    // revocation of one names the other. The registry refuses such versions at install; this
+    // covers a caller that checks a skill it did not install.
+    const core = withoutBuild(version);
     return this.body.entries.find(
       (e) =>
         e.name === name &&
-        e.version === version &&
+        withoutBuild(e.version) === core &&
         (e.contentHash === undefined || e.contentHash === contentHash),
     );
   }

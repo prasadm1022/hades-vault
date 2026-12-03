@@ -206,6 +206,17 @@ export class SkillRegistry {
     }
     const skill = loadSkillFromFiles(files, { mode });
     const { name, version } = skill.manifest;
+    // F22: `1.0.0+x` and `1.0.0` have the same precedence. The downgrade checks compare by
+    // precedence, `version-exists` and revocations compare the string, so a rebuilt or replayed
+    // release under `+something` slipped past all three: an older signed release came back as
+    // `+replay` beside the fixed one, and `name@1.0.0` revoked did not name `1.0.0+x`. A release is
+    // major.minor.patch with an optional pre-release tag; a rebuild takes a new number.
+    if ((semver.parse(version)?.build.length ?? 0) > 0) {
+      throw new SkillError(
+        "invalid-manifest",
+        `${name}@${version}: build metadata (+...) is not allowed in a skill version; ship a new version number instead`,
+      );
+    }
 
     // 1. Scan, decided by the target level's policy.
     const findings = scanSkill({

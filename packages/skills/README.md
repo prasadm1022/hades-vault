@@ -86,6 +86,16 @@ erase it.
   remove for that name with `tampered-at-rest`. It is never read as "no floor" and never
   rewritten; a person repairs it. Other names are unaffected, and `rollback` and `pin`, which
   install nothing, keep working.
+- **No build metadata (F22).** A version is `major.minor.patch` with an optional pre-release tag.
+  `install` refuses `1.0.0+anything` with `invalid-manifest`, at every level. Semver gives build
+  metadata no precedence, so `2.0.0+rebuild` compared equal to `2.0.0` in the downgrade checks
+  while `version-exists` and revocations compared the string: a signed `2.0.0+rebuild` with other
+  content installed beside `2.0.0` and became active, and a revocation of `name@2.0.0` did not name
+  it. A rebuild takes a new number. `RevocationList.find` also ignores build metadata when it
+  matches, for a caller that checks a skill it did not install. Tests: `test/build-metadata.test.ts`.
+- **Raises are serialised.** In one process, `raise` calls for the same name run one after the
+  other (across every registry object over the same root), so two installs finishing together
+  cannot leave the lower version written last. Another process is not covered (below).
 - **Rollback rule.** The floor only goes up and nothing in this API lowers it. `rollback` (like
   `pin`) only chooses among versions still installed at that level, and leaves the floor alone,
   so installs below it are still refused afterwards. A release that was removed or demoted
@@ -174,7 +184,7 @@ Not real or not done:
 - **Registry concurrency.** One writer at a time; there is no lock file. Install is atomic
   against crashes and failed writes (staging directory plus rename, rollback of the version
   directory if the state record cannot be written) but not against two processes, which can
-  also lose an update to the same name's floor file.
+  also lose an update to the same name's floor file, or lower it by writing the older value last.
 - **Downgrade floor: what is enforced.** A name's floor survives `remove`, `demote` and a new
   registry process, counts every level and every version ever installed (quarantined and
   since-revoked ones included), and refuses any install, promote or demote below it with

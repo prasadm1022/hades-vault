@@ -52,6 +52,9 @@ const refused = (name: string, why: string): SkillError =>
     `downgrade floor for ${name} ${why}; installs of this name are refused until floors/${name}.json is repaired`,
   );
 
+/** The raise in flight (or last queued) for each floor file in this process. */
+const chains = new Map<string, Promise<void>>();
+
 export class VersionFloors {
   constructor(private readonly root: string) {}
 
@@ -96,7 +99,25 @@ export class VersionFloors {
    * called at every point where history might otherwise be lost. Reads the current value
    * immediately before writing and writes atomically (temp file, then rename), like `state.json`.
    */
-  async raise(name: string, version: string): Promise<void> {
+  raise(name: string, version: string): Promise<void> {
+    // One raise at a time per file, across every registry object in this process. Two raises
+    // that both read the old floor and then both wrote could end with the lower one written
+    // last, which lowered the floor (the get-then-write race found in the fourth pass). A second
+    // process writing the same file is not covered; there is still no lock file.
+    const key = this.file(name);
+    const run = (chains.get(key) ?? Promise.resolve()).then(() => this.#raise(name, version));
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    chains.set(key, tail);
+    void tail.then(() => {
+      if (chains.get(key) === tail) chains.delete(key);
+    });
+    return run;
+  }
+
+  async #raise(name: string, version: string): Promise<void> {
     const current = await this.get(name);
     if (higher(current, version) === current) return;
     const file = this.file(name);
