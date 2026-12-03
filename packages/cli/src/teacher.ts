@@ -10,11 +10,17 @@
  *     executor (provider and plan). The default table approves nothing, so by default nothing is
  *     recorded; only a counsel-approved row, in a table the caller supplies, says yes.
  *
- * The CLI keeps no learning store yet: an allowed run goes to `ctx.recordTeacherRun` if there is
- * one, and is otherwise dropped. The plan is required, never guessed: it is half the key of the
- * terms row, and a wrong guess could record a run under a plan counsel did approve.
+ * An allowed run goes to `ctx.recordTeacherRun` if the context has one, else to the learning
+ * store (`record`, from `learning.ts`, when `hades learn on` and the passphrase are there), and
+ * is otherwise dropped, with a line that says so. The plan is required, never guessed: it is half
+ * the key of the terms row, and a wrong guess could record a run under a plan counsel did approve.
  */
-import { TEACHER_PROVIDERS, TeacherRunner, type TeacherProvider } from "@hades/adapters";
+import {
+  TEACHER_PROVIDERS,
+  TeacherRunner,
+  type TeacherProvider,
+  type TeacherRunRecord,
+} from "@hades/adapters";
 import { DEFAULT_TERMS } from "@hades/learning";
 import { scrub } from "@hades/vault";
 import type { CliContext } from "./context";
@@ -34,6 +40,7 @@ export function buildTeacher(
   ctx: CliContext,
   f: TeacherFlags,
   progress: (line: string) => void,
+  record?: (record: TeacherRunRecord) => void | Promise<void>,
 ): TeacherRunner | undefined {
   if (f.teacher === undefined) {
     if (f.plan !== undefined || f.model !== undefined) {
@@ -59,6 +66,7 @@ export function buildTeacher(
   }
   const provider = f.teacher as TeacherProvider;
   const terms = ctx.terms ?? DEFAULT_TERMS;
+  const recorder = ctx.recordTeacherRun ?? record;
   const row = terms.get(provider, f.plan);
   if (row?.automationAllowed === "no") {
     throw new CliError(
@@ -76,7 +84,7 @@ export function buildTeacher(
     clock: { now: ctx.now },
     // The gate: nothing is recorded unless the table says this provider and plan may be.
     canRecordForLearning: (executor) => terms.canRecord(executor),
-    ...(ctx.recordTeacherRun ? { recorder: ctx.recordTeacherRun } : {}),
+    ...(recorder ? { recorder } : {}),
     onRecordingBlocked: (info) =>
       progress(
         `  not recorded for learning (${info.executor.provider}/${info.executor.plan}): ${clean(info.reason).slice(0, 200)}`,

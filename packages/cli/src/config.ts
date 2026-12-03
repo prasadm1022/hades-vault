@@ -35,6 +35,12 @@ export const HadesConfig = z.strictObject({
       model: "claude-sonnet-5-5",
       secretHandle: "hv-secret://llm/anthropic",
     }),
+  /**
+   * The learning plane. Off until a person turns it on (`hades learn on`): recording a run needs the
+   * vault passphrase, because the trace is sealed with the vault's field key, which only exists
+   * while the vault is unlocked. The file holds the switch, never a key.
+   */
+  learning: z.strictObject({ record: z.boolean() }).default({ record: false }),
 });
 export type HadesConfig = z.infer<typeof HadesConfig>;
 
@@ -52,6 +58,8 @@ export interface Paths {
   ledger: string;
   /** When each schedule last ran (`hades schedule run-due`). */
   scheduleState: string;
+  /** The learning store: run metadata in the clear, trace bodies sealed with the vault's field key. */
+  learningDb: string;
 }
 
 export function resolveHome(env: Record<string, string | undefined>, flag?: string): string {
@@ -69,6 +77,7 @@ export const pathsFor = (home: string): Paths => ({
   siteTerms: join(home, "site-terms.json"),
   ledger: join(home, "ledger.json"),
   scheduleState: join(home, "schedule-state.json"),
+  learningDb: join(home, "learning.sqlite"),
 });
 
 export function readConfig(paths: Paths): HadesConfig {

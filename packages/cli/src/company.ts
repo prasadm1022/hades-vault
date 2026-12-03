@@ -14,6 +14,7 @@ import type {
 import { newId } from "@hades/schemas";
 import {
   RoleRegistry,
+  SopRegistry,
   SqliteOrgStore,
   createOrg,
   decomposeCharter,
@@ -50,7 +51,13 @@ export function openCompany(
   ctx: Pick<CliContext, "now">,
   paths: Pick<Paths, "orgDb">,
   ports: CompanyPorts,
-  opts: { roles?: RoleRegistry; executor?: StageExecutor; store?: SqliteOrgStore } = {},
+  opts: {
+    roles?: RoleRegistry;
+    /** The packs' SOP definitions. A run that started under one cannot be resumed without it. */
+    definitions?: SopRegistry;
+    executor?: StageExecutor;
+    store?: SqliteOrgStore;
+  } = {},
 ): Company {
   const store = opts.store ?? new SqliteOrgStore(paths.orgDb);
   const deps: OrgDeps = {
@@ -66,6 +73,7 @@ export function openCompany(
   };
   const org = createOrg(deps, {
     ...(opts.roles ? { roles: opts.roles } : {}),
+    ...(opts.definitions ? { definitions: opts.definitions } : {}),
     ...(opts.executor ? { executor: opts.executor } : {}),
   });
   return { org, store, close: () => store.close() };

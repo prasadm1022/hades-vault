@@ -104,7 +104,7 @@ note has to come off. `gate-p1.test.ts` pins the exact list.
 clients) plus the real org (SQLite in memory), the Software Development and Security packs from
 `@hades/packs`, and an `AgentRunner` over a scripted provider. Reserved tools in the world
 (`deploy.staging`, `pay.send`, `release.publish`, `secrets.export`, `trade.order`, the pack's
-`github.pr.draft`) are local tools that write down what they really did.
+`git.draft_pr`) are local tools that write down what they really did.
 
 - **Ten goals** (`goals.ts`): a console prompt, a charter confirmed with a presence proof (a wrong
   passphrase first), tickets, HR forms a team, the pack's SOP runs brief to retro, the person

@@ -104,7 +104,7 @@ export const GOALS: GoalScript[] = [
             verdict: "pass",
             tools: [
               {
-                name: "github.pr.draft",
+                name: "git.draft_pr",
                 input: {
                   repo: "acme/sample",
                   head: "feature/version-flag",

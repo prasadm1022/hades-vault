@@ -206,7 +206,13 @@ export class Rig {
    * does catch a loop that leaks.
    */
   static async create(
-    o: { scrubRunner?: boolean; catalog?: ToolCatalog; ceiling?: "open" | "default" } = {},
+    o: {
+      scrubRunner?: boolean;
+      catalog?: ToolCatalog;
+      ceiling?: "open" | "default";
+      /** A clock the caller made (and may share with other fakes, such as a ledger's). */
+      clock?: FakeClock;
+    } = {},
   ): Promise<Rig> {
     const dir = mkdtempSync(join(tmpdir(), "hv-gate-p1-"));
     const workspace = join(dir, "workspace");
@@ -221,7 +227,7 @@ export class Rig {
       }));
       await vault.secrets.put("github/token", GITHUB_VALUE, { hosts: [BOUND_HOST] });
       await vault.secrets.put("llm/anthropic", LLM_VALUE, { hosts: [LLM_HOST] });
-      const clock = new FakeClock();
+      const clock = o.clock ?? new FakeClock();
       const transport = new ScriptedTransport();
       const dns = new FakeDns({
         [BOUND_HOST]: ["93.184.216.34"],

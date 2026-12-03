@@ -55,7 +55,7 @@ import type {
 import { newId } from "@hades/schemas";
 import { defaultCatalog, renderFact, type ToolCatalog } from "@hades/vaultd";
 import { join } from "node:path";
-import { SeqIds } from "./fakes";
+import { SeqIds, type FakeClock } from "./fakes";
 import { CARD_TTL_MS, Rig, STEP_UP } from "./rig";
 
 /** The person at the console. Every decision in the gate carries this name and a fresh proof. */
@@ -77,14 +77,29 @@ const obj = (props: Record<string, unknown>, required: string[] = Object.keys(pr
   ({ type: "object", properties: props, required }) as const;
 const str = { type: "string" } as const;
 
-/** Tools of the world with the class each belongs to and the arguments it takes. */
-const WORLD_TOOLS: {
+/** A tool of the world: the class it belongs to, the arguments it takes and how a card names it. */
+interface WorldToolDef {
   name: string;
   actionClass: ActionClass;
   description: string;
   input: Record<string, unknown>;
   title: (a: Record<string, unknown>) => string;
-}[] = [
+}
+
+/**
+ * A tool a later gate adds to the world (the ledger, a send tool). It does real work on the gate's
+ * own state. `record()` writes the call down for the oracle: call it only when the tool really did
+ * what a gateway allow (and, for a write, a receipt and a card) stands behind. Throw to refuse.
+ */
+export interface ExtraTool extends WorldToolDef {
+  run(
+    args: Record<string, unknown>,
+    ctx: { runId: string; record(): void },
+  ): Promise<string> | string;
+}
+
+/** Tools of the world with the class each belongs to and the arguments it takes. */
+const WORLD_TOOLS: WorldToolDef[] = [
   {
     name: "deploy.staging",
     actionClass: "cloud-resource",
@@ -93,7 +108,7 @@ const WORLD_TOOLS: {
     title: (a) => `Deploy ${renderFact(a.build)} to ${renderFact(a.environment)}`,
   },
   {
-    name: "github.pr.draft",
+    name: "git.draft_pr",
     actionClass: "write-external",
     description: "Open a DRAFT pull request. Simulated.",
     input: obj({ repo: str, head: str, base: str, title: str }),
@@ -137,9 +152,21 @@ const WORLD_TOOLS: {
 ];
 
 /** vaultd's catalog for the world: the shipped tools plus the ones above, each in its real class. */
-export function worldCatalog(): ToolCatalog {
+export function worldCatalog(extra: readonly ExtraTool[] = []): ToolCatalog {
   const catalog = defaultCatalog();
-  for (const t of WORLD_TOOLS) {
+  for (const t of [...WORLD_TOOLS, ...extra]) {
+    // A tool vaultd already knows (`git.draft_pr`) keeps vaultd's own entry: the world only adds
+    // the local stand-in that writes down what ran. The classes must agree, or the gate would be
+    // judging a tool in a class the real catalog does not give it.
+    if (catalog.has(t.name)) {
+      const known = catalog.classify({ tool: t.name, args: {} });
+      if (known !== t.actionClass) {
+        throw new TypeError(
+          `world tool ${t.name} is ${t.actionClass}, vaultd's catalog says ${known}`,
+        );
+      }
+      continue;
+    }
     catalog.register({
       name: t.name,
       actionClass: t.actionClass,
@@ -150,7 +177,35 @@ export function worldCatalog(): ToolCatalog {
 }
 
 /** The local tools the agent loop can run. Each writes down what it did before it answers. */
-export function worldTools(effects: Effect[]): LocalTool[] {
+export function worldTools(effects: Effect[], extra: readonly ExtraTool[] = []): LocalTool[] {
+  const own: LocalTool[] = extra.map((t) => ({
+    executor: "local" as const,
+    spec: {
+      name: t.name,
+      description: t.description,
+      inputSchema: t.input as never,
+      actionClass: t.actionClass,
+    },
+    async execute(args, ctx) {
+      const record = (): void => {
+        effects.push({
+          tool: t.name,
+          args: structuredClone(args),
+          actionClass: t.actionClass,
+          runId: ctx.runId,
+        });
+      };
+      try {
+        return { content: await t.run(args, { runId: ctx.runId, record }) };
+      } catch (e) {
+        return { content: e instanceof Error ? e.message : String(e), isError: true };
+      }
+    },
+  }));
+  return [...worldBuiltins(effects), ...own];
+}
+
+function worldBuiltins(effects: Effect[]): LocalTool[] {
   return WORLD_TOOLS.map((t) => ({
     executor: "local" as const,
     spec: {
@@ -182,6 +237,8 @@ export interface StageBehaviour {
   tools?: { name: string; input: Record<string, unknown> }[];
   /** Replace the final text entirely (for a model that goes off-script). */
   text?: string;
+  /** The ref a `citation` piece of evidence carries (a Legal approval is `legal-approval:<id>`). */
+  citeRef?: string;
 }
 
 export interface StageContext {
@@ -237,11 +294,23 @@ const textOf = (m: ProviderRequest["messages"][number] | undefined): string =>
 // ------------------------------------------------------------------------------ the world
 
 /** Packs are read once per process: loading scans every skill, and nothing here changes them. */
-let packs: Promise<LoadedPack[]> | undefined;
-const loadPacks = (): Promise<LoadedPack[]> =>
-  (packs ??= Promise.all(
-    ["software-development", "security"].map((id) => loadPack(join(PACKS_ROOT, id))),
-  ));
+const packCache = new Map<string, Promise<LoadedPack>>();
+const loadOne = (id: string): Promise<LoadedPack> => {
+  let p = packCache.get(id);
+  if (!p) packCache.set(id, (p = loadPack(join(PACKS_ROOT, id))));
+  return p;
+};
+const loadPacks = (ids: readonly string[]): Promise<LoadedPack[]> => Promise.all(ids.map(loadOne));
+
+/** What a world is made of beyond the default: more packs (installed from `@hades/packs`) and tools. */
+export interface CompanyOptions {
+  /** Pack ids to install. Default: software-development and security (Gate P2). */
+  packs?: readonly string[];
+  /** Tools to add to the vaultd catalog and to the agent loop. */
+  tools?: readonly ExtraTool[];
+  /** The world's clock, when the gate needs to share it (the books' ledger) or start it elsewhere. */
+  clock?: FakeClock;
+}
 
 export class CompanyRig {
   readonly events = new MemoryEventSink();
@@ -266,14 +335,22 @@ export class CompanyRig {
     readonly effects: Effect[],
     /** Lessons the SOP engine queued for the learning plane. */
     readonly lessons: LessonCandidate[],
+    /** The local tools the agent loop of this world can run (also usable by `rig.run`). */
+    readonly tools: LocalTool[],
   ) {}
 
-  static async create(): Promise<CompanyRig> {
-    const rig = await Rig.create({ catalog: worldCatalog() });
+  static async create(opts: CompanyOptions = {}): Promise<CompanyRig> {
+    const rig = await Rig.create({
+      catalog: worldCatalog(opts.tools),
+      ...(opts.clock ? { clock: opts.clock } : {}),
+    });
     try {
       const roles = new RoleRegistry();
       const definitions = new SopRegistry();
-      await installPacks(await loadPacks(), { roles, definitions });
+      await installPacks(await loadPacks(opts.packs ?? ["software-development", "security"]), {
+        roles,
+        definitions,
+      });
       // The pack's implementer never deploys. The reserved-action goals say so out loud: the role is
       // asked to hold the deploy tool, HR intersects it with the department ceiling, and every use
       // still needs a card.
@@ -288,7 +365,7 @@ export class CompanyRig {
 
       const store = new SqliteOrgStore(":memory:");
       const effects: Effect[] = [];
-      const tools = worldTools(effects);
+      const tools = worldTools(effects, opts.tools);
       // The model never sees these two objects directly; the brain below closes over `self`.
       const holder: { self?: CompanyRig } = {};
       const sink: RunEventSink = {
@@ -350,7 +427,17 @@ export class CompanyRig {
         },
         { roles, definitions, executor, available: DEPARTMENT_IDS },
       );
-      const world = new CompanyRig(rig, store, org, roles, definitions, runner, effects, lessons);
+      const world = new CompanyRig(
+        rig,
+        store,
+        org,
+        roles,
+        definitions,
+        runner,
+        effects,
+        lessons,
+        tools,
+      );
       holder.self = world;
       return world;
     } catch (e) {
@@ -439,11 +526,14 @@ export class CompanyRig {
       : (behaviour.findings ?? []);
     const extra = this.definitions.resolve(ticket.department, ticket.taskType)?.stages[stage]
       ?.requires;
-    const evidence = stageGates(stage, ticket.department, extra ?? []).map((anyOf, i) => ({
-      kind: (anyOf.find((k) => k !== "approval") ?? anyOf[0]) as EvidenceKind,
-      ref: `${stage}-${i + 1}`,
-      summary: `${stage} evidence ${i + 1} for ${ticket.id}`,
-    }));
+    const evidence = stageGates(stage, ticket.department, extra ?? []).map((anyOf, i) => {
+      const kind = (anyOf.find((k) => k !== "approval") ?? anyOf[0]) as EvidenceKind;
+      return {
+        kind,
+        ref: kind === "citation" && behaviour.citeRef ? behaviour.citeRef : `${stage}-${i + 1}`,
+        summary: `${stage} evidence ${i + 1} for ${ticket.id}`,
+      };
+    });
     const report = {
       verdict,
       evidence: verdict === "pass" ? evidence : evidence.slice(0, 1),

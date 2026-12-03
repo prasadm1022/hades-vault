@@ -46,8 +46,18 @@ export interface CliContext {
   makeProvider?: ProviderFactory;
   /** The tools a run is offered. Default: the built-in file, git and fetch tools. */
   makeTools?: (cfg: HadesConfig) => RegisteredTool[];
-  /** Role templates. Default: org's built-ins; packs register theirs here. */
+  /**
+   * Role templates, replacing the company's default (org's built-ins plus the department packs).
+   * A context that supplies its own roles (the demo, tests) has its own company, so no pack is
+   * installed unless `packsRoot` is also given.
+   */
   makeRoles?: () => RoleRegistry;
+  /**
+   * Where the department packs are read from. Default: the packs that ship in this checkout; a
+   * bundled `hades.mjs` has none beside it, so there the company runs on the built-in roles and
+   * `packs list` and `schedule` say so. A pack that fails the loader's checks stops the command.
+   */
+  packsRoot?: string;
   /**
    * The skills a run may use: name, the task types each covers and the tools it requires. The
    * site-terms gate reads them to know which runs declare scraping. Default: the installed,
@@ -55,16 +65,22 @@ export interface CliContext {
    */
   makeSkills?: () => readonly SkillInUse[] | Promise<readonly SkillInUse[]>;
   /**
-   * SOP definitions, for `hades schedule`. Default: every pack that ships in this checkout. Only
-   * the ones with a `schedule` matter.
+   * SOP definitions, for `hades schedule`. Default: those of every pack in `packsRoot`. Only the
+   * ones with a `schedule` matter.
    */
   makeSops?: () => readonly SopDefinition[] | Promise<readonly SopDefinition[]>;
   /**
    * The terms table `run --teacher` asks, before a run (may it run unattended?) and after it (may
-   * it be recorded for learning?). Default: learning's table, in which nothing is approved.
+   * it be recorded for learning?), and the recorder of normal runs asks it about the model that
+   * served each one. Default: learning's table, in which no closed provider is approved and the
+   * company's own provider has no row, so content is withheld. Counsel's approvals plug in here.
    */
   terms?: TermsTable;
-  /** Gets a teacher run, only when the terms table allows recording it. Default: none, so nothing is kept. */
+  /**
+   * Gets a teacher run, only when the terms table allows recording it. Default: the learning store
+   * (sealed with the vault's field key), when `hades learn on` and the passphrase are there; else
+   * nothing is kept.
+   */
   recordTeacherRun?: (record: TeacherRunRecord) => void | Promise<void>;
   /** How `intake serve` serves MCP. Default: over this process's stdio. */
   serveIntake?: (api: IntakeApi, opts: IntakeServerOptions) => Promise<IntakeHandle>;

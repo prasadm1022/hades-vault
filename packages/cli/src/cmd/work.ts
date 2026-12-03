@@ -1,5 +1,6 @@
 /** The commands that work with the company: goal, inbox, approve, deny, status, employees, teams, budget, run. */
 import { existsSync } from "node:fs";
+import type { TeacherRunRecord } from "@hades/adapters";
 import {
   createBuiltinTools,
   AnthropicProvider,
@@ -17,6 +18,7 @@ import type { VaultPorts } from "@hades/vaultd";
 import {
   AgentStageExecutor,
   RoleRegistry,
+  SopRegistry,
   SqliteOrgStore,
   defaultNeeds,
   periodOf,
@@ -36,6 +38,8 @@ import { readConfig } from "../config";
 import type { ProviderFactory } from "../context";
 import { CliError, ExitCode } from "../exit";
 import { clean } from "../io";
+import { startLearning, type Learning } from "../learning";
+import { buildKit } from "../packs";
 import { count, countsText, renderCard, table } from "../render";
 import { buildRunner } from "../runner";
 import { openScrapeGuard } from "../scrape";
@@ -264,14 +268,33 @@ function decideCommand(decision: "approve" | "deny"): CommandSpec {
   };
 }
 
-/** Tell the company about every decided card. Without a company yet there is nothing to tell. */
+/**
+ * Tell the company about every decided card. Without a company yet there is nothing to tell. A run
+ * that started under a pack's SOP cannot be resumed (an escalation answered, say) without that
+ * definition, so the packs are read when, and only when, some run has one. The decision itself is
+ * already made in vaultd, so a pack that fails its checks here is a warning, and the cards that
+ * need it stay unapplied (and are reported as such) until the pack is fixed.
+ */
 async function applyToCompany(inv: Invocation, ports: VaultPorts): Promise<Applied[]> {
   if (!existsSync(inv.paths.orgDb)) return [];
-  const company = openCompany(inv.ctx, inv.paths, {
-    approvals: ports.approvals,
-    audit: ports.audit,
-  });
+  const store = new SqliteOrgStore(inv.paths.orgDb);
   try {
+    let definitions = new SopRegistry();
+    let roles: RoleRegistry | undefined;
+    if (store.sopRuns.list().some((r) => r.definitionId)) {
+      try {
+        ({ definitions, roles } = await buildKit(inv.ctx, inv.paths, { skills: false }));
+      } catch (e) {
+        if (!(e instanceof CliError)) throw e;
+        if (!inv.json) inv.ctx.io.err(`warning: ${e.message}\n`);
+      }
+    }
+    const company = openCompany(
+      inv.ctx,
+      inv.paths,
+      { approvals: ports.approvals, audit: ports.audit },
+      { definitions, store, ...(roles ? { roles } : {}) },
+    );
     // Another `hades` (a run in another terminal) may hold the org file for a moment.
     for (let attempt = 0; ; attempt++) {
       try {
@@ -282,7 +305,7 @@ async function applyToCompany(inv: Invocation, ports: VaultPorts): Promise<Appli
       }
     }
   } finally {
-    company.close();
+    store.close();
   }
 }
 
@@ -544,11 +567,15 @@ export const runCommand: CommandSpec = {
   name: "run",
   summary: "run a ticket through the SOP: brief, plan, build, verify, review, deliver, retro",
   usage: [
-    "run <ticket-id> [--max-steps <n>]",
+    "run <ticket-id> [--max-steps <n>] [--passphrase-stdin]",
     "run <ticket-id> --teacher <claude-code|codex|qoder> --teacher-plan <api|subscription|enterprise> [--teacher-model <name>]",
   ],
   options: {
     "max-steps": { type: "string", description: "stop after this many stage attempts (100)" },
+    "passphrase-stdin": {
+      type: "boolean",
+      description: "with `hades learn on`: read the vault passphrase (to seal the trace) from stdin",
+    },
     teacher: {
       type: "string",
       description:
@@ -579,6 +606,17 @@ export const runCommand: CommandSpec = {
     const progress = (line: string): void => {
       if (!inv.json) ctx.io.err(`${line}\n`);
     };
+    // The department packs: roles, SOPs and (in quarantine) skills. A pack that fails the loader's
+    // checks stops the run here, before vaultd or a model is touched.
+    const kit = await buildKit(ctx, paths, { skills: true });
+    if (kit.note) progress(kit.note);
+    // The learning store takes teacher runs once it is open (below); until then, and when
+    // recording is off, a run the terms gate allowed is not kept, and the line says so.
+    let learning: Learning | undefined;
+    const keepTeacherRun = (rec: TeacherRunRecord): void | Promise<void> => {
+      if (learning) return learning.recordTeacherRun(rec);
+      progress("  not kept: learning is off or has no passphrase (hades learn on)");
+    };
     // A coding agent's CLI as the teacher, behind the terms gate. Checked before vaultd is needed.
     const teacher = buildTeacher(
       ctx,
@@ -588,13 +626,23 @@ export const runCommand: CommandSpec = {
         model: str(inv, "teacher-model"),
       },
       progress,
+      keepTeacherRun,
     );
     // An agent-running process gets the runtime endpoint only, never the console's.
     const c = await connect(paths, { console: false });
+    try {
+      learning = await startLearning(inv, cfg, c.runtime.ports.audit, progress);
+    } catch (e) {
+      c.close();
+      throw e;
+    }
+    const before = new Set(learning?.store.traces.list().map((t) => t.id));
     const sink = new MemoryEventSink();
     const emit = sink.emit.bind(sink);
     sink.emit = (e: RunEvent): void => {
       emit(e);
+      // The recorder scrubs, applies the terms gate and the taint rule, seals, and never throws.
+      learning?.sink.emit(e);
       if (e.type === "approval" && e.status === "waiting") {
         progress(
           `  waiting for card ${e.cardId} (${e.tool}). Approve it in another terminal: hades approve ${e.cardId}`,
@@ -613,6 +661,7 @@ export const runCommand: CommandSpec = {
         ...(ctx.makeSkills ? { skills: ctx.makeSkills } : {}),
       });
     } catch (e) {
+      await learning?.close();
       c.close();
       throw e;
     }
@@ -631,7 +680,7 @@ export const runCommand: CommandSpec = {
         sink,
         scrapePreflight,
       });
-    const roles = ctx.makeRoles?.() ?? new RoleRegistry();
+    const { roles, definitions } = kit;
     const executor = new AgentStageExecutor(
       { runner, tokens: c.runtime.ports.tokens },
       { roles, toolCatalog: tools.map((t) => t.spec) },
@@ -644,8 +693,9 @@ export const runCommand: CommandSpec = {
         audit: c.runtime.ports.audit,
         tokens: c.runtime.ports.tokens,
         runner,
+        ...(learning ? { lessons: learning.lessons } : {}),
       },
-      { roles, executor },
+      { roles, definitions, executor },
     );
     try {
       const applied = await reconcile(company, c.runtime.ports.approvals, ctx.now());
@@ -683,6 +733,15 @@ export const runCommand: CommandSpec = {
               ? "It needs your decision: see hades inbox."
               : "";
       const spent = state.history.reduce((n, h) => n + h.costMicros, 0);
+      // What this run left in the learning store: kept in full, or withheld by the terms gate.
+      await learning?.sealed();
+      const mine = (learning?.store.traces.list() ?? []).filter((t) => !before.has(t.id));
+      const recorded = {
+        on: learning !== undefined,
+        traces: mine.length,
+        kept: mine.filter((t) => !t.contentWithheld).length,
+        withheld: mine.filter((t) => t.contentWithheld).length,
+      };
       return {
         data: {
           ticketId: ticket.id,
@@ -692,9 +751,15 @@ export const runCommand: CommandSpec = {
           attempts: state.history.length,
           costMicros: spent,
           events: sink.events.length,
+          definitionId: state.definitionId ?? null,
+          packs: kit.installed?.packs ?? [],
+          learning: recorded,
         },
         text: [
           `ticket ${ticket.id}: ${done ? "done" : state.status} (stage ${state.stage}, ${state.history.length} attempt(s), ${dollars(BigInt(spent))})`,
+          learning
+            ? `learning: ${recorded.traces} run(s) recorded (${recorded.kept} kept, ${recorded.withheld} withheld by the terms gate)`
+            : "",
           hint,
         ]
           .filter(Boolean)
@@ -702,6 +767,7 @@ export const runCommand: CommandSpec = {
         exit: done ? ExitCode.ok : ExitCode.waiting,
       };
     } finally {
+      await learning?.close();
       company.close();
       c.close();
     }
