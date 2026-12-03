@@ -57,7 +57,7 @@ const HANDLE_PREFIX = "hv-secret://";
  * payload fails authentication and is refused rather than read.
  */
 const PAYLOAD_FORMAT = 2;
-/** Audit actions that record a row's id and version, newest of which is what a row is checked against. */
+/** Audit actions that carry a row's id (and, but for delete, its new version): see #recorded. */
 const RECORDING_ACTIONS = ["secret.create", "secret.rotate", "secret.bind", "secret.delete"];
 
 /** What the scrubber registers: every value the vault holds, so it can be redacted anywhere. */

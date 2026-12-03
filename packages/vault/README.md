@@ -14,7 +14,8 @@ import { Vault } from "@hades/vault";
 const { vault, recoveryKey } = await Vault.create({ dir, passphrase }); // recoveryKey is shown once
 const again = await Vault.open({ dir, unlock: { passphrase } }); // or { recoveryKey } or { wrapper }
 
-vault.audit; // AuditLog, implements AuditPort: append, verifyChain, list, latestAnchor, exportJsonl
+vault.audit; // AuditLog, implements AuditPort: append, verifyChain, list, latestAnchor, exportJsonl,
+// newestForSubject (an indexed lookup, not a chain check)
 vault.secrets; // SecretStore: put, rotate, setHosts, delete, list, getMetadata, resolveForHost
 vault.blobs; // BlobStore: put, get, has, delete, list, gc
 vault.db; // Db: migrate(scope, migrations), transaction, FTS helper; other packages add tables here
@@ -32,6 +33,11 @@ through the scrubber before hashing; every stored secret value is fed to the scr
 and on every `put`, `rotate` and `delete`; `lock()` writes `vault.lock` first, then zeroes the
 keys. `create` and `open` each write an audit entry (`vault.create`, `vault.unlock` with the
 method used). A failed unlock writes nothing: the log is encrypted and there is no key yet.
+
+`SecretMeta.version` counts every change to a secret's record: a rotation and a change of host
+binding (`setHosts`) each add one. `rotatedAt` moves only on a rotation. Opening a vault reads
+every secret row (to feed the scrubber), so a row that fails an integrity check (see Known gaps)
+makes `Vault.open` fail with `INTEGRITY` instead of opening with one secret withheld.
 
 ## On-disk layout
 
@@ -57,7 +63,7 @@ keystore, blobs) while the vault is open and after it is closed.
 | Data                                                          | At rest                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Master key                                                    | Encrypted (AES-256-GCM) under a passphrase key and, separately, a recovery key. The recovery key itself is never stored.                                                                                                                                                |
-| Secret values, host bindings, descriptions                    | Encrypted together as one sealed payload (secrets domain key, AAD bound to the secret id)                                                                                                                                                                               |
+| Secret values, host bindings, descriptions                    | Encrypted together as one sealed payload (secrets domain key, AAD bound to the secret id and the record version)                                                                                                                                                        |
 | Blob contents (artifacts)                                     | Encrypted, content-addressed by keyed HMAC                                                                                                                                                                                                                              |
 | Audit `data`, `prev_hash`, `hash`, head and checkpoint hashes | Encrypted (audit domain key). Signatures over head and checkpoints are stored as is.                                                                                                                                                                                    |
 | Columns written through `FieldCipher`                         | Encrypted, bound to `table.column.rowId`                                                                                                                                                                                                                                |
@@ -118,6 +124,31 @@ simulated, but several things are not built (see below).
   typical secrets cost kilobytes. The generic assignment rule is a heuristic and misses
   low-entropy passwords (`password=hunter2`), which only exact match can catch.
 - A second process on the same directory does not see new secret values in its scrubber.
+- **Rollback of secret records.** Every change to a secret (rotate, `setHosts`) bumps its version,
+  which is sealed into the payload and into its AAD (`secrets.payload.<id>.<version>`). So an
+  older payload put back over a newer row, on its own, fails authentication (F17: copying the
+  payload from before a `setHosts` narrowing back over the row used to bring the wider host
+  binding back). An older row restored whole, payload and `version` column together, say from a
+  backup, is authentic on its own. It is refused only because the audit log holds a higher
+  version of that row id, or its deletion (which also refuses a deleted secret's row restored
+  over its replacement); the error is `INTEGRITY`.
+  That check is an indexed lookup of the newest `secret.create`, `secret.rotate`, `secret.bind`
+  and `secret.delete` entries for the secret, not `verifyChain` (a full scan). It trusts the audit
+  rows it reads apart from requiring each entry's `data` to authenticate, so an attacker who also
+  edits or deletes audit entries gets past it, and is left with a broken chain that `verifyChain`
+  reports. **A coordinated rollback of the secrets row AND the audit entries, or of the whole
+  database file to an older snapshot, gives a consistent older vault. Nothing in the file alone
+  shows it; only an audit anchor pinned outside the vault directory does**
+  (`AuditLog.verifyChain({ anchor })`, `latestAnchor()`, `hades audit verify --anchor <seq>:<hash>`).
+  Nothing pins an anchor automatically in v0.1. `test/secrets.test.ts` pins this limit with a test
+  that rolls back both and shows the anchor catching it.
+- **Secret payload format 2 only, no migration.** Format 2 (the version in the AAD) replaced
+  format 1 (AAD = the row id alone) in the F17 fix. The project is pre-release with no installed
+  base, so format 1 is neither read nor migrated: a stored v1 payload fails authentication and is
+  refused with `INTEGRITY` ("sealed by an older build and must be created again"). Because opening
+  a vault reads every secret row, a vault holding one does not open, and the same goes for any row
+  that fails a check above. To recover, delete that row from the `secrets` table with `sqlite3`,
+  or restore a backup, then create the secret again. There is no repair command in v0.1.
 
 ## Decisions
 
@@ -135,6 +166,18 @@ simulated, but several things are not built (see below).
   in a log is still a leaked credential.
 - **Fail closed on `lock()` and on failed setup:** keys are zeroed even if the log cannot be
   written, and a vault whose creation fails leaves no files behind.
+- **The version is in the AAD, and `setHosts` bumps it.** `setHosts` used to re-seal the payload
+  without bumping `version`, and the AAD was the row id alone, so an older payload of the same row
+  still authenticated and its sealed version still matched the column (F17). Now every change
+  bumps the version (payload and column in one transaction, `rotatedAt` untouched by a rebind) and
+  the version is part of the AAD.
+- **The audit cross-check matches the row id, not the subject.** The scrubber rewrites a path that
+  looks like a credential (a secret named after an AWS access key id, say) in the audit subject,
+  so two secrets can share one stored subject. The create, rotate, bind and delete entries carry
+  the row id and the check counts only entries with the row's own id. The lookup needs the
+  `audit(subject, action, seq)` index (audit migration 2); `action` is in it because every
+  resolve is an audit entry too, and a busy secret has far more of those than of the four
+  actions asked for. A test asks SQLite for the query plan and fails if the lookup becomes a scan.
 
 ## Tests
 

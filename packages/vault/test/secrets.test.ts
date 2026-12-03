@@ -305,7 +305,12 @@ describe("rolling back a sealed record (F17)", () => {
   const putBackPayload = (s: Snap) =>
     db.run("UPDATE secrets SET payload = ? WHERE path = ?", s.payload, s.path);
   const putBackRow = (s: Snap) =>
-    db.run("UPDATE secrets SET payload = ?, version = ? WHERE path = ?", s.payload, s.version, s.path);
+    db.run(
+      "UPDATE secrets SET payload = ?, version = ? WHERE path = ?",
+      s.payload,
+      s.version,
+      s.path,
+    );
   const codeOfSync = (fn: () => unknown) => {
     try {
       fn();
@@ -387,10 +392,16 @@ describe("rolling back a sealed record (F17)", () => {
     );
     expect(sealed).toMatchObject({ v: 2, version: 2, hosts: [A], path: "svc/bump" });
     expect(() =>
-      fields.decryptJson({ table: "secrets", column: "payload", rowId: `${after.id}.1` }, after.payload),
+      fields.decryptJson(
+        { table: "secrets", column: "payload", rowId: `${after.id}.1` },
+        after.payload,
+      ),
     ).toThrow();
     // And the audit entry shows it, with the row id the later checks hang on.
-    const entry = audit.list({ limit: 100 }).filter((e) => e.action === "secret.bind").at(-1)!;
+    const entry = audit
+      .list({ limit: 100 })
+      .filter((e) => e.action === "secret.bind")
+      .at(-1)!;
     expect(entry).toMatchObject({
       subject: "hv-secret://svc/bump",
       data: { outcome: "updated", id: after.id, version: 2, hosts: [A] },
@@ -416,7 +427,10 @@ describe("rolling back a sealed record (F17)", () => {
     // Only the audit log, which recorded version 2, can refuse it.
     const fields = new FieldCipher(ring, "secrets");
     expect(
-      fields.decryptJson({ table: "secrets", column: "payload", rowId: `${old.id}.1` }, old.payload),
+      fields.decryptJson(
+        { table: "secrets", column: "payload", rowId: `${old.id}.1` },
+        old.payload,
+      ),
     ).toMatchObject({ version: 1, hosts: [A, B] });
     await expectRefused("svc/api");
     // A reopen (a second store attaching to the same database) refuses too: the vault would not open.
@@ -566,22 +580,28 @@ describe("rolling back a sealed record (F17)", () => {
         Number.MAX_SAFE_INTEGER,
       )
       .map((r) => r.detail);
-    expect(plan.join("\n")).toMatch(/SEARCH audit USING (COVERING )?INDEX audit_subject_action_seq/);
+    expect(plan.join("\n")).toMatch(
+      /SEARCH audit USING (COVERING )?INDEX audit_subject_action_seq/,
+    );
     expect(plan.some((d) => /SCAN audit/.test(d))).toBe(false);
   });
 
   it("a coordinated rollback of the row AND the audit log is accepted: the older-snapshot limit, caught only by a pinned anchor", async () => {
     await store.put("svc/api", V1, { hosts: [A, B] }, ctx);
     const old = snap("svc/api");
-    const oldHead = db.get<Record<string, Uint8Array | number | string>>("SELECT * FROM audit_head")!;
+    const oldHead = db.get<Record<string, Uint8Array | number | string>>(
+      "SELECT * FROM audit_head",
+    )!;
     const oldSeq = audit.count();
     await store.setHosts("svc/api", [A], ctx);
     const anchor = audit.latestAnchor()!; // what an operator would have written down elsewhere
     expect(anchor.seq).toBeGreaterThan(oldSeq);
 
-    // Everything goes back to the snapshot: the secrets row, the entries after it, checkpoints, head.
-    for (const t of ["audit_no_update", "audit_no_delete"]) db.exec(`DROP TRIGGER IF EXISTS ${t}`);
-    db.exec("DROP TRIGGER IF EXISTS audit_checkpoints_no_delete");
+    // Everything goes back to the snapshot: the secrets row, the entries after it, checkpoints,
+    // head. Deleting audit rows needs the guard-rail triggers gone, as for any file-level attacker.
+    for (const t of ["audit_no_delete", "audit_checkpoints_no_delete"]) {
+      db.exec(`DROP TRIGGER IF EXISTS ${t}`);
+    }
     putBackRow(old);
     db.run("DELETE FROM audit WHERE seq > ?", oldSeq);
     db.run("DELETE FROM audit_checkpoints WHERE seq > ?", oldSeq);

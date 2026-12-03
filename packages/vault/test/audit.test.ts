@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GENESIS_HASH, canonicalJson, sha256Hex } from "@hades/schemas";
-import { AuditLog, verifyAuditJsonl } from "../src/audit";
+import { AuditLog, subjectLookupSql, verifyAuditJsonl } from "../src/audit";
 import { Db } from "../src/db";
 import { KeyRing } from "../src/keystore";
 
@@ -149,6 +149,87 @@ describe("audit chain", () => {
     });
     expect(e.data).toEqual({ v: "pw=[X]" });
     expect(l.verifyChain().ok).toBe(true);
+  });
+});
+
+describe("newestForSubject", () => {
+  type Seen = { data: Record<string, unknown> };
+  const version = ({ data }: Seen) => (typeof data.version === "number" ? data.version : undefined);
+  const add = (action: string, subject: string, data: Record<string, unknown>) =>
+    log.append({ actor: "a", action, subject, data });
+
+  it("returns what pick makes of the newest entry it accepts, for that subject and those actions", async () => {
+    await add("x.set", "s1", { version: 1 });
+    await add("x.set", "s2", { version: 7 });
+    await add("x.read", "s1", { version: 9 });
+    await add("x.set", "s1", { version: 2 });
+    await add("x.set", "s1", { note: "records no version" }); // newest, but pick declines it
+    expect(log.newestForSubject("s1", ["x.set"], version)).toBe(2);
+    expect(log.newestForSubject("s1", ["x.read"], version)).toBe(9);
+    expect(log.newestForSubject("s1", ["x.set", "x.read"], version)).toBe(2);
+    expect(log.newestForSubject("s2", ["x.set"], version)).toBe(7);
+    expect(log.newestForSubject("s3", ["x.set"], version)).toBeUndefined();
+    expect(log.newestForSubject("s1", ["x.other"], version)).toBeUndefined();
+    expect(log.newestForSubject("s1", ["x.set"], () => undefined)).toBeUndefined();
+    const seen: number[] = [];
+    log.newestForSubject("s1", ["x.set"], ({ seq }) => void seen.push(seq));
+    expect(seen).toEqual([5, 4, 1]); // newest first, each at most once
+  });
+
+  it("looks the subject up the way append stored it, sanitiser included", async () => {
+    const l = new AuditLog({
+      db,
+      keys: ring,
+      now: clock,
+      sanitize: (v) => JSON.parse(JSON.stringify(v).replaceAll("hunter2hunter2", "[X]")),
+    });
+    await l.append({ actor: "a", action: "x.set", subject: "ref hunter2hunter2", data: { n: 1 } });
+    expect(l.get(1)?.subject).toBe("ref [X]");
+    expect(l.newestForSubject("ref hunter2hunter2", ["x.set"], ({ data }) => data.n)).toBe(1);
+    expect(l.newestForSubject("ref [X]", ["x.set"], ({ data }) => data.n)).toBe(1);
+  });
+
+  it("pages past entries pick declines, however many", async () => {
+    await add("x.set", "s1", { version: 3 });
+    for (let i = 0; i < 150; i++) await add("x.set", "s1", { note: `failed ${i}` });
+    expect(log.newestForSubject("s1", ["x.set"], version)).toBe(3);
+  });
+
+  it("is an index search: the log is never scanned", async () => {
+    await fill(30);
+    const plan = db
+      .all<{ detail: string }>(
+        `EXPLAIN QUERY PLAN ${subjectLookupSql(2)}`,
+        "s",
+        "a",
+        "b",
+        Number.MAX_SAFE_INTEGER,
+      )
+      .map((r) => r.detail)
+      .join("\n");
+    expect(plan).toMatch(/SEARCH audit USING (COVERING )?INDEX audit_subject_action_seq/);
+    expect(plan).not.toMatch(/SCAN audit/);
+  });
+
+  it("validates its input and fails closed: a locked ring, or a data field that does not authenticate", async () => {
+    await add("x.set", "s1", { version: 1 });
+    expect(() => log.newestForSubject("s1", [], version)).toThrow(/1\.\.16 actions/);
+    expect(() =>
+      log.newestForSubject(
+        "s1",
+        Array.from({ length: 17 }, (_, i) => `a${i}`),
+        version,
+      ),
+    ).toThrow(/1\.\.16 actions/);
+    expect(() => log.newestForSubject("", ["x.set"], version)).toThrow(/subject/);
+    const row = db.get<{ data: Uint8Array }>("SELECT data FROM audit WHERE seq = 1")!;
+    const bad = Buffer.from(row.data);
+    bad[bad.length - 1]! ^= 1;
+    db.exec("DROP TRIGGER IF EXISTS audit_no_update");
+    db.run("UPDATE audit SET data = ? WHERE seq = 1", bad);
+    expect(() => log.newestForSubject("s1", ["x.set"], version)).toThrow(/authenticat/);
+    ring.zeroize();
+    expect(() => log.newestForSubject("s1", ["x.set"], version)).toThrow(/locked/);
   });
 });
 

@@ -242,6 +242,84 @@ describe("what is encrypted at rest", () => {
   });
 });
 
+describe("a rolled-back secret row, with the whole vault wired (F17)", () => {
+  // Names that look like AWS access key ids, built at run time. The scrubber rewrites such a name
+  // in the audit subject, so both secrets below end up with one and the same stored subject.
+  const nameA = `aws/${["AK", "IA", "IOSFODNN7EXAMPLE"].join("")}`;
+  const nameB = `aws/${["AK", "IA", "ZQXWVUTSRQPONMLK"].join("")}`;
+  const HOST = "api.example.com";
+  const ROW = "SELECT payload, version FROM secrets WHERE path = ?";
+  type Row = { payload: Uint8Array; version: number };
+
+  it("secrets that share a rewritten audit subject do not trip each other, now or after a reopen", async () => {
+    const { vault } = await create();
+    await vault.secrets.put(nameA, TOKEN, { hosts: [HOST] }, ctx);
+    await vault.secrets.put(nameB, `${TOKEN}-b`, { hosts: [HOST] }, ctx);
+    await vault.secrets.rotate(nameA, `${TOKEN}-a2`, ctx);
+    await vault.secrets.rotate(nameA, `${TOKEN}-a3`, ctx); // A is at version 3, B still at 1
+    const created = vault.audit.list({ limit: 100 }).filter((e) => e.action === "secret.create");
+    expect(created).toHaveLength(2);
+    expect(created[0]!.subject).toBe(created[1]!.subject); // the premise: a shared subject
+    expect(created[0]!.subject).toContain("[REDACTED:aws-access-key-id]");
+    expect(await vault.secrets.resolveForHost(nameB, HOST, ctx)).toBe(`${TOKEN}-b`);
+    expect(await vault.secrets.resolveForHost(nameA, HOST, ctx)).toBe(`${TOKEN}-a3`);
+    vault.close();
+
+    const again = await open(); // attaching every row to the scrubber checks each against the log
+    expect(await again.secrets.resolveForHost(nameB, HOST, ctx)).toBe(`${TOKEN}-b`);
+    expect((await again.secrets.list({}, ctx)).map((m) => [m.version])).toEqual([[3], [1]]);
+  });
+
+  it("the narrowing of a host binding survives a restored payload, with or without its version, and a reopen", async () => {
+    const { vault } = await create();
+    const m = await vault.secrets.put("svc/api", TOKEN, { hosts: [HOST, "old.example.com"] }, ctx);
+    const wide = vault.db.get<Row>(ROW, "svc/api")!;
+    const wideRow = { payload: Buffer.from(wide.payload), version: Number(wide.version) };
+    await vault.secrets.setHosts(m.handle, [HOST], ctx);
+    const ask = (host: string) =>
+      vault.secrets.resolveForHost(m.handle, host, ctx).then(
+        () => "ok",
+        (e: unknown) => (isVaultError(e) ? e.code : "other"),
+      );
+
+    vault.db.run("UPDATE secrets SET payload = ? WHERE path = 'svc/api'", wideRow.payload);
+    expect(await ask("old.example.com")).toBe("INTEGRITY"); // payload alone: fails authentication
+    vault.db.run(
+      "UPDATE secrets SET payload = ?, version = ? WHERE path = 'svc/api'",
+      wideRow.payload,
+      wideRow.version,
+    );
+    expect(await ask("old.example.com")).toBe("INTEGRITY"); // the whole row: the audit log refuses
+    expect(await ask(HOST)).toBe("INTEGRITY");
+    vault.close();
+
+    // The vault does not open at all while the row is wrong, and says why.
+    const e = await Vault.open({ dir, unlock: { passphrase: PASS }, ...kdf }).catch(
+      (x: unknown) => x,
+    );
+    expect(isVaultError(e, "INTEGRITY")).toBe(true);
+    expect((e as Error).message).toMatch(/older than the audit log/);
+    expect((e as Error).message).not.toContain(TOKEN);
+  });
+
+  it("one rolled-back secret leaves the other usable until the vault is reopened", async () => {
+    const { vault } = await create();
+    await vault.secrets.put(nameA, TOKEN, { hosts: [HOST] }, ctx);
+    await vault.secrets.put(nameB, `${TOKEN}-b`, { hosts: [HOST] }, ctx);
+    const old = vault.db.get<Row>(ROW, nameA)!;
+    await vault.secrets.rotate(nameA, `${TOKEN}-a2`, ctx);
+    vault.db.run(
+      "UPDATE secrets SET payload = ?, version = ? WHERE path = ?",
+      old.payload,
+      1,
+      nameA,
+    );
+    const refused = await vault.secrets.resolveForHost(nameA, HOST, ctx).catch((x: unknown) => x);
+    expect(isVaultError(refused, "INTEGRITY")).toBe(true);
+    expect(await vault.secrets.resolveForHost(nameB, HOST, ctx)).toBe(`${TOKEN}-b`);
+  });
+});
+
 describe("lock", () => {
   it("zeroes the keys: every store throws LOCKED and the scrubber forgets the values", async () => {
     const { vault } = await create();
