@@ -5,7 +5,6 @@
  */
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
 import { ConsoleClient, VaultClient, VaultdStartError, runVaultd } from "@hades/vaultd";
 import { operatorCeiling } from "./ceiling";
 import type { HadesConfig, Paths } from "./config";

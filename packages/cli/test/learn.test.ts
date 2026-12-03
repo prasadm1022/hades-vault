@@ -16,7 +16,13 @@ import {
   openSqliteStore,
 } from "@hades/learning";
 import { SqliteOrgStore } from "@hades/org";
-import { unsafeTestKdfParams } from "@hades/vault";
+import {
+  FieldCipher,
+  KeyRing,
+  PassphraseWrapper,
+  readKeystore,
+  unsafeTestKdfParams,
+} from "@hades/vault";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installFakeClis } from "../../adapters/test/teacher-helpers";
 import { ExitCode, HadesConfig, type CliContext } from "../src";
@@ -185,6 +191,52 @@ describe("hades learn on and off", () => {
     expect(code).not.toMatch(
       /signSkill|signRevocationList|PromotionLadder|generateKeyPair|createPrivateKey|generateSigningKey/,
     );
+  });
+});
+
+describe("the trace key", () => {
+  const ref = { table: "traces", column: "sealed", rowId: "t1" } as const;
+
+  it("is one purpose key under the vault's memory domain, and is zeroed when the run ends", async () => {
+    const key = await unlockTraceKey(config(), PASS, unsafeTestKdfParams);
+    const sealed = key.cipher.seal(ref, "a trace body");
+    expect(key.cipher.open(ref, sealed)).toBe("a trace body");
+
+    // What the vault itself derives, to compare against: its `memory` domain field cipher and the
+    // purpose key under it. The run process holds only the second.
+    const ks = readKeystore(config().vaultDir);
+    const wrapper = new PassphraseWrapper(PASS, {
+      params: unsafeTestKdfParams,
+      unsafeTestKdf: unsafeTestKdfParams,
+    });
+    const master = await wrapper.unwrap(
+      ks.wrappers.find((w) => w.kind === "passphrase")!,
+      {
+        vaultId: ks.vaultId,
+      },
+    );
+    const full = new KeyRing(master, ks.vaultId);
+    try {
+      const envelope = Buffer.from(sealed.slice("vf1.".length), "base64");
+      expect(() => new FieldCipher(full, "memory").decryptString(ref, envelope)).toThrow();
+      const purpose = new KeyRing(Buffer.from(full.key("memory", "learning-traces")), ks.vaultId);
+      expect(new FieldCipher(purpose, "memory").decryptString(ref, envelope)).toBe("a trace body");
+    } finally {
+      full.zeroize();
+    }
+
+    // when the run ends the key is gone: a cipher kept past `lock()` neither seals nor opens
+    key.lock();
+    expect(() => key.cipher.seal(ref, "later")).toThrow();
+    expect(() => key.cipher.open(ref, sealed)).toThrow();
+  });
+
+  it("does not open with another passphrase", async () => {
+    await expect(
+      unlockTraceKey(config(), "not the passphrase", unsafeTestKdfParams),
+    ).rejects.toMatchObject({
+      code: "UNLOCK_FAILED",
+    });
   });
 });
 
