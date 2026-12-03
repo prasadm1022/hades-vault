@@ -75,7 +75,7 @@ export const BUILTIN_ROLES: readonly RoleEntry[] = [
       "software-development",
       "delivery",
       "Plans the change: files touched, approach, risks and the tests that prove it.",
-      [g("fs.*", "read"), g("git.*", "read"), g("docs.*", ...RW)],
+      [g("fs.*", "read"), g("git", "read"), g("docs.*", ...RW)],
     ),
   },
   {
@@ -88,9 +88,9 @@ export const BUILTIN_ROLES: readonly RoleEntry[] = [
       "Makes the change on a branch and opens a draft PR. Never merges or deploys.",
       [
         g("fs.*", ...RW),
-        g("git.*", ...RW),
+        g("git", ...RW),
         g("exec.*", ...RW),
-        g("github.pr.draft", "read", "write-external"),
+        g("git.draft_pr", "read", "write-external"),
       ],
     ),
   },
@@ -102,7 +102,7 @@ export const BUILTIN_ROLES: readonly RoleEntry[] = [
       "software-development",
       "delivery",
       "Reviews someone else's work against the acceptance criteria and writes a pass or fail report.",
-      [g("fs.*", "read"), g("git.*", "read"), g("docs.*", ...RW)],
+      [g("fs.*", "read"), g("git", "read"), g("docs.*", ...RW)],
     ),
   },
   {

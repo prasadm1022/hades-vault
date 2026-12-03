@@ -4,19 +4,7 @@ description: Build a change test-first in small red, green, refactor steps. Use 
 license: MIT
 version: 0.1.0
 requires:
-  tools:
-    [
-      fs.read,
-      fs.list,
-      fs.search,
-      fs.write,
-      fs.edit,
-      exec.run,
-      git.status,
-      git.diff,
-      git.add,
-      git.commit,
-    ]
+  tools: [fs.read, fs.list, fs.search, fs.write, fs.edit, exec.run, git]
   hosts: []
   classes: [read, write-local]
 task-types:

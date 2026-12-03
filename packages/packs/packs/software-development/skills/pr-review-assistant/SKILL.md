@@ -4,7 +4,7 @@ description: Draft a review of an open pull request for a person to read and pos
 license: MIT
 version: 0.1.0
 requires:
-  tools: [fs.read, fs.list, fs.search, git.status, git.diff, git.log, git.show, fs.write]
+  tools: [fs.read, fs.list, fs.search, git, fs.write]
   hosts: []
   classes: [read, write-local]
 task-types:

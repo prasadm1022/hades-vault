@@ -19,7 +19,7 @@
       "classes": ["read"]
     },
     {
-      "tool": "git.*",
+      "tool": "git",
       "classes": ["read"]
     },
     {

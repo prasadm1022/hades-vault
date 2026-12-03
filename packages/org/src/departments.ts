@@ -67,9 +67,11 @@ const defs: DepartmentDefinition[] = [
     hasVeto: false,
     ceiling: [
       g("fs.*", ...RW),
-      g("git.*", ...RW),
+      // The runtime has one tool called `git` (vaultd classifies it by subcommand), not a `git.*` family.
+      // write-external is left out on purpose: no role pushes (F7: the old `git.*` matched nothing).
+      g("git", ...RW),
       g("exec.*", ...RW),
-      g("github.pr.draft", "read", "write-external"),
+      g("git.draft_pr", "read", "write-external"),
       g("deploy.*", "read", "cloud-resource"),
     ],
     approvalRequired: ["cloud-resource"],

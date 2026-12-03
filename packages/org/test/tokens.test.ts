@@ -106,7 +106,7 @@ const ticket = (actionClasses: ActionClass[] = []) => ({
 function input(over: Partial<BuildTokenInput> = {}): BuildTokenInput {
   const e = employee("e1", [
     grant("fs.*", ["read", "write-local"]),
-    grant("git.*", ["read", "write-local"]),
+    grant("git", ["read", "write-local"]),
   ]);
   return {
     runId: "run_1",
@@ -146,7 +146,7 @@ describe("layers", () => {
 
   it("pools the team's hands for the team layer, from active members only", () => {
     const a = employee("e1", [grant("fs.read", ["read"])]);
-    const b = employee("e2", [grant("git.*", ["read"])]);
+    const b = employee("e2", [grant("git", ["read"])]);
     const gone = employee("e3", [grant("exec.*", ["read", "write-local"])], { status: "retired" });
     const outsider = employee("e4", [grant("deploy.*", ["read"])]);
     const req = buildTokenRequest(
@@ -158,7 +158,7 @@ describe("layers", () => {
     );
     const tools = (req.layers[1] ?? []).map((g) => g.tool);
     expect(tools).toContain("fs.read");
-    expect(tools).toContain("git.*");
+    expect(tools).toContain("git");
     expect(tools).not.toContain("exec.*"); // retired
     expect(tools).not.toContain("deploy.*"); // not on the team
   });
@@ -170,7 +170,7 @@ describe("layers", () => {
       { tool: "*", classes: ["read", "write-external", "write-local"], constraints: {} },
     ]);
     // So a ticket planned only for local work cannot use an external write even if hands allow it.
-    const e = employee("e1", [grant("github.pr.draft", ["read", "write-external"])]);
+    const e = employee("e1", [grant("git.draft_pr", ["read", "write-external"])]);
     const local = buildTokenRequest(input({ employee: e, teamMembers: [e], ticket: ticket() }));
     expect(classesIn(intersectLayers(local.layers)).has("write-external")).toBe(false);
     const planned = buildTokenRequest(

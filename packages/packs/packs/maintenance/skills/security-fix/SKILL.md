@@ -11,14 +11,8 @@ requires:
     - fs.write
     - fs.edit
     - exec.run
-    - git.status
-    - git.diff
-    - git.log
-    - git.add
-    - git.commit
-    - git.branch
-    - git.switch
-    - github.pr.draft
+    - git
+    - git.draft_pr
   hosts: [api.github.com, github.com]
   classes: [read, write-local, write-external]
 task-types:

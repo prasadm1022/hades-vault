@@ -11,7 +11,7 @@
       "classes": ["read", "write-local"]
     },
     {
-      "tool": "git.*",
+      "tool": "git",
       "classes": ["read", "write-local"]
     },
     {
@@ -19,7 +19,7 @@
       "classes": ["read", "write-local"]
     },
     {
-      "tool": "github.pr.draft",
+      "tool": "git.draft_pr",
       "classes": ["read", "write-external"]
     }
   ],

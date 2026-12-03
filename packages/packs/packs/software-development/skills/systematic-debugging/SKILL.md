@@ -4,7 +4,7 @@ description: Find the cause of a failure before changing code - reproduce, narro
 license: MIT
 version: 0.1.0
 requires:
-  tools: [fs.read, fs.list, fs.search, fs.write, fs.edit, exec.run, git.log, git.diff, git.show]
+  tools: [fs.read, fs.list, fs.search, fs.write, fs.edit, exec.run, git]
   hosts: []
   classes: [read, write-local]
 task-types:

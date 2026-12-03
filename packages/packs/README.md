@@ -106,7 +106,7 @@ the department's roster in `@hades/org`, or HR cannot hire it and a test fails.
 
 ## Known gaps
 
-- **Tool names are a contract nobody has fully built.** The packs name tools (`docs.write`, `org.proposal.write`, `github.pr.draft`, ...) inside the department ceilings. A tool the runtime does not offer is unavailable to the run; nothing here widens a ceiling.
+- **Tool names are a contract nobody has fully built.** The packs name tools (`docs.write`, `org.proposal.write`, `git.draft_pr`, ...) inside the department ceilings. A tool the runtime does not offer is unavailable to the run; nothing here widens a ceiling.
 - **Ceilings decide what is possible, and some are narrower than the tickets want.** Operations' deploy tools and Security's active scan are reserved actions, but Security's ceiling lists no reserved class, so an active scan cannot run at all; and the Data ceiling still has write classes, so read-only rests on the role template. Both are changes in `packages/org/src/departments.ts`.
 - **Department rosters are fixed in `@hades/org`.** The tickets name sub-teams (release, platform, incident; AppSec, red team, detection; and so on). A role that is not in `DEPARTMENTS[...].teams` cannot be hired by `HumanResources`, so the packs express a sub-team as skills of the roster role. A test fails if a pack defines a role HR could not hire.
 - **Hosts are fixed per skill.** The egress broker refuses a `net.fetch` grant with no host list, and permissions only narrow, so research skills carry a default list of public sources. To research other sites, install a personal copy of the skill with the hosts you want.

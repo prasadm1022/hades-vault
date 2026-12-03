@@ -262,13 +262,13 @@ describe("software development guardrails", () => {
 
   it("only the implementer can open a draft pull request, and nobody can merge, push or deploy", () => {
     const holders = sw()
-      .roles.filter((r) => r.defaultGrants.some((g) => g.tool === "github.pr.draft"))
+      .roles.filter((r) => r.defaultGrants.some((g) => g.tool === "git.draft_pr"))
       .map((r) => r.id);
     expect(holders).toEqual(["implementer"]);
     for (const r of sw().roles) {
       for (const g of r.defaultGrants) {
         expect(g.tool).not.toMatch(/merge|push|publish|release|deploy/);
-        if (g.tool !== "github.pr.draft") expect(g.classes).not.toContain("write-external");
+        if (g.tool !== "git.draft_pr") expect(g.classes).not.toContain("write-external");
         expect(g.classes.filter(isReserved)).toEqual([]);
       }
     }
@@ -530,7 +530,7 @@ describe("maintenance pipelines", () => {
     for (const sop of m().sops) {
       const deliver = sop.stages.deliver?.instructions ?? "";
       const skill = m().skills.find((s) => s.skill.manifest.name === sop.id)!;
-      const opensPr = skill.skill.manifest.requires.tools.includes("github.pr.draft");
+      const opensPr = skill.skill.manifest.requires.tools.includes("git.draft_pr");
       if (opensPr) {
         expect(deliver, sop.id).toMatch(/draft pull request tool/i);
         expect(deliver, sop.id).toMatch(/never mark one ready, merge or deploy/i);
