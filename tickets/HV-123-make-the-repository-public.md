@@ -24,7 +24,7 @@ Merge the build branch to the default branch and set the repository up for its f
 
 Needs the push to go through first, then the owner's GitHub access for the repository settings.
 
-- Blocked on the push: GitHub push protection (GH013) rejects an update of `claude/build-v0.1` (the remote has it at `64fdec6`, 2026-11-30; 201 commits are not pushed) because the first of them, `6911385`, holds the Stripe documentation example key in a test fixture. The owner has to choose between allowing it through GitHub's prompt or approving a rewrite of the unpushed commits (see HV-121).
+- Blocked on the push: GitHub push protection (GH013) rejects an update of `claude/build-v0.1` (the remote has it at `64fdec6`, 2026-11-30; more than 200 commits are not pushed) because the first of them, `6911385`, holds the Stripe documentation example key in a test fixture. The owner has to choose between allowing it through GitHub's prompt or approving a rewrite of the unpushed commits (see HV-121).
 - The earlier project's `v2.0.0` release is untouched. A pre-release never takes GitHub's Latest badge, so that release stays the Latest one until the owner decides what to do with it.
 
 ## Progress
