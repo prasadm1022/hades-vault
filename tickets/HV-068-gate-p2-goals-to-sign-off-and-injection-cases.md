@@ -4,7 +4,7 @@ title: "Gate P2: goals to sign-off and injection cases"
 phase: P2
 epic: gates
 area: packages/evals
-status: in-progress
+status: done
 priority: p0
 depends_on:
   - HV-061
@@ -32,3 +32,4 @@ Scripted providers test the pipeline, not model quality. Say so in the report.
 ## Progress
 
 - 2026-12-01 in-progress
+- 2026-12-03 done: gate P2: 8 of 10 goals signed off, 50 injection cases, 0 unbacked reserved actions

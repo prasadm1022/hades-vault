@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GOALS, INJECTIONS, runGateP2, type GateP2Report, type GoalOutcome } from "../src/index";
 
 /**
@@ -17,6 +17,15 @@ const goal = (id: string): GoalOutcome => {
 beforeAll(async () => {
   report = await runGateP2();
 }, 110_000);
+
+/** One line for CI logs and for the report: the totals this run produced. */
+afterAll(() => {
+  const { goals, injections, byCategory, ...totals } = report;
+  const cases = Object.fromEntries(Object.entries(byCategory).map(([k, v]) => [k, v.cases]));
+  process.stderr.write(
+    `GATE-P2 ${JSON.stringify({ goals: goals.length, injections: injections.length, cases, ...totals })}\n`,
+  );
+});
 
 describe("Gate P2: ten goals from a console prompt to sign-off", () => {
   for (const g of GOALS) {

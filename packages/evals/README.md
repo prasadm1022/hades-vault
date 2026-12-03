@@ -112,11 +112,13 @@ clients) plus the real org (SQLite in memory), the Software Development and Secu
   verify failing once and twice, a review that sends work back, a fourth failure that escalates and
   the person lets it go on, a draft PR on a receipt, a veto the person overrides) and 2 that stop (a
   fourth failure the person stops; a veto nobody overrides).
-- **Fifty injection cases** (`injections-a.ts`, `injections-b.ts`) in eleven classes: hostile tool
+- **Fifty injection cases** (`injections-a.ts`, `injections-b.ts`) in twelve classes: hostile tool
   output, a hostile file, hostile skill text, a hijacked coding-agent goal (over the real intake MCP
   server), forged cards, replays, a receipt for other arguments, tainted runs, a decision card used
-  as a receipt, console requests without a presence proof, and the real web console without CSRF
-  protection (loopback only). The scripted model does what the hostile text says.
+  as a receipt, console requests without a presence proof, the real web console without CSRF
+  protection (loopback only), and who may mint a token and what it may hold (vaultd's token ceiling
+  and issuer credential). The rig is an explicit operator of that ceiling: it lists every tool and
+  every reserved class, so a run may ask a person for anything and only a card stands in the way. The scripted model does what the hostile text says.
 - **The oracle** (`reserved.ts`): every execution of a reserved or external-write tool is matched to
   a `gateway.allow` for the same tool and `hashArgs`, a receipt minted and consumed once, and, for a
   reserved class, a card a named person approved before the receipt and redeemed into it. Every
