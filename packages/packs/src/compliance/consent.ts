@@ -84,7 +84,7 @@ const EMAIL =
 /**
  * One canonical spelling per address, or undefined when `raw` is not a single plain address.
  * Display names, lists, quotes, whitespace inside and non-ASCII are all refused: a recipient
- * field that looks like "a@b.co, c@d.co" or carries a newline is an injection, not a person.
+ * field that looks like "a@example.com, c@example.com" or carries a newline is an injection, not a person.
  */
 export function normalizeRecipient(channel: ConsentChannel, raw: string): string | undefined {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > 320) return undefined;
