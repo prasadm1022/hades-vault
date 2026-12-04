@@ -21,6 +21,7 @@ The vault needs local storage with transactions and full-text search, with no na
 
 - Anyone who can read the database file can read memory and knowledge text. Table and column names, row counts and timestamps are also visible. [Threat T22](../security/threat-model.md) records this.
 - `node:sqlite` may change between Node releases. The thin interface and the storage contract tests limit the blast radius. The repository requires a Node 22 build where the module loads.
+- **FTS5 is a compile-time module and not every build has it.** Node 22's bundled SQLite reports no FTS module at all. The memory store therefore creates its index only when the module is present, and searches with a weighted scan when it is not; nothing else about storage depends on FTS5.
 - Field encryption means columns that hold secrets or business data cannot be searched with FTS5.
 - Upgrading to SQLCipher needs a one-time migration, which is a ticket of its own.
 - The vault README must keep saying what is and is not encrypted (HV-018).

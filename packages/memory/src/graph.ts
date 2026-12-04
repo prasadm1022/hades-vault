@@ -18,8 +18,9 @@ export type Scrub = (text: string) => string;
 /*
  * The shared knowledge graph and the document store under it.
  *
- * - Documents (facts, episodes, notes) are found by full text (SQLite FTS5, BM25) and by vector
- *   (an `EmbeddingProvider`; brute-force cosine over the stored vectors). `search` fuses both.
+ * - Documents (facts, episodes, notes) are found by full text (SQLite FTS5, BM25, or a weighted
+ *   scan when the SQLite build has no FTS5) and by vector (an `EmbeddingProvider`; brute-force
+ *   cosine over the stored vectors). `search` fuses both.
  * - Entities and relations are queryable: look an entity up by name or alias, list its relations,
  *   walk its neighbours, read the facts that mention it.
  * - Everything is scrubbed on the way in. Anything derived from content outside the trust boundary
@@ -172,12 +173,15 @@ const toRelation = (r: RelationRow): Relation => ({
   taint: taintOf(r.tainted, r.taintSources),
 });
 
+const MAX_QUERY_WORDS = 12;
+
 /**
- * A safe FTS5 expression for free text: every word is quoted and the words are OR-ed, so no query
- * can use FTS5 operators, column filters or `*`. Undefined when there is nothing to search for.
+ * The escaped FTS5 expression for free text, for callers that build their own index: every word is
+ * quoted and the words are OR-ed, so no query can use FTS5 operators, column filters or `*`.
+ * Undefined when there is nothing to search for.
  */
 export function ftsQuery(text: string): string | undefined {
-  const words = tokenize(text).slice(0, 12);
+  const words = tokenize(text).slice(0, MAX_QUERY_WORDS);
   return words.length ? words.map((w) => `"${w}"`).join(" OR ") : undefined;
 }
 
@@ -247,11 +251,11 @@ export class KnowledgeGraph {
 
   // ---- search --------------------------------------------------------------------------------
 
-  /** Full text, BM25-ranked. */
+  /** Full text, BM25-ranked over the FTS5 index (a weighted scan when the SQLite build has no FTS5). */
   searchText(query: string, o: SearchOptions = {}): Hit[] {
-    const match = ftsQuery(query);
-    if (!match) return [];
-    return this.hydrate(this.d.db.fts(match, o.viewer, o.kinds, o.limit ?? 10), "text");
+    const terms = tokenize(query).slice(0, MAX_QUERY_WORDS);
+    if (!terms.length) return [];
+    return this.hydrate(this.d.db.fts(terms, o.viewer, o.kinds, o.limit ?? 10), "text");
   }
 
   /** By vector, brute-force cosine over the stored vectors. Needs an embedder; documents are skipped until they have a vector. */

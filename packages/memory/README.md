@@ -1,18 +1,18 @@
 # @hades/memory
 
-What an employee remembers and what the company knows: a working memory that stays inside a token budget, an episodic record of every run, and a shared knowledge graph on SQLite FTS5 with full-text and vector search.
+What an employee remembers and what the company knows: a working memory that stays inside a token budget, an episodic record of every run, and a shared knowledge graph on SQLite with full-text and vector search.
 
 Status: pre-release, no external security review. Do not describe this package as production-ready.
 
 ## What works
 
-| Part                | What it does                                                                                                                                                                      |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WorkingMemory`     | Per-run items inside a token budget. Past the budget the oldest unpinned items fold into a summary; the originals go to an `archive` callback and can be read back with `expand`. |
-| `EpisodicMemory`    | One record per run, private to the employee (or shared), found by text or vector. `EpisodeRecorder` is a runtime `RunEventSink` that writes an episode for every run that ends.   |
-| `KnowledgeGraph`    | Documents (facts, episodes, notes), entities and relations over one SQLite file. `searchText` (FTS5, BM25), `searchVector` (cosine), `search` (both, fused by reciprocal rank).   |
-| `EmbeddingProvider` | The interface a real embedding model plugs into. `HashingEmbedder` is the deterministic default; `bruteForceTopK` is the fallback search over stored vectors.                     |
-| `toRuntimeMemory`   | Adapts the graph to the runtime's `memory.read` and `memory.write` tools (matched by shape; checked against `MemoryStore` from `@hades/runtime` at compile time).                 |
+| Part                | What it does                                                                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WorkingMemory`     | Per-run items inside a token budget. Past the budget the oldest unpinned items fold into a summary; the originals go to an `archive` callback and can be read back with `expand`.                                           |
+| `EpisodicMemory`    | One record per run, private to the employee (or shared), found by text or vector. `EpisodeRecorder` is a runtime `RunEventSink` that writes an episode for every run that ends.                                             |
+| `KnowledgeGraph`    | Documents (facts, episodes, notes), entities and relations over one SQLite file. `searchText` (FTS5, BM25, or a weighted scan on a build without FTS5), `searchVector` (cosine), `search` (both, fused by reciprocal rank). |
+| `EmbeddingProvider` | The interface a real embedding model plugs into. `HashingEmbedder` is the deterministic default; `bruteForceTopK` is the fallback search over stored vectors.                                                               |
+| `toRuntimeMemory`   | Adapts the graph to the runtime's `memory.read` and `memory.write` tools (matched by shape; checked against `MemoryStore` from `@hades/runtime` at compile time).                                                           |
 
 Entities and relations are queryable: `findEntities` (by name, alias or kind), `relations` (any of from, to and type), `neighbors` (direction, type, depth up to 3) and `factsAbout`.
 
@@ -32,14 +32,15 @@ const taint = taintOfHits(hits); // the reader inherits the taint of what it rea
 
 ## Real, simulated, and known gaps
 
-Real: SQLite (`node:sqlite`) with WAL, FTS5 (porter stemming, BM25 with the title weighted most), idempotent migrations, transactions, private and shared scope, taint that only grows, scrubbing of every string that is stored.
+Real: SQLite (`node:sqlite`) with WAL, an FTS5 index where the build has the module (porter stemming, BM25 with the title weighted most) and a weighted scan where it does not, idempotent migrations, transactions, private and shared scope, taint that only grows, scrubbing of every string that is stored.
 
 Simulated or limited:
 
 - **Embeddings.** `HashingEmbedder` has no model behind it. It finds text that shares words and word parts (so a typo or a different ending still matches), not text that merely means the same thing. A real model goes behind `EmbeddingProvider`; nothing here calls one.
 - **Vector search is linear.** It compares the query with every stored vector of visible documents. Fine for one company's memory; an indexed store (an extension, or a separate service) can replace `bruteForceTopK`.
 - **One embedding space at a time.** A document has one vector. Changing the embedder means `reindex()`; until then the old vectors are ignored.
-- **Not encrypted at rest.** Text is stored in the clear so FTS5 can index it (ADR 0004, threat T22). Keep the vault folder on an encrypted volume. Titles, names, tags and relation types are visible to anyone who can read the file.
+- **FTS5 is used when the SQLite build has it.** Node 22's bundled SQLite has no FTS module at all, so on those builds the index is not created, the triggers are removed (they would fail every write) and `searchText` scans the same three columns with a rough suffix strip, weighted title 5, tags 2, text 1. `MemoryDb#fts5` says which path is in use. A later build with FTS5 recreates the triggers and rebuilds the index.
+- **Not encrypted at rest.** Text is stored in the clear so it can be indexed (ADR 0004, threat T22). Keep the vault folder on an encrypted volume. Titles, names, tags and relation types are visible to anyone who can read the file.
 - **Scrubbing is only as good as the scrubber.** A secret with no known shape that the vault's scrubber does not know will be stored.
 - **No access control beyond scope.** A private row is visible to its owner only and a shared row to everyone in the process; there is no per-department or per-role visibility, and `viewer` is trusted from the caller.
 - **No forgetting.** Nothing expires or compacts old episodes yet.

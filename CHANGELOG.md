@@ -31,6 +31,7 @@ Pre-release, built in one autonomous pass. No external security review.
 
 - Closing the vault's SQLite handle now actually closes it. `DatabaseSync.isOpen` is `undefined` on Node 22, so the guard in `Db.close()` skipped the close and leaked the file handle: on Windows a deleted vault left `vault.sqlite` behind with `EBUSY`, and `hades demo` failed at cleanup. The wrapper tracks its own closed state, and a regression test asserts the file can be removed after `close()`.
 - `hades demo` now uses loopback TCP on Windows, where there are no Unix sockets and a directory never reports `0700`. Elsewhere it keeps the private Unix sockets. The demo test asserts loopback-only connections on both platforms.
+- Memory now works on SQLite builds without FTS5. Node 22's bundled SQLite has no FTS module at all, so creating the index made every memory store fail to open and `npm run check` could not pass on that runtime. The index and its triggers are created only when the module is present; without it the triggers are removed (they would fail every write) and text search scans the same three columns with a rough suffix strip, weighted title 5, tags 2, text 1. A later build with FTS5 recreates the triggers and rebuilds the index. `MemoryDb#fts5` says which path is in use, and the vault's FTS5 test skips rather than fails on a build without the module.
 
 ### Security
 

@@ -3,10 +3,10 @@ import { decodeVector, encodeVector } from "./embedding";
 import { fail } from "./errors";
 
 /*
- * SQLite storage for memory and the knowledge graph (`node:sqlite`, WAL, FTS5, idempotent
- * migrations tracked in `memory_migrations`).
+ * SQLite storage for memory and the knowledge graph (`node:sqlite`, WAL, idempotent migrations
+ * tracked in `memory_migrations`, and an FTS5 index where the SQLite build has one).
  *
- * What is and is not protected: text is stored in the clear so FTS5 can index it (ADR 0004). Keep
+ * What is and is not protected: text is stored in the clear so it can be indexed (ADR 0004). Keep
  * the vault folder on an encrypted volume. Everything written here has already passed through the
  * caller's scrubber; this layer never sees a secret value and does not try to find one.
  */
@@ -68,19 +68,6 @@ CREATE TABLE IF NOT EXISTS memory_docs (
 );
 CREATE INDEX IF NOT EXISTS memory_docs_owner ON memory_docs (owner);
 CREATE INDEX IF NOT EXISTS memory_docs_kind ON memory_docs (kind);
-CREATE VIRTUAL TABLE IF NOT EXISTS memory_docs_fts USING fts5(
-  title, text, tags, content='memory_docs', content_rowid='rowid', tokenize='porter unicode61'
-);
-CREATE TRIGGER IF NOT EXISTS memory_docs_ai AFTER INSERT ON memory_docs BEGIN
-  INSERT INTO memory_docs_fts (rowid, title, text, tags) VALUES (new.rowid, new.title, new.text, new.tags);
-END;
-CREATE TRIGGER IF NOT EXISTS memory_docs_ad AFTER DELETE ON memory_docs BEGIN
-  INSERT INTO memory_docs_fts (memory_docs_fts, rowid, title, text, tags) VALUES ('delete', old.rowid, old.title, old.text, old.tags);
-END;
-CREATE TRIGGER IF NOT EXISTS memory_docs_au AFTER UPDATE ON memory_docs BEGIN
-  INSERT INTO memory_docs_fts (memory_docs_fts, rowid, title, text, tags) VALUES ('delete', old.rowid, old.title, old.text, old.tags);
-  INSERT INTO memory_docs_fts (rowid, title, text, tags) VALUES (new.rowid, new.title, new.text, new.tags);
-END;
 CREATE TABLE IF NOT EXISTS memory_vectors (
   doc_id TEXT PRIMARY KEY, embedder TEXT NOT NULL, dims INTEGER NOT NULL, vec BLOB NOT NULL
 );
@@ -102,6 +89,53 @@ CREATE INDEX IF NOT EXISTS memory_doc_entities_entity ON memory_doc_entities (en
 `,
   },
 ];
+
+/**
+ * The FTS5 index over `memory_docs` and the triggers that keep it in step.
+ *
+ * Kept out of the migrations because FTS5 is a compile-time module: Node 22's bundled SQLite ships
+ * without it. A store must still open and work there, so the index is created only when the module
+ * is there (`MemoryDb#syncFts`) and `fts()` scans instead when it is not.
+ */
+const MEMORY_FTS_SQL = `
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_docs_fts USING fts5(
+  title, text, tags, content='memory_docs', content_rowid='rowid', tokenize='porter unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS memory_docs_ai AFTER INSERT ON memory_docs BEGIN
+  INSERT INTO memory_docs_fts (rowid, title, text, tags) VALUES (new.rowid, new.title, new.text, new.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS memory_docs_ad AFTER DELETE ON memory_docs BEGIN
+  INSERT INTO memory_docs_fts (memory_docs_fts, rowid, title, text, tags) VALUES ('delete', old.rowid, old.title, old.text, old.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS memory_docs_au AFTER UPDATE ON memory_docs BEGIN
+  INSERT INTO memory_docs_fts (memory_docs_fts, rowid, title, text, tags) VALUES ('delete', old.rowid, old.title, old.text, old.tags);
+  INSERT INTO memory_docs_fts (rowid, title, text, tags) VALUES (new.rowid, new.title, new.text, new.tags);
+END;
+`;
+
+const FTS_TRIGGERS = ["memory_docs_ai", "memory_docs_ad", "memory_docs_au"] as const;
+
+/** FTS5 is compiled in or it is not; the compile options are the only cheap way to ask. */
+const fts5Available = (db: DatabaseSync): boolean => {
+  try {
+    const r = db.prepare("SELECT sqlite_compileoption_used('ENABLE_FTS5') AS f").get() as
+      { f: number | bigint } | undefined;
+    return Number(r?.f ?? 0) === 1;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A rough porter stemmer for the scan used without FTS5: strip a common suffix so `deploying` still
+ * finds `deploy` and `pipelines` finds `pipeline`. Crude on purpose; the index does this properly.
+ */
+const stem = (word: string): string => {
+  if (word.length < 5) return word;
+  for (const s of ["ing", "ies", "es", "ed", "s"])
+    if (word.endsWith(s) && word.length - s.length >= 3) return word.slice(0, -s.length);
+  return word;
+};
 
 type Row = Record<string, unknown>;
 const json = (v: unknown): string => JSON.stringify(v);
@@ -158,6 +192,11 @@ const visible = (alias: string): string =>
 
 export class MemoryDb {
   readonly db: DatabaseSync;
+  /**
+   * Whether this SQLite build has FTS5. When it does not (Node 22), writes still work and text search
+   * falls back to a scan; the index table is left alone so a build that has FTS5 can rebuild it.
+   */
+  readonly fts5: boolean;
   private depth = 0;
 
   /** `path` is a file path or ":memory:". */
@@ -167,6 +206,7 @@ export class MemoryDb {
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS memory_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);",
     );
+    this.fts5 = fts5Available(this.db);
     for (const m of MEMORY_MIGRATIONS) {
       this.transaction(() => {
         if (this.db.prepare("SELECT 1 FROM memory_migrations WHERE version = ?").get(m.version))
@@ -177,6 +217,32 @@ export class MemoryDb {
           .run(m.version, new Date(0).toISOString());
       });
     }
+    this.syncFts();
+  }
+
+  /**
+   * Bring the index in line with what this build can do. Without FTS5 the triggers are dropped: they
+   * write to a virtual table this connection cannot open, so every document would fail to save. With
+   * FTS5 they are (re)created, and if they were missing the index is rebuilt from `memory_docs`.
+   */
+  private syncFts(): void {
+    if (!this.fts5) {
+      for (const t of FTS_TRIGGERS) this.db.exec(`DROP TRIGGER IF EXISTS ${t}`);
+      return;
+    }
+    this.transaction(() => {
+      const had = Boolean(
+        this.db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?")
+          .get(FTS_TRIGGERS[0]),
+      );
+      this.db.exec(MEMORY_FTS_SQL);
+      const docs = Number(
+        (this.db.prepare("SELECT COUNT(*) AS n FROM memory_docs").get() as { n: number }).n,
+      );
+      if (!had && docs > 0)
+        this.db.exec("INSERT INTO memory_docs_fts (memory_docs_fts) VALUES ('rebuild')");
+    });
   }
 
   migrations(): number[] {
@@ -256,23 +322,53 @@ export class MemoryDb {
     });
   }
 
-  /** Full-text search with BM25 (title counts most, then tags, then text). `match` must be built by `ftsQuery`. */
+  /**
+   * Full-text search over `terms` (plain words, as `ftsQuery` makes them).
+   *
+   * With FTS5: BM25 over the index (title counts most, then tags, then text) and the porter stemmer.
+   * Without it: a scan of the same three columns, weighted the same way, matching a rough stem of
+   * each word. The scan is slower and blunter; it interpolates nothing, so it cannot be injected.
+   */
   fts(
-    match: string,
+    terms: readonly string[],
     viewer: string | undefined,
     kinds: readonly DocKind[] | undefined,
     limit: number,
   ): { id: string; score: number }[] {
+    if (terms.length === 0) return [];
     const kindSql = kinds?.length ? ` AND d.kind IN (${kinds.map(() => "?").join(",")})` : "";
+    if (this.fts5) {
+      const match = terms.map((t) => `"${t.replace(/"/g, '""')}"`).join(" OR ");
+      const rows = this.db
+        .prepare(
+          `SELECT d.id AS id, bm25(memory_docs_fts, 5.0, 1.0, 2.0) AS rank
+           FROM memory_docs_fts JOIN memory_docs d ON d.rowid = memory_docs_fts.rowid
+           WHERE memory_docs_fts MATCH ? AND ${visible("d")}${kindSql}
+           ORDER BY rank, d.id LIMIT ?`,
+        )
+        .all(match, viewer ?? null, ...(kinds ?? []), limit) as { id: string; rank: number }[];
+      return rows.map((r) => ({ id: r.id, score: -r.rank }));
+    }
+    const stems = [...new Set(terms.map(stem))];
+    const cols: [column: string, weight: number][] = [
+      ["title", 5],
+      ["tags", 2],
+      ["text", 1],
+    ];
+    const score = cols
+      .map(([c, w]) => `((${stems.map(() => `instr(lower(d.${c}), ?) > 0`).join(" OR ")}) * ${w})`)
+      .join(" + ");
+    // One placeholder per (column, stem), in the order the score expression lists them.
+    const params: (string | number | null)[] = cols.flatMap(() => stems);
     const rows = this.db
       .prepare(
-        `SELECT d.id AS id, bm25(memory_docs_fts, 5.0, 1.0, 2.0) AS rank
-         FROM memory_docs_fts JOIN memory_docs d ON d.rowid = memory_docs_fts.rowid
-         WHERE memory_docs_fts MATCH ? AND ${visible("d")}${kindSql}
-         ORDER BY rank, d.id LIMIT ?`,
+        `SELECT id, score FROM (
+           SELECT d.id AS id, ${score} AS score FROM memory_docs d
+           WHERE ${visible("d")}${kindSql}
+         ) WHERE score > 0 ORDER BY score DESC, id LIMIT ?`,
       )
-      .all(match, viewer ?? null, ...(kinds ?? []), limit) as { id: string; rank: number }[];
-    return rows.map((r) => ({ id: r.id, score: -r.rank }));
+      .all(...params, viewer ?? null, ...(kinds ?? []), limit) as { id: string; score: number }[];
+    return rows.map((r) => ({ id: r.id, score: r.score }));
   }
 
   // ---- vectors -------------------------------------------------------------------------------

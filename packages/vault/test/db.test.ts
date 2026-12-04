@@ -1,11 +1,25 @@
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Db, type Migration } from "../src/db";
 import { FieldCipher } from "../src/fields";
 import { isVaultError } from "../src/errors";
 import { KeyRing } from "../src/keystore";
+
+/** FTS5 is a compile-time module and Node 22's bundled SQLite does not have it. */
+const hasFts5 = (): boolean => {
+  const probe = new DatabaseSync(":memory:");
+  try {
+    const row = probe.prepare("SELECT sqlite_compileoption_used('ENABLE_FTS5') AS f").get() as {
+      f: number;
+    };
+    return Number(row.f) === 1;
+  } finally {
+    probe.close();
+  }
+};
 
 let dir: string;
 let db: Db;
@@ -116,7 +130,9 @@ describe("Db", () => {
     db.transaction(() => db.run("INSERT INTO notes (id) VALUES ('e')"));
   });
 
-  it("FTS5 works and is plaintext (documented limit)", () => {
+  // Node 22's bundled SQLite has no FTS5, so the index cannot be exercised there; the memory
+  // package falls back to a scan on exactly those builds.
+  it.skipIf(!hasFts5())("FTS5 works and is plaintext (documented limit)", () => {
     db.createFts("memory_fts", ["title", "body"]);
     db.run("INSERT INTO memory_fts (title, body) VALUES (?, ?)", "plans", "the quick brown fox");
     expect(db.all("SELECT title FROM memory_fts WHERE memory_fts MATCH ?", "fox").length).toBe(1);
