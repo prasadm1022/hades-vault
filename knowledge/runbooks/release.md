@@ -1,6 +1,6 @@
 # Release
 
-How a release is made. **Status: v3.0.0 is prepared and tagged locally; nothing is published.** The release workflow has never run on a GitHub-hosted runner (HV-010 is partial), and the push that would start it is blocked by GitHub push protection (HV-121, HV-123). This page describes the process the tooling supports and lists the gaps that are still open.
+How a release is made. **Status: `main` carries the v3.0.0 content; the release itself is published by a maintainer pushing the tag** (see [Cut it](#cut-it)). The release workflow has never run on a GitHub-hosted runner (HV-010 is partial), and a push from the agent checkout is blocked because it holds no credential. This page describes the process the tooling supports and lists the gaps that are still open.
 
 The first release is **v3.0.0** (HV-122). It must say, in its notes, that it has had no external security review.
 
@@ -63,7 +63,13 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 
    A maintainer pushes. In a shared agent checkout the orchestrator does; agents never push.
 
-5. **Watch the workflow.** It runs `npm ci`, `npm run check`, `npm run build`, the Package step, the SBOM step, the provenance attestation, then `gh release create`. A failure leaves no release; fix forward with a new commit and a new tag (do not move or delete a pushed tag).
+5. **Watch the workflow.** It runs `npm ci`, `npm run check`, `npm run build`, the Package step, the SBOM step, the provenance attestation, then `gh release create`. A failure leaves no release; fix forward with a new commit and a new tag (do not move or delete a pushed tag that has carried a download).
+
+## The one tag that was re-pointed
+
+`v3.0.0` was first pushed on 2026-12-03, pointing at `2e97c10`, and published as a pre-release with **no assets**. Nothing was ever downloadable from it. On 2026-12-04 the release object was deleted and the tag was re-pointed to the release commit, so the first official release ships the code and documentation it describes.
+
+The rule is unchanged from here: a tag that has carried an artifact is never moved or deleted, and a bad release is fixed forward with a new version. Move a tag only when it has never carried a download and the replacement is recorded in `CHANGELOG.md`.
 
 ## Verify what you published
 

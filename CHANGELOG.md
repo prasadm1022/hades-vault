@@ -37,6 +37,10 @@ First public release, built in one autonomous pass. No external security review.
 
 - Four internal adversarial passes (F1 to F24). Every high finding is fixed with a regression test: token layers chosen by the caller, taint cleared by re-minting a run id, a card redeemed by another run, a shared passphrase standing in for a second approver, bare-repository and multi-URL pushes, and a repository planted under `.git` by `git mv`. Accepted residual risks (F9, F13, F19, F23) are in `knowledge/security/review-internal.md`.
 
+### Note on the v3.0.0 tag
+
+`v3.0.0` was first pushed on 2026-12-03 to `2e97c10` and published as a pre-release with no downloadable assets. On 2026-12-04 that release object was deleted and the tag was re-pointed to the release commit, so the first official release ships the code and documentation it describes. Nothing anyone had downloaded changed, because nothing had been attached. From here on, a tag that has carried a download is never moved; a bad release is fixed forward with a new version.
+
 ### Known limits
 
 - No external security review. Internal adversarial passes found more each time, so more is likely; an internal review is not a substitute (HV-108).

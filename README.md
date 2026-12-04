@@ -492,7 +492,7 @@ sha256sum -c hades-v3.0.0.tar.gz.sha256
 gh attestation verify hades-v3.0.0.tar.gz --repo prasadm1022/hades-vault
 ```
 
-v3.0.0 is the first public release. It has had no external security review: the controls are implemented and tested, but treat each one as a design claim rather than a verified guarantee. Tags are never moved or deleted.
+v3.0.0 is the first public release. It has had no external security review: the controls are implemented and tested, but treat each one as a design claim rather than a verified guarantee. A tag that has carried a download is never moved or deleted; a bad release is fixed forward with a new version. The one exception made before anything was downloadable is recorded in [CHANGELOG.md](CHANGELOG.md).
 
 ## Versioning and changelog
 
