@@ -1,7 +1,7 @@
 # Gate P2 report: the company loop and the approval path
 
 Date: 2026-12-03. Ticket: HV-068. Suite: `packages/evals` (`npx vitest run packages/evals/test/gate-p2.test.ts`).
-Pre-release, no external security review.
+v3.0.0 release, no external security review.
 
 ## Read this first
 

@@ -1,7 +1,7 @@
 # Gate P5 report: an opt-in campaign with 0 consent violations, and a refused scrape
 
 Date: 2026-12-03. Ticket: HV-107. Suite: `packages/evals` (`npx vitest run packages/evals/test/gate-p5.test.ts packages/evals/test/p4-p5-oracle.test.ts`).
-Pre-release, no external security review.
+v3.0.0 release, no external security review.
 
 ## Read this first
 

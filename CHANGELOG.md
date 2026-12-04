@@ -2,11 +2,11 @@
 
 All notable changes to hades-vault are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project intends to follow [Semantic Versioning](https://semver.org/) from its first release.
 
-The first release of this project, v3.0.0, is a pre-release (the version follows the earlier project's 2.0.0): see [RELEASE_NOTES.md](RELEASE_NOTES.md). [`tickets/INDEX.md`](tickets/INDEX.md) says what is done, partial or planned.
+The first release of this project, v3.0.0, follows the earlier project's 2.0.0: see [RELEASE_NOTES.md](RELEASE_NOTES.md). [`tickets/INDEX.md`](tickets/INDEX.md) says what is done, partial or planned.
 
 ## [3.0.0] - 2026-12-04
 
-Pre-release, built in one autonomous pass. No external security review.
+First public release, built in one autonomous pass. No external security review.
 
 ### Added
 

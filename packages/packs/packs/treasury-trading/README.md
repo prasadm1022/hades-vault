@@ -3,7 +3,7 @@
 A research desk, a paper execution desk with a risk officer, a quant cell and a treasury cash view,
 as two roles: `trader` and `risk-analyst` (the Treasury roster in `@hades/org` is `project-manager`,
 `trader`, `risk-analyst`). **Nothing here routes a live order** (security invariant 9). Not financial
-advice; pre-release, no external review. Scripted tests show the machinery runs and say nothing
+advice; no external review. Scripted tests show the machinery runs and say nothing
 about whether any strategy works.
 
 | Part   | What                                                                                                                                                                                   |

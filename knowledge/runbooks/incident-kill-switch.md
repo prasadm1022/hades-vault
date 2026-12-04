@@ -2,7 +2,7 @@
 
 Use this when something may be acting that should not be: an agent doing things you did not ask for, a run spending far more than expected, a flood of approval cards, an external write you cannot explain, or a credential you think has leaked. The kill switch is the fastest way to stop every agent at once. It is a containment tool, not a cure.
 
-hades-vault is pre-release and has had no external security review. This runbook describes what the code does today. Things that do not exist yet are marked **Status: planned**.
+hades-vault has had no external security review. This runbook describes what the code does today. Things that do not exist yet are marked **Status: planned**.
 
 ## 1. Engage it
 

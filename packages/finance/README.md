@@ -5,7 +5,7 @@ invoices and payments. It is a bookkeeping engine. **It never moves money**: not
 package sends, schedules, approves or executes a payment, and it has no network, file or process
 access to do so with.
 
-Status: pre-release, no external review. Not accounting or tax advice, and not a replacement for an
+Status: no external review. Not accounting or tax advice, and not a replacement for an
 accountant. Do not describe it as production-ready.
 
 Tickets: HV-085 (ledger engine), HV-086 (reports and close pack).

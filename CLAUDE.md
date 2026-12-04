@@ -2,7 +2,7 @@
 
 Open-source agentic framework. **Hades** is the framework, an AI company you direct as CEO: you give a goal, the core routes it to departments, department heads staff teams, and each team runs a fixed loop until you sign off. **Vault** is the private datastore and trust kernel: a separate process (`vaultd`) holds every key, and no agent can approve its own money or irreversible actions.
 
-Status: pre-release, built in one autonomous pass. Nothing here has had an external security review. Do not describe it as production-ready.
+Status: v3.0.0 is the first public release, built in one autonomous pass. Nothing here has had an external security review. Do not describe it as production-ready.
 
 ## Where things are
 

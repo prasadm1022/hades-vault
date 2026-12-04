@@ -4,7 +4,7 @@ This page says what in hades-vault runs for real, what is simulated, and what is
 
 ## Read this first
 
-- hades-vault is pre-release. It was built in one autonomous pass.
+- hades-vault was built in one autonomous pass.
 - No external security review has happened. Do not use it to protect anything you cannot afford to lose.
 - Nothing has run against a real model. Every model in a test, a gate suite and the demo is a script.
 - Trading is paper only. Nothing in this repository routes a live order.

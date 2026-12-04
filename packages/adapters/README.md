@@ -9,7 +9,7 @@ How coding agents and Hades reach each other, in both directions:
 - **Link (HV-125):** the MCP registration and the managed instruction block that put the intake
   server in front of a client and tell it when a prompt belongs to the company.
 
-Status: pre-release, no external security review. Do not describe it as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe it as production-ready.
 
 ## Public API
 

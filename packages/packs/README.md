@@ -3,7 +3,7 @@
 Department content as data, and a loader that checks it before anything is registered: role
 templates, SOP definitions and skills. Adding a department's content never means changing the core.
 
-Status: pre-release, no external security review. Do not describe it as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe it as production-ready.
 
 ## What is here
 

@@ -5,8 +5,8 @@ cards, watch the work, pull the kill switch, and run an offline demo. It is also
 real parts are wired together: vaultd's ports go into org and the agent runtime, and the web console
 is mounted. Everything is bundled by `npm run build` into one file, `dist/hades.mjs`.
 
-Status: pre-release, built in one pass, no external security review. Do not describe it as
-production-ready.
+Status: first public release (v3.0.0), built in one pass, no external security review. Do not
+describe it as production-ready.
 
 ```
 npm run build

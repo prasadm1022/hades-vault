@@ -7,7 +7,7 @@ across three departments with a Security veto, a finance close pack and a simula
 audit. Gate P5 sends a test campaign to a mock opt-in list and refuses a scrape with no site-terms
 entry.
 
-Status: pre-release, no external security review. A passing gate is evidence that the machinery
+Status: first public release (v3.0.0), no external security review. A passing gate is evidence that the machinery
 holds against the scenarios below. It is not a proof, and it is not a statement about any model.
 
 **The model is a script.** Every run uses a `ScriptedProvider`: the "model" says exactly what the

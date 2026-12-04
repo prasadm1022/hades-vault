@@ -2,7 +2,7 @@
 
 The learning plane: it records every run, turns failures into lessons and repeated successes into candidate skills, tests candidates in quarantine, moves them up a signed ladder, and moves a task type from the external teacher to the employee's own brain only after the employee passes held-out tests.
 
-Status: pre-release, no external security review. The gate suites run on scripted models, so they test the machinery and not model quality. Nothing here shows that a real model learns anything. Do not describe this package as production-ready.
+Status: first public release (v3.0.0), no external security review. The gate suites run on scripted models, so they test the machinery and not model quality. Nothing here shows that a real model learns anything. Do not describe this package as production-ready.
 
 ## What works
 

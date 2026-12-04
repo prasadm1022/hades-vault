@@ -5,7 +5,7 @@ restated them, approves or denies them with a presence check, confirms charters,
 looks at budgets and pulls the kill switch. Plain server-rendered HTML, one stylesheet and one
 optional script, no external network asset.
 
-Status: pre-release, no external security review. Do not describe it as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe it as production-ready.
 
 ## Public API
 

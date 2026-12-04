@@ -1,7 +1,7 @@
 # Gate P4 report: three departments, a veto that holds, a close pack, a fortnight of audit
 
 Date: 2026-12-03. Ticket: HV-100. Suite: `packages/evals` (`npx vitest run packages/evals/test/gate-p4.test.ts packages/evals/test/p4-p5-oracle.test.ts`).
-Pre-release, no external security review.
+v3.0.0 release, no external security review.
 
 ## Read this first
 

@@ -2,8 +2,8 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A5%2022-informational)](https://nodejs.org)
-[![Release](https://img.shields.io/github/v/release/prasadm1022/hades-vault?include_prereleases&label=release)](https://github.com/prasadm1022/hades-vault/releases)
-[![Status](https://img.shields.io/badge/status-pre--release-orange)](#project-status)
+[![Release](https://img.shields.io/github/v/release/prasadm1022/hades-vault?label=release)](https://github.com/prasadm1022/hades-vault/releases)
+[![Status](https://img.shields.io/badge/status-released-brightgreen)](#project-status)
 
 **An open-source, local-first framework for running a small company of AI employees — with the keys, the money and every irreversible action locked behind a separate vault process that no agent can approve on its own.**
 
@@ -12,7 +12,7 @@ You are the CEO. You give Hades a goal. It becomes a charter you confirm, is rou
 Hades Vault is MIT licensed. Everything runs on your machine. There is no account, no telemetry and no hosted service.
 
 > [!WARNING]
-> **Pre-release.** Hades Vault has had **no external security review**. Do not use it to protect anything you cannot afford to lose. Trading is **paper only**. No live model call has been made yet, so model quality is unproven. [`tickets/INDEX.md`](tickets/INDEX.md) is the live record of what is done, partial or planned, and [Simulated vs real](docs/simulated-vs-real.md) lists what is a mock.
+> **v3.0.0 is the first public release and it has had no external security review.** Treat every control as a design claim. Do not use it to protect anything you cannot afford to lose. Trading is **paper only**. No live model call has been made yet, so model quality is unproven. [`tickets/INDEX.md`](tickets/INDEX.md) is the live record of what is done, partial or planned, and [Simulated vs real](docs/simulated-vs-real.md) lists what is a mock.
 
 ---
 
@@ -113,7 +113,7 @@ flowchart LR
 | **Model providers**    | Anthropic Messages (wired) · OpenAI-compatible (port implemented, not yet selectable) |
 | **Trading**            | Paper only — no broker, no live order, no withdraw-capable key                        |
 | **Tests**              | vitest + fast-check; `npm run check` is the gate                                      |
-| **Version**            | 3.0.0, first public pre-release                                                       |
+| **Version**            | 3.0.0, first public release                                                           |
 
 ## Departments
 
@@ -387,7 +387,7 @@ Read the [architecture overview](knowledge/architecture/overview.md) and the [tr
 
 ## Project status
 
-Status as of the v3.0.0 pre-release, computed from the ticket files: **127 tickets** — 106 done, 5 partial, 2 todo, 5 deferred, 9 blocked on something outside the repository. **Implemented does not mean verified:** no live model call has been made and no external security review has happened.
+Status as of v3.0.0, computed from the ticket files: **127 tickets** — 106 done, 5 partial, 2 todo, 5 deferred, 9 blocked on something outside the repository. **Implemented does not mean verified:** no live model call has been made and no external security review has happened.
 
 | Area                                                                                      | Status                                                                                                                                             |
 | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -483,16 +483,16 @@ Report vulnerabilities privately via the repository's **Security** tab → **Rep
 
 ## Releases
 
-Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a `v*` tag is pushed: it runs the full check and build, packages `hades-v<version>.tar.gz` with the bundle, packs, `LICENSE`, `THIRD_PARTY_NOTICES.md` and `hades.mjs.LEGAL.txt`, writes `sha256sum.txt`, generates a CycloneDX SBOM and a build-provenance attestation, and creates the GitHub release from [RELEASE_NOTES.md](RELEASE_NOTES.md).
+Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a `v*` tag is pushed: it runs the full check and build, packages `hades-v<version>.tar.gz` with the bundle, packs, `LICENSE`, `THIRD_PARTY_NOTICES.md` and `hades.mjs.LEGAL.txt`, writes a `.sha256` beside each artifact, generates a CycloneDX SBOM and a build-provenance attestation, and creates the GitHub release from [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 To verify a download:
 
 ```bash
-sha256sum -c sha256sum.txt
+sha256sum -c hades-v3.0.0.tar.gz.sha256
 gh attestation verify hades-v3.0.0.tar.gz --repo prasadm1022/hades-vault
 ```
 
-v3.0.0 is published as a **pre-release**, which is deliberate: the controls are implemented and tested, but nothing has had an external review. Tags are never moved or deleted.
+v3.0.0 is the first public release. It has had no external security review: the controls are implemented and tested, but treat each one as a design claim rather than a verified guarantee. Tags are never moved or deleted.
 
 ## Versioning and changelog
 

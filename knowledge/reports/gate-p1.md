@@ -1,7 +1,7 @@
 # Gate P1 report: the trust kernel under attack
 
 Date: 2026-12-01. Ticket: HV-046 (`partial`). Suite: `packages/evals` (`npx vitest run packages/evals`).
-Pre-release, no external security review.
+v3.0.0 release, no external security review.
 
 ## Read this first
 

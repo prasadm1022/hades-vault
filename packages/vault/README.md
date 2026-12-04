@@ -4,7 +4,7 @@ Storage and crypto half of the trust kernel: keystore, encrypted blobs, SQLite w
 encryption, secret store, scrubber and a hash-chained audit log. It runs inside `vaultd`; the
 agent runtime never imports it and never holds its keys.
 
-Status: pre-release, no external security review. Do not describe it as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe it as production-ready.
 
 ## Public API
 
@@ -143,7 +143,7 @@ simulated, but several things are not built (see below).
   Nothing pins an anchor automatically in v0.1. `test/secrets.test.ts` pins this limit with a test
   that rolls back both and shows the anchor catching it.
 - **Secret payload format 2 only, no migration.** Format 2 (the version in the AAD) replaced
-  format 1 (AAD = the row id alone) in the F17 fix. The project is pre-release with no installed
+  format 1 (AAD = the row id alone) in the F17 fix. This is the first release, with no installed
   base, so format 1 is neither read nor migrated: a stored v1 payload fails authentication and is
   refused with `INTEGRITY` ("sealed by an older build and must be created again"). Because opening
   a vault reads every secret row, a vault holding one does not open, and the same goes for any row

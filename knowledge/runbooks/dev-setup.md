@@ -2,7 +2,7 @@
 
 How to get a working checkout, run the checks, try the command line and work on a ticket. Every command here is one that exists in `package.json`, `scripts/` or the `hades` command. Anything that does not exist yet is marked **Status: planned**.
 
-hades-vault is pre-release and has had no external security review. Do not point a development checkout at anything you cannot afford to lose.
+hades-vault has had no external security review. Do not point a development checkout at anything you cannot afford to lose.
 
 ## What you need
 

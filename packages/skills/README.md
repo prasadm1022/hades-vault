@@ -5,7 +5,7 @@ content hash over the whole skill directory, a static scanner, ed25519 signing w
 list, a level-based registry, a progressive-disclosure loader with a router, and an offline
 evaluation harness.
 
-Status: pre-release, no external security review. The scanner is a set of text patterns, not a
+Status: first public release (v3.0.0), no external security review. The scanner is a set of text patterns, not a
 sandbox, and it does not make an unreviewed skill safe. Do not describe this package as
 production-ready.
 

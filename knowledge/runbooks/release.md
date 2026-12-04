@@ -2,11 +2,11 @@
 
 How a release is made. **Status: v3.0.0 is prepared and tagged locally; nothing is published.** The release workflow has never run on a GitHub-hosted runner (HV-010 is partial), and the push that would start it is blocked by GitHub push protection (HV-121, HV-123). This page describes the process the tooling supports and lists the gaps that are still open.
 
-The first release is **v3.0.0, a pre-release** (HV-122). It must say, in its notes, that it has had no external security review.
+The first release is **v3.0.0** (HV-122). It must say, in its notes, that it has had no external security review.
 
 ## What a release contains
 
-The release workflow (`.github/workflows/release.yml`) runs when a tag matching `v*` is pushed, and publishes a GitHub release marked as a pre-release with:
+The release workflow (`.github/workflows/release.yml`) runs when a tag matching `v*` is pushed, and publishes a GitHub release with:
 
 - `hades-<tag>.tar.gz` and its `.sha256`: the bundle, the department packs it reads from a `packs` folder beside itself, `LICENSE`, `THIRD_PARTY_NOTICES.md` and the bundle's license comments (`hades.mjs.LEGAL.txt`). This is the one to download: `hades.mjs` alone has no packs, so `hades packs` and `hades schedule` have nothing to read.
 - `hades.mjs` and `hades.mjs.sha256`: the single-file bundle of the `hades` command, built by `npm run build` (esbuild, Node 22, ESM). It contains third-party code from the production dependencies.
@@ -52,7 +52,7 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 
 1. **Version.** Set `version` (line 3) to the same value in the root `package.json` and in every `packages/*/package.json`, then run `npm install --package-lock-only` so the lockfile follows. The build injects the root version into the bundle (`hades --version`).
 2. **Changelog.** In `CHANGELOG.md`, move the contents of `[Unreleased]` under `## [3.0.0] - <date>` and leave an empty `[Unreleased]` above it.
-3. **Release notes.** Write `RELEASE_NOTES.md` at the repository root: what this is, that it is a **pre-release with no external security review**, what is simulated (scripted models, mock-backed connectors, replayed market data, paper trading only), the known limits from the tickets that are `partial` or blocked, how to verify the download (below), and how to report a vulnerability. The workflow reads this file with `--notes-file`; without it the release job fails.
+3. **Release notes.** Write `RELEASE_NOTES.md` at the repository root: what this is, that it has had **no external security review**, what is simulated (scripted models, mock-backed connectors, replayed market data, paper trading only), the known limits from the tickets that are `partial` or blocked, how to verify the download (below), and how to report a vulnerability. The workflow reads this file with `--notes-file`; without it the release job fails.
 4. **Commit and tag.** One short line, no body:
 
    ```
@@ -63,7 +63,7 @@ It is not published to npm: the root `package.json` is `private`, and the instal
 
    A maintainer pushes. In a shared agent checkout the orchestrator does; agents never push.
 
-5. **Watch the workflow.** It runs `npm ci`, `npm run check`, `npm run build`, the Package step, the SBOM step, the provenance attestation, then `gh release create` with `--prerelease`. A failure leaves no release; fix forward with a new commit and a new tag (do not move or delete a pushed tag).
+5. **Watch the workflow.** It runs `npm ci`, `npm run check`, `npm run build`, the Package step, the SBOM step, the provenance attestation, then `gh release create`. A failure leaves no release; fix forward with a new commit and a new tag (do not move or delete a pushed tag).
 
 ## Verify what you published
 
@@ -81,7 +81,7 @@ The checksum proves the file matches what the workflow built. The attestation pr
 
 ## After
 
-- The repository is already public. Turn on, in the repository settings: private vulnerability reporting (`SECURITY.md` depends on it), secret scanning with push protection, and protection for the default branch. The earlier project's `v2.0.0` release stays GitHub's Latest one, because a pre-release never takes that badge; decide what to do with it.
+- The repository is already public. Turn on, in the repository settings: private vulnerability reporting (`SECURITY.md` depends on it), secret scanning with push protection, and protection for the default branch. Once v3.0.0 publishes it becomes GitHub's Latest release; the earlier project's `v2.0.0` tag and release stay where they are.
 - Close HV-122 and HV-123 with a note. Do not tick a box you did not check.
 - If a release is bad, publish a fixed version and say in the notes which one to avoid. Do not delete or move a tag.
 

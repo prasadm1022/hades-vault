@@ -2,7 +2,7 @@
 
 What an employee remembers and what the company knows: a working memory that stays inside a token budget, an episodic record of every run, and a shared knowledge graph on SQLite with full-text and vector search.
 
-Status: pre-release, no external security review. Do not describe this package as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe this package as production-ready.
 
 ## What works
 

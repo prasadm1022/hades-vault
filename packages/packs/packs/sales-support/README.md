@@ -2,8 +2,8 @@
 
 For after a product exists. One `support-agent` role covers the support agent, the CRM analyst and
 the account manager (the Sales and Support roster in `@hades/org` is `project-manager`,
-`support-agent`, `reviewer`), and everything it produces is a **draft** or a note. Pre-release, no
-external review.
+`support-agent`, `reviewer`), and everything it produces is a **draft** or a note. No external
+review.
 
 | Part   | What                                                                                                                                                                         |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

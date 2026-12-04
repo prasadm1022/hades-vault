@@ -2,7 +2,7 @@
 
 This guide takes you from a clean checkout to a running vault, a goal and an approval card. It runs on one machine. It needs no API key and no network.
 
-hades-vault is pre-release and has had no external security review. Do not use it to protect anything you cannot afford to lose. Nothing here has run against a real model: the demo and the tests use scripted models. [Simulated vs real](simulated-vs-real.md) lists what is and is not real.
+hades-vault has had no external security review. Do not use it to protect anything you cannot afford to lose. Nothing here has run against a real model: the demo and the tests use scripted models. [Simulated vs real](simulated-vs-real.md) lists what is and is not real.
 
 ## What you need
 

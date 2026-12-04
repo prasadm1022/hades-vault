@@ -8,7 +8,7 @@ live broker, no network code and no credential anywhere in the package, and the 
 checklist only reports. Trading is a reserved action class: any real money movement needs a
 human-approved card in the vault console, and this package contains no way to ask for one.
 
-Status: pre-release, no external review. Not financial advice. Gate suites and the tests here run
+Status: no external review. Not financial advice. Gate suites and the tests here run
 on scripted data, so they test the machinery and say nothing about the quality of any strategy or
 model.
 

@@ -2,7 +2,7 @@
 
 What the recovery key is, how to keep it, how to check that it works, and what you can and cannot do when the passphrase is gone. Read this before you create a vault you care about.
 
-hades-vault is pre-release and has had no external security review. Several recovery features do not exist yet; they are marked **Status: planned**, and this page says so plainly rather than describing a tool that is not there.
+hades-vault has had no external security review. Several recovery features do not exist yet; they are marked **Status: planned**, and this page says so plainly rather than describing a tool that is not there.
 
 ## What it is
 

@@ -5,7 +5,7 @@ tools, context compaction, cost accounting and the run event stream. It implemen
 `AgentRunnerPort` and `ModelPort` from `@hades/schemas`. It never holds a secret: it holds
 handles and a capability token, and every side effect goes through the gateway port.
 
-Status: pre-release, no external security review. Do not describe it as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe it as production-ready.
 
 ## Public API
 

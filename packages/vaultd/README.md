@@ -6,7 +6,7 @@ single-use receipts, runs approval cards, tracks taint, brokers outbound HTTP wi
 injected at the last hop, and owns the kill switch. The agent runtime is a client of it and never
 holds a secret, a signing key or a receipt key.
 
-Status: pre-release, no external security review. Do not describe it as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe it as production-ready.
 
 ## Public API
 

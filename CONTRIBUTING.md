@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. hades-vault is pre-release and has not had an external security review, so the most valuable contributions are careful ones: tests that try to break a control, reviews that read the trust kernel as an attacker would, and documentation that says only what is true.
+Thank you for helping. hades-vault has not had an external security review, so the most valuable contributions are careful ones: tests that try to break a control, reviews that read the trust kernel as an attacker would, and documentation that says only what is true.
 
 By taking part you agree to follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), and never in a public issue.
 

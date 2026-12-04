@@ -2,7 +2,7 @@
 
 User and contributor guides for hades-vault. Start with the quickstart.
 
-hades-vault is pre-release. It has had no external security review. Do not use it to protect anything you cannot afford to lose. Trading is paper only.
+hades-vault has had no external security review. Do not use it to protect anything you cannot afford to lose. Trading is paper only.
 
 - [Quickstart](quickstart.md): build the command, run the offline demo, make a vault, give a goal and approve it.
 - [Concepts](concepts.md): goals, charters, departments, teams, employees, vaultd, cards, taint, skills, budgets, learning and the kill switch.

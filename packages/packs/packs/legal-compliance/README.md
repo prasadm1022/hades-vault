@@ -3,7 +3,7 @@
 A compliance reviewer and a policy analyst for one `counsel-assistant` role. Legal reviews against
 written rules, writes cited memos and the **Legal approval record** that a marketing send or a live
 trade needs first, and drafts documents. It never signs, accepts or sends anything. Not counsel, not
-legal advice; pre-release, no external review.
+legal advice; no external review.
 
 | Part   | What                                                                                                                                                                                                                    |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

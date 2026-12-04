@@ -45,5 +45,4 @@ jobs:
             "dist/hades-${GITHUB_REF_NAME}.tar.gz" "dist/hades-${GITHUB_REF_NAME}.tar.gz.sha256" \
             dist/hades.mjs dist/hades.mjs.sha256 dist/hades.sbom.cdx.json THIRD_PARTY_NOTICES.md LICENSE \
             --title "$GITHUB_REF_NAME" \
-            --notes-file RELEASE_NOTES.md \
-            --prerelease
+            --notes-file RELEASE_NOTES.md

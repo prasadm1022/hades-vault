@@ -2,7 +2,7 @@
 
 Every `hades` command, its options and its exit codes. The text matches `hades <command> --help` on 2026-12-03. If they disagree, the program is right. The package [README](../packages/cli/README.md) has the design notes and the known gaps.
 
-hades-vault is pre-release and has had no external security review. A command that prints a success line has not been run against a real model.
+hades-vault has had no external security review. A command that prints a success line has not been run against a real model.
 
 ## Common to every command
 

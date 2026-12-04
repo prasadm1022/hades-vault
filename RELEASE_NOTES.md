@@ -1,6 +1,6 @@
-# hades-vault v3.0.0 (pre-release)
+# hades-vault v3.0.0
 
-**This is a pre-release, built in one autonomous pass. It has had no external security review. Do not use it to protect anything you cannot afford to lose.**
+**This is the first public release, built in one autonomous pass. It has had no external security review: treat every control as a design claim, and do not use it to protect anything you cannot afford to lose.**
 
 hades-vault is an open-source framework for running a small company of AI employees. **Hades** is the framework: you direct it as CEO, give it a goal, and departments, teams and a fixed loop (brief, plan, build, verify, review, deliver, retro) work on it until you sign off. **Vault** is the private datastore and trust kernel: a separate process (`vaultd`) holds every key, and no agent can approve its own money or irreversible actions.
 

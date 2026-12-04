@@ -1,7 +1,7 @@
 # Gate P3 report: distilled skills and graduation, in a synthetic environment
 
 Date: 2026-12-02. Ticket: HV-081. Suite: `packages/evals` (`npx vitest run packages/evals/test/gate-p3.test.ts`).
-Pre-release, no external security review.
+v3.0.0 release, no external security review.
 
 ## Read this first
 

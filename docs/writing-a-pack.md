@@ -2,7 +2,7 @@
 
 A pack is the content of one department: role templates, SOPs and skills, as data. Adding a pack never means changing the core. This guide covers the layout, the three kinds of file, the limits the loader enforces, and the tests. The [packs README](../packages/packs/README.md) is the reference. The contributor skills [`hades-add-department`](../.claude/skills/hades-add-department/SKILL.md) and [`hades-skill-authoring`](../.claude/skills/hades-skill-authoring/SKILL.md) hold the checklists, and the [add-a-department runbook](../knowledge/runbooks/add-a-department.md) walks the whole change.
 
-hades-vault is pre-release. Pack tests use scripted executors and no model. They show the machinery works and the data is consistent. They say nothing about how well a model follows your skill.
+hades-vault has had no external security review. Pack tests use scripted executors and no model. They show the machinery works and the data is consistent. They say nothing about how well a model follows your skill.
 
 ## What a pack changes today
 

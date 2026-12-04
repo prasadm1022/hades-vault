@@ -2,7 +2,7 @@
 
 The ideas behind hades-vault, in the order you meet them. Each one is a few sentences and a link to where it is built and tested. The [glossary](../knowledge/glossary.md) defines every term, and the [architecture overview](../knowledge/architecture/overview.md) shows how the parts fit.
 
-hades-vault is pre-release and has had no external security review. Several concepts below describe a design whose parts are built and tested on scripted models. [Simulated vs real](simulated-vs-real.md) says which.
+hades-vault has had no external security review. Several concepts below describe a design whose parts are built and tested on scripted models. [Simulated vs real](simulated-vs-real.md) says which.
 
 ## Goal
 

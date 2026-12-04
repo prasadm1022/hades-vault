@@ -2,7 +2,7 @@
 
 Accounting, FP&A, spend control and tax for one `accountant` role. Finance keeps the books and
 **drafts** payments. It never makes one: the CEO approves a draft in the vault console and carries
-it out at their own bank. Not accounting or tax advice; pre-release, no external review.
+it out at their own bank. Not accounting or tax advice; no external review.
 
 | Part   | What                                                                                                                                                                                                                                              |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

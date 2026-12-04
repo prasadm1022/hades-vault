@@ -1,6 +1,6 @@
 # Security policy
 
-hades-vault is a pre-release project built to keep secrets away from agents and to stop any agent approving its own money or irreversible actions. It is a security product in intent, so reports are welcome.
+hades-vault is an open-source project built to keep secrets away from agents and to stop any agent approving its own money or irreversible actions. It is a security product in intent, so reports are welcome.
 
 **No external security review has happened.** The adversarial internal review (HV-110) has not run, and the external review (HV-108) needs an independent firm and has not started. Treat every control as a design claim until the review is done, and do not use this software to protect anything you cannot afford to lose. The [threat model](knowledge/security/threat-model.md) lists what is defended, what is only partly defended and what is not defended at all.
 
@@ -54,7 +54,7 @@ If you are not sure, report it. We would rather read a report that turns out to 
 
 ## Supported versions
 
-v3.0.0 is published as a pre-release. Only that release and the default branch are supported. Treat every control as a design claim until the external review (HV-108) is done.
+v3.0.0 is the current release. Only that release and the default branch are supported. Treat every control as a design claim until the external review (HV-108) is done.
 
 ## For contributors
 

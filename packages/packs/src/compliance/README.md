@@ -3,7 +3,7 @@
 Code that sits in front of marketing's reserved actions: the consent and send gate, the Legal
 approval check and the site-terms register for scraping. Exported from `@hades/packs`.
 
-Status: pre-release, no external security review. Do not describe it as production-ready.
+Status: first public release (v3.0.0), no external security review. Do not describe it as production-ready.
 
 ## What it is, and what it is not
 

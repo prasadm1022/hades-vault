@@ -2,7 +2,7 @@
 
 This folder is the project's memory: what hades-vault is for, why it is built the way it is, what exists, what does not, and how to work on it. It is written so that a person or an agent starting cold can find the truth without reading the code first. **Start here.**
 
-hades-vault is a pre-release, open-source agentic framework built in one autonomous pass. Nothing here has had an external security review, and nothing should be described as production-ready.
+hades-vault is an open-source agentic framework built in one autonomous pass. Nothing here has had an external security review, and nothing should be described as production-ready.
 
 ## Start with one of these
 
