@@ -34,6 +34,7 @@ export class Db {
   readonly path: string;
   #db: DatabaseSync;
   #depth = 0;
+  #closed = false;
 
   private constructor(path: string, db: DatabaseSync) {
     this.path = path;
@@ -65,7 +66,7 @@ export class Db {
   }
 
   get isOpen(): boolean {
-    return this.#db.isOpen;
+    return !this.#closed;
   }
 
   exec(sql: string): void {
@@ -193,7 +194,11 @@ export class Db {
   }
 
   close(): void {
-    if (!this.#db.isOpen) return;
+    // Track this ourselves: `DatabaseSync.isOpen` is undefined on Node 22, so trusting it here
+    // skipped the close entirely and leaked the file handle (EBUSY on Windows when the vault
+    // directory was deleted).
+    if (this.#closed) return;
+    this.#closed = true;
     try {
       this.#db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     } catch {

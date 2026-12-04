@@ -47,6 +47,7 @@ Every command takes `--json` (one JSON document on stdout, success or failure; `
 | `run <ticket> --teacher <claude-code\|codex\|qoder> --teacher-plan <api\|subscription\|enterprise>` | The stages are done by that coding agent's CLI, headless, behind the terms gate                                    |
 | `schedule list\|run-due [--run]\|enable <sop> --charter <id>\|disable <sop>`                        | Pack schedules: `run-due` (for your cron or systemd timer) opens one ticket per due slot, and with `--run` runs it |
 | `intake serve [--max-drafts <n>]`                                                                   | The goal-intake MCP server over stdio for a coding agent: tainted drafts only                                      |
+| `connect claude-code\|codex\|qoder [--project <dir>] [--print]`, `connect json`                     | Registers the intake server in the client's config and writes the rule that sends work through Hades               |
 | `demo`                                                                                              | A scripted company end to end, offline, in a throwaway vault                                                       |
 
 `vault serve` is the daemon itself, started by `vault start`; it reads the passphrase from a pipe and
@@ -154,7 +155,7 @@ hades (this program)                        vaultd = `hades vault serve`, detach
   promotion needs confirmations, the security lead's signature and a card a person approved. No
   signing key is held, generated or read from anywhere (a test scans the sources for the calls).
 
-## Audit check, site terms, schedules, intake and teachers
+## Audit check, site terms, schedules, intake, linking and teachers
 
 - **`audit check`** runs the four checks of the QA pack (`runAuditChecks` from `@hades/packs`): the
   audit chain verifies (`--anchor` catches a cut-off tail), every external write has one matching,
@@ -183,6 +184,15 @@ hades (this program)                        vaultd = `hades vault serve`, detach
   stored as a tainted `coding-agent` draft, a charter is proposed and a card raised; only you can
   decide it, in the console or with `hades approve`. The process holds the runtime endpoint only.
   Stdout is the protocol, so `--json` is refused and diagnostics go to stderr.
+- **Linking.** `connect` puts that server in front of a client without widening anything: it writes
+  the client's own registration (`.mcp.json` for Claude Code and Qoder; the Codex
+  `[mcp_servers.hades]` table is printed for `<CODEX_HOME>/config.toml`, so nothing under your home
+  is written) and a managed block in `CLAUDE.md` or `AGENTS.md`. The block is the routing rule: work
+  goes in through `submit_goal`, a person confirms it, the two readers report status, and hostile
+  content is named. The entry is this program again (`process.execPath`, `process.execArgv`, the
+  script), so it is right under tsx, from the bundle and from a linked install, and it carries
+  `--home` and `HADES_HOME`. A second run changes no byte; a file it cannot read is refused rather
+  than rewritten (`LinkError`, exit 1).
 - **Teachers.** `run --teacher` needs `--teacher-plan` (never guessed). A terms row that forbids
   automation refuses the run (exit 5). After each run the runner asks learning's `TermsTable`
   whether it may be recorded; the default table approves nothing, so nothing is recorded and each
@@ -209,6 +219,7 @@ hades (this program)                        vaultd = `hades vault serve`, detach
 | A skill that declares scraping reads only hosts with a fresh, allowed review; each refusal is audited and never reaches the gateway              | `scrape.test.ts`, `scrape-run.test.ts`   |
 | Slot tickets are opened only under a charter a person bound; missed slots are never backfilled, with or without `--run`; one `run-due` at a time | `schedule.test.ts`, `packs.test.ts`      |
 | A coding agent can only submit a tainted draft; the card is decided only by a person; stdout carries nothing but the protocol                    | `intake.test.ts`, `intake-stdio.test.ts` |
+| `connect` writes only the `hades` entry and the marked block: another server, your own text and an unreadable file are left alone                | `connect.test.ts`                        |
 | A teacher run is recorded for learning only when the terms table allows that provider and plan; a forbidding row stops it                        | `teacher.test.ts`, `learn.test.ts`       |
 | A pack the loader refuses stops `run`, `packs list` and `schedule` before vaultd is asked anything; no skill is installed                        | `packs.test.ts`                          |
 | A pack's skills are installed in quarantine only; the CLI holds no signing key and has no way to promote                                         | `packs.test.ts`, `learn.test.ts`         |
@@ -354,7 +365,9 @@ deploy); a token cannot even ask for money, publishing or the rest.
   `<home>/ledger.json` yet, so the ledger check says "no ledger snapshot" until a finance workflow
   exports one.
 - `intake serve` was tried with the MCP SDK's client, in memory and as a child process on real
-  stdio; not with a real Claude Code, Codex or Qoder client.
+  stdio; not with a real Claude Code, Codex or Qoder client. `connect` was not tried with one
+  either: it writes the documented `.mcp.json` and Codex TOML shapes, and the block is a rule the
+  agent is asked to follow, not something this program can enforce on a prompt it never sees.
 - Two processes on the org SQLite file can collide for a moment; `approve` and `status` retry a
   locked file a few times, `run` does not.
 - Windows (loopback TCP, `vault start --tcp`) has not been run.

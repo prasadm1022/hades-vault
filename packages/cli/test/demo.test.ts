@@ -86,9 +86,14 @@ describe("hades demo", () => {
     }
     expect(text).not.toContain(DEMO_PASSPHRASE);
 
-    // offline: every connection was to a unix socket path, none to a network address
+    // offline: on Unix every connection was to a unix socket path; on Windows (no Unix sockets)
+    // the demo uses loopback TCP, so every connection must be to 127.0.0.1.
     expect(seen.length).toBeGreaterThan(0);
-    for (const target of seen) expect(typeof target.path, JSON.stringify(target)).toBe("string");
+    const unix = process.platform !== "win32";
+    for (const target of seen) {
+      if (unix) expect(typeof target.path, JSON.stringify(target)).toBe("string");
+      else expect(target.host, JSON.stringify(target)).toBe("127.0.0.1");
+    }
     // and the throwaway vault is gone
     expect(demoDirs()).toEqual(before);
   });
@@ -96,7 +101,7 @@ describe("hades demo", () => {
   it("shows a trace, a lesson, a candidate skill in quarantine and its evaluation, offline, and the README quotes it", async () => {
     const before = demoDirs();
     const real = net.Socket.prototype.connect;
-    const seen: { path?: unknown }[] = [];
+    const seen: { path?: unknown; host?: unknown }[] = [];
     net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
       const first = Array.isArray(args[0]) ? args[0][0] : args[0];
       seen.push(typeof first === "object" && first !== null ? first : { path: undefined });
@@ -110,7 +115,13 @@ describe("hades demo", () => {
       net.Socket.prototype.connect = real;
     }
     expect(Date.now() - t0).toBeLessThan(20_000);
-    for (const target of seen) expect(typeof target.path, JSON.stringify(target)).toBe("string");
+    // Windows has no Unix sockets, so the demo uses loopback TCP there; elsewhere it must stay
+    // on private socket paths.
+    const unix = process.platform !== "win32";
+    for (const target of seen) {
+      if (unix) expect(typeof target.path, JSON.stringify(target)).toBe("string");
+      else expect(target.host, JSON.stringify(target)).toBe("127.0.0.1");
+    }
     expect(demoDirs()).toEqual(before);
 
     const l = r.extension?.learning as {
@@ -145,7 +156,11 @@ describe("hades demo", () => {
 
     // the README's excerpt is the real output (ids aside), so it can be pasted and cannot drift
     const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-    const block = /<!-- demo-transcript -->\n\n```\n([\s\S]*?)\n```/.exec(readme)?.[1] ?? "";
+    const marker = "<!-- demo-transcript -->";
+    const afterMarker = readme.slice(readme.indexOf(marker));
+    const open = afterMarker.indexOf("\u0060\u0060\u0060");
+    const close = afterMarker.indexOf("\u0060\u0060\u0060", open + 3);
+    const block = afterMarker.slice(open + 3, close).trim();
     expect(block.split("\n").length).toBeGreaterThan(8);
     for (const line of block.split("\n")) expect(r.transcript, line).toContain(line);
     expect(r.transcript.join("\n")).not.toContain(DEMO_PASSPHRASE);

@@ -285,6 +285,10 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
     // 1. The vault and vaultd: two endpoints, one for agents and one for you.
     const runDir = join(tmp, "run");
     mkdirSync(runDir, { recursive: true, mode: 0o700 });
+    // Windows has no Unix sockets, and its directories never report 0700, so a socket listener
+    // refuses to start there. Loopback TCP with a per-run bearer secret is the supported path
+    // (the same one `hades vault start --tcp` takes).
+    const tcp = process.platform === "win32";
     ({ vault } = await Vault.create({
       dir: join(tmp, "vault"),
       passphrase: DEMO_PASSPHRASE,
@@ -295,8 +299,8 @@ export async function runDemo(o: DemoOptions = {}): Promise<DemoResult> {
       // One clock for the whole demo. The company and vaultd must agree on the time, or a card
       // made at `now` plus its TTL is judged against a different "now" (the tests fix it).
       clock: { now },
-      runtime: { kind: "unix", path: join(runDir, "runtime.sock") },
-      console: { kind: "unix", path: join(runDir, "console.sock") },
+      runtime: tcp ? { kind: "tcp" } : { kind: "unix", path: join(runDir, "runtime.sock") },
+      console: tcp ? { kind: "tcp" } : { kind: "unix", path: join(runDir, "console.sock") },
       core: { catalog: demoCatalog() },
       // The user's own grant: the file tools stay inside the demo's scripted workspace (F12), and
       // the one reserved class below is allowed here too, because the two layers intersect.

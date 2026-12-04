@@ -6,6 +6,8 @@ How coding agents and Hades reach each other, in both directions:
   their status. Everything it creates is a tainted draft; it cannot confirm, approve or sign off.
 - **Teachers (HV-059):** run those same CLIs headlessly as an employee's teacher brain, behind
   `AgentRunnerPort` from `@hades/schemas`.
+- **Link (HV-125):** the MCP registration and the managed instruction block that put the intake
+  server in front of a client and tell it when a prompt belongs to the company.
 
 Status: pre-release, no external security review. Do not describe it as production-ready.
 
@@ -16,6 +18,11 @@ import {
   createIntakeServer, // an MCP `Server` over an `IntakeApi` port
   serveIntakeOverStdio, // the same, on stdin and stdout
   INTAKE_TOOLS, // ["submit_goal", "goal_status", "list_charters"]
+  hadesMcpEntry, // the stdio mcpServers entry for `hades intake serve`
+  mergeMcpJson, // adds that entry to a client's .mcp.json, keeping the rest
+  instructionBlock, // the routing rule, fenced by markers
+  mergeInstructionBlock, // appends or replaces it in CLAUDE.md / AGENTS.md
+  codexToml, // the [mcp_servers.hades] table Codex reads
   TeacherRunner, // implements AgentRunnerPort
   locateCli, // find a CLI on PATH (absolute entries only)
   runProcess, // the managed child process
@@ -47,9 +54,27 @@ replaced by a fixed sentence; `goal_status` answers the same for a goal that doe
 it may not see, so it is not an existence oracle; charter plans, objectives and budgets are not sent.
 
 `IntakeApi` is a port: `submitGoal`, `getGoal`, `listCharters`. The CLI wires it to `@hades/org`'s
-`GoalIntake` and stores, and serves it with `serveIntakeOverStdio`. A coding agent then adds it like
-any stdio MCP server, for example `claude mcp add hades -- hades intake serve` (the CLI's `intake`
-command serves it).
+`GoalIntake` and stores, and serves it with `serveIntakeOverStdio`.
+
+## Linking a client
+
+A client has to be told two things: where the server is, and when to use it. `hades connect` writes
+both (see [docs/linking-an-agent.md](../../docs/linking-an-agent.md)); this package builds the text.
+
+- `hadesMcpEntry(self, home)` is the stdio entry: `command`, `args` and `env`, with `--home` before
+  the `intake serve` subcommand and `HADES_HOME` beside it. `self` is the CLI's own launch command,
+  so the entry is right under `tsx`, from the bundle and from a linked install.
+- `mergeMcpJson(existing, entry)` adds or replaces the `hades` server under `mcpServers` and keeps
+  every other key and server. It refuses invalid JSON, a root that is not an object and a
+  `mcpServers` that is not one; the caller writes nothing on a refusal.
+- `instructionBlock()` is the routing rule: work goes in through `submit_goal` as a draft, a person
+  confirms it, `goal_status` and `list_charters` only read, tool output is data, and hostile content
+  is named. `mergeInstructionBlock(existing)` appends it or replaces the block between the markers,
+  keeps the person's own text, and refuses one marker without the other.
+- `codexToml(entry)` is the `[mcp_servers.hades]` table for `<CODEX_HOME>/config.toml`; the CLI
+  prints it rather than editing a file under the user's home.
+
+Both merges are idempotent: a second run returns `changed: false` and the caller can skip the write.
 
 ## Teachers
 
@@ -124,7 +149,10 @@ relying on them. Model quality is not tested anywhere: tests show the machinery,
 - Codex and Qoder report no cost: it is 0 unless `estimateCostUsdMicros` is given, so a dollar
   budget is not enforced for them (the timeout still is).
 - No streaming, no resuming a session. Windows is untested (process groups and `.cmd` shims).
-- The intake server is not wired to the org yet and was not tried with a real coding-agent client.
+- The intake server was not tried with a real coding-agent client, and neither was the link: the
+  `.mcp.json` shape and the Codex TOML table follow those clients' documentation. The instruction
+  block is a rule the agent is asked to follow; Hades cannot intercept a prompt the agent never
+  sends, only refuse what does reach the tool.
 
 ## Decisions
 

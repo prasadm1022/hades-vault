@@ -8,7 +8,7 @@ hades-vault is pre-release and has had no external security review. Do not use i
 
 - Node 22 and npm.
 - git 2.38 or newer. The git tool refuses to run on older versions, and `hades doctor` warns about it.
-- Linux. macOS and Windows have not been run.
+- Linux is the primary target. On Windows the sidecar needs `hades vault start --tcp`, because the Unix-socket privacy check refuses there; macOS has not been run.
 - Docker is optional. Without it, commands run with no sandbox, so each one needs your approval.
 
 ## 1. Build the command

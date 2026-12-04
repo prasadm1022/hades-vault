@@ -15,6 +15,7 @@ import {
   type Money,
 } from "@hades/schemas";
 import type { VaultPorts } from "@hades/vaultd";
+import { consoleDeptId, createRunTraceSink, openTraceBus, type Tier } from "@hades/trace";
 import {
   AgentStageExecutor,
   RoleRegistry,
@@ -637,6 +638,28 @@ export const runCommand: CommandSpec = {
     // Whatever happens from here on, the learning store is closed and its key zeroed, the company's
     // store is closed and the vaultd connection is dropped.
     let company: Company | undefined;
+    // `hades trace` creates <home>/trace.sqlite. When it is there, this run is also the run feed the
+    // dashboard watches; without it there is no timeline to write to and the sink is skipped.
+    const traceBus = existsSync(paths.traceDb) ? openTraceBus(paths.traceDb) : undefined;
+    const traceSink = traceBus
+      ? createRunTraceSink({
+          bus: traceBus,
+          seatOf: (employeeId) => {
+            const employee = company?.store.employees.get(employeeId);
+            if (!employee) return undefined;
+            const level = (company?.store.levels.list({ employeeId }) ?? []).reduce(
+              (n, l) => Math.max(n, Number(l.level.slice(1)) || 0),
+              0,
+            );
+            return {
+              seatId: employee.id,
+              deptId: consoleDeptId(employee.department),
+              tier: `G${Math.min(level, 3)}` as Tier,
+            };
+          },
+          now: ctx.now,
+        })
+      : undefined;
     try {
       learning = await startLearning(inv, cfg, c.runtime.ports.audit, progress);
       const before = new Set(learning?.store.traces.list().map((t) => t.id));
@@ -646,6 +669,8 @@ export const runCommand: CommandSpec = {
         emit(e);
         // The recorder scrubs, applies the terms gate and the taint rule, seals, and never throws.
         learning?.sink.emit(e);
+        // The dashboard's run feed: real turns and tools, written only when `hades trace` set it up.
+        traceSink?.emit(e);
         if (e.type === "approval" && e.status === "waiting") {
           progress(
             `  waiting for card ${e.cardId} (${e.tool}). Approve it in another terminal: hades approve ${e.cardId}`,
@@ -779,6 +804,7 @@ export const runCommand: CommandSpec = {
       };
     } finally {
       await learning?.close();
+      traceBus?.close();
       company?.close();
       c.close();
     }

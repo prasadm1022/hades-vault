@@ -323,6 +323,33 @@ hades schedule disable <sop-id>
 
 Example: `hades schedule enable social-listening-digest --charter ch_<id>`. `list` prints a table (sop, department, schedule, charter, last slot, next slot, state). `run-due` opens one ticket per due slot under an enabled charter. Missed slots are reported as gaps and never backfilled. This program starts no daemon: the timer is yours. `enable` needs a terminal. `disable` needs no proof and works with vaultd down. Like `packs list`, these fail from the bundled file for lack of a packs folder. `run-due --run` exits with the worst exit of the runs it started.
 
+## connect
+
+Link a coding agent to Hades: register the goal-intake MCP server in the client's own config and
+write the rule that says which prompts belong to the company.
+
+```
+hades connect claude-code|codex|qoder [--project <dir>] [--print]
+hades connect json
+```
+
+- `--project <value>`: the folder the agent works in (default: the current one).
+- `--print`: print what would be written; write nothing.
+
+Examples: `hades connect claude-code --project ~/code/app` writes `.mcp.json` (the `hades` stdio
+entry for `hades intake serve`) and a managed block in `CLAUDE.md`. `connect codex` writes
+`AGENTS.md` and prints the `[mcp_servers.hades]` table for `<CODEX_HOME>/config.toml`; it writes
+nothing under your home. `connect qoder` writes `.mcp.json` and `AGENTS.md`; if Qoder does not read
+the file, paste the entry `connect json` prints into its MCP settings. `connect json` prints the entry
+for any other client.
+
+The block is idempotent: a second run changes no byte and says `unchanged`. Text outside the markers
+and other servers in `.mcp.json` are kept. A file that is not the expected shape (invalid JSON, a
+`mcpServers` that is not an object, one marker without the other) is reported and left as it was.
+Exits 0 when linked or printed; 1 when a file is refused; 2 for an unknown target, an extra argument
+or a missing `--project` folder; 3 when this home is not set up. See
+[Linking a coding agent](linking-an-agent.md) for what a linked agent can and cannot do.
+
 ## intake
 
 Serve the goal-intake MCP server over stdio for a coding agent. Drafts only, tainted.

@@ -54,7 +54,7 @@ If you are not sure, report it. We would rather read a report that turns out to 
 
 ## Supported versions
 
-There is no release yet. Only the default branch is supported. The first release (v3.0.0, HV-122) will be marked as a pre-release.
+v3.0.0 is published as a pre-release. Only that release and the default branch are supported. Treat every control as a design claim until the external review (HV-108) is done.
 
 ## For contributors
 

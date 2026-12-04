@@ -60,6 +60,11 @@ export interface Paths {
   scheduleState: string;
   /** The learning store: run metadata in the clear, trace bodies sealed with the vault's field key. */
   learningDb: string;
+  /**
+   * The dashboard's timeline (`hades trace`). Separate from the audit chain: losing the last few
+   * animation frames is acceptable, losing an audit entry is not.
+   */
+  traceDb: string;
 }
 
 export function resolveHome(env: Record<string, string | undefined>, flag?: string): string {
@@ -78,6 +83,7 @@ export const pathsFor = (home: string): Paths => ({
   ledger: join(home, "ledger.json"),
   scheduleState: join(home, "schedule-state.json"),
   learningDb: join(home, "learning.sqlite"),
+  traceDb: join(home, "trace.sqlite"),
 });
 
 export function readConfig(paths: Paths): HadesConfig {

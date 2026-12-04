@@ -41,6 +41,11 @@ export interface CliContext {
   testKdf?: typeof unsafeTestKdfParams;
   /** How `vault start` launches the daemon. Default: this program again, as `vault serve`. */
   daemon?: { command: string; args: string[] };
+  /**
+   * How `connect` tells an agent to launch this program. Default: `process.execPath` and
+   * `process.execArgv` plus this script, which is right under tsx, a bundle and a plain `node`.
+   */
+  self?: { command: string; args: string[] };
   /** Resolves when the process is asked to stop (SIGINT, SIGTERM). Used by `console` and `vault serve`. */
   stop: () => Promise<void>;
   /** The model for `run`. Default: Anthropic through vaultd's egress, key by handle. */

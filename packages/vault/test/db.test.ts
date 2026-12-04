@@ -38,6 +38,18 @@ describe("Db", () => {
     }
   });
 
+  it("close really releases the file, and twice is safe", () => {
+    expect(db.isOpen).toBe(true);
+    db.close();
+    expect(db.isOpen).toBe(false);
+    // On Windows an open handle makes this throw EBUSY; on POSIX it passes either way. The
+    // regression it guards: `DatabaseSync.isOpen` is undefined on Node 22, so a close that
+    // trusted it did nothing and leaked the handle.
+    rmSync(join(dir, "vault.sqlite"));
+    db.close();
+    expect(db.isOpen).toBe(false);
+  });
+
   it("migrations are idempotent and versioned per scope", () => {
     expect(db.migrate("core", [M1, M2]).applied).toEqual([1, 2]);
     expect(db.migrate("core", [M1, M2]).applied).toEqual([]);
